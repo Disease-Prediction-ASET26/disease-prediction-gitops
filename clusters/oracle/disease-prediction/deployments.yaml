@@ -143,7 +143,7 @@ spec:
           type: RuntimeDefault
       containers:
         - name: frontend
-          image: ghcr.io/disease-prediction-aset26/disease-prediction-fe-dev:0.1.0-dev.eecb082.47514852915.1@sha256:89732ebbd39e01214deb22320396df46de824dfde31d297bfe467abdb7b287fc
+          image: ghcr.io/disease-prediction-aset26/disease-prediction-fe-dev:0.1.0-dev.85aff17.47517073394.1@sha256:ef95557f03916ac4667224e1af3778235c7ce5132b5a1d5ca0e595be588c1c65
           imagePullPolicy: IfNotPresent
           ports:
             - name: http
