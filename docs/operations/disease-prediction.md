@@ -86,9 +86,15 @@ failure and rotation scope. During rotation, wait for both ESO controllers to
 sync and restart both the affected Hanko and backend Deployments. Check both
 email flows before removing the old credential. See the [Hanko guide](hanko.md).
 
-The `backend-smtp-egress` NetworkPolicy allows only backend pods to send to
-IPv4 TCP port 587, excluding the private, loopback, link-local and shared address
-ranges listed in the policy. It does not restrict traffic to the OCI hostname.
+The `backend-smtp-egress` NetworkPolicy allows backend pods to connect on TCP
+port 587 only to the current IPv4 address of
+`smtp.email.eu-frankfurt-1.oci.oraclecloud.com`. Kubernetes NetworkPolicy cannot
+match DNS names. Before changing the SMTP host, resolve its IPv4 addresses with
+`dig +short <smtp-host> A` and update the `/32` destination in both dev and prod
+policies in the same change. If the endpoint returns multiple addresses, add
+each address as its own `/32`. Confirm SMTP delivery after Argo CD syncs the
+change. The policy intentionally fails closed if the provider changes its
+endpoint address before GitOps is updated.
 
 ### Bootstrap the first administrator
 
@@ -103,8 +109,9 @@ account is separate from the `no-reply` sender.
    in the URL to the server before the browser removes it from the address bar.
 2. In OCI Vault, add `admin_bootstrap_email` to the matching runtime secret as
    a new version. Preserve `data_encryption_key` exactly. Set the value to the
-   admin's address; use an empty string to disable bootstrap. Do not put either
-   value in Git, command output or logs.
+   admin's single bare mailbox address, such as `person@example.com`, without a
+   display name or address list; use an empty string to disable bootstrap. Do
+   not put either value in Git, command output or logs.
 3. Wait for `disease-prediction-admin-bootstrap` and `disease-prediction-smtp`
    to report `Ready=True` in the matching namespace. For the bootstrap secret,
    confirm the last successful sync is later than the new Vault version; an old
