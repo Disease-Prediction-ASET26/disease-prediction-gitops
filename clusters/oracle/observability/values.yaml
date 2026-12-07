@@ -26,6 +26,8 @@ grafana:
     enabled: true
     type: pvc
     storageClassName: local-path
+    annotations:
+      argocd.argoproj.io/sync-options: Prune=false
     accessModes:
       - ReadWriteOnce
     size: 1Gi
