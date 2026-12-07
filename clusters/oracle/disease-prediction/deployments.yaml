@@ -57,6 +57,38 @@ spec:
                 secretKeyRef:
                   name: disease-prediction-runtime-secrets
                   key: DATA_ENCRYPTION_KEY
+            # MDD Iteration 12c: first administrator and outgoing email (admin invitations).
+            - name: ADMIN_BOOTSTRAP_EMAIL
+              valueFrom:
+                secretKeyRef:
+                  name: disease-prediction-runtime-secrets
+                  key: ADMIN_BOOTSTRAP_EMAIL
+                  optional: true
+            - name: SMTP_HOST
+              valueFrom:
+                secretKeyRef:
+                  name: disease-prediction-smtp
+                  key: SMTP_HOST
+            - name: SMTP_PORT
+              valueFrom:
+                secretKeyRef:
+                  name: disease-prediction-smtp
+                  key: SMTP_PORT
+            - name: SMTP_USERNAME
+              valueFrom:
+                secretKeyRef:
+                  name: disease-prediction-smtp
+                  key: SMTP_USERNAME
+            - name: SMTP_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: disease-prediction-smtp
+                  key: SMTP_PASSWORD
+            - name: MAIL_FROM_ADDRESS
+              valueFrom:
+                secretKeyRef:
+                  name: disease-prediction-smtp
+                  key: MAIL_FROM_ADDRESS
           startupProbe:
             tcpSocket:
               port: http

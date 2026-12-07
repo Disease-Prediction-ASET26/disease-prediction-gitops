@@ -5,4 +5,5 @@ resources:
   - postgres-app-credentials.yaml
   - postgres-server-ca.yaml
   - runtime-secrets.yaml
+  - smtp-credentials.yaml
   - vault-store.yaml

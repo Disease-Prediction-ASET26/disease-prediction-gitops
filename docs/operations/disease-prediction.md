@@ -67,14 +67,34 @@ the Oracle backend and registry pull. Store JSON payloads with these fields:
 
 | OCI Vault secret | JSON properties | Used by |
 |---|---|---|
-| `disease-prediction-runtime-secrets` | `data_encryption_key` | Dev backend |
-| `disease-prediction-runtime-secrets-prod` | `data_encryption_key` | Production backend |
+| `disease-prediction-runtime-secrets` | `data_encryption_key`, `admin_bootstrap_email` | Dev backend |
+| `disease-prediction-runtime-secrets-prod` | `data_encryption_key`, `admin_bootstrap_email` | Production backend |
+| `disease-prediction-smtp` | `host`, `port`, `username`, `password`, `from_address` | Dev backend email |
+| `disease-prediction-smtp-prod` | `host`, `port`, `username`, `password`, `from_address` | Production backend email |
 | `disease-prediction-ghcr-pull` | `username`, `token` | Both Oracle namespaces |
 | `proxmox-postgres-credentials` | `password` | Dev database login |
 | `proxmox-postgres-credentials-prod` | `password` | Production database login |
 | `proxmox-postgres-server-ca` | `ca_crt` | Database TLS verification |
 
 Keep separate encryption keys and database passwords for each environment.
+
+The backend emails admin invitations through OCI Email Delivery. Give it its own
+SMTP credential, separate from Hanko's `hanko-smtp-*`, so either can be rotated
+alone. Use the same host as Hanko, port `587`, and an approved sender such as
+`no-reply@mail-dev.pocket-doc.app` (dev) or `no-reply@mail.pocket-doc.app`
+(production). The `backend-smtp-egress` NetworkPolicy allows the backend pods to
+reach TCP 587 on public addresses only.
+
+`admin_bootstrap_email` is the first administrator of the environment. While no
+active administrator exists, the backend emails that address an invitation at
+startup; once one exists, the value has no effect. Use an address that has no
+patient profile in that environment, or the backend skips it with a warning. To
+recover when no active administrator is left, restart the backend.
+
+Add both properties and both SMTP secrets before this configuration syncs. An
+ExternalSecret whose property is missing stops refreshing, and the backend Pod
+cannot start without the `disease-prediction-smtp` Secret. The rolling update then
+keeps the previous Pod running.
 The GHCR token needs read-only package access. Proxmox Vault holds the database
 credentials and the model registry pull credential. Follow the
 [Proxmox data services guide](proxmox-data-services.md) to set up or rotate
