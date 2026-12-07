@@ -1,0 +1,30 @@
+apiVersion: gateway.networking.k8s.io/v1
+kind: HTTPRoute
+metadata:
+  name: github-actions-webhook
+  namespace: monitoring
+  labels:
+    external-dns-public: "true"
+  annotations:
+    external-dns.kubernetes.io/cloudflare-proxied: "true"
+spec:
+  parentRefs:
+    - name: oracle-public
+      group: gateway.networking.k8s.io
+      kind: Gateway
+      namespace: traefik-system
+      sectionName: web
+  hostnames:
+    - actions-webhook.pocket-doc.app
+  rules:
+    - matches:
+        - method: POST
+          path:
+            type: Exact
+            value: /gh_event
+      backendRefs:
+        - name: github-actions-exporter
+          group: ""
+          kind: Service
+          port: 8065
+          weight: 1

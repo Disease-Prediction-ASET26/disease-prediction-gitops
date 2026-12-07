@@ -211,18 +211,21 @@ The removal playbook leaves the Oracle Linux SSH crypto policy and the K3s
 
 The Proxmox and Oracle K3s clusters use overlapping Pod and Service CIDRs.
 Keep them as they are. Tailscale Services expose the PostgreSQL primary,
-both model services, and Proxmox Prometheus to Oracle. Tailscale also exposes
-Oracle kube-state-metrics and node-exporter to Proxmox Prometheus. The Oracle
-Prometheus Agent sends selected kubelet metrics to Proxmox Prometheus through
-the same TCP/9090 path used by Grafana. The PostgreSQL exporter stays inside the
+both model services, Proxmox Prometheus, and Proxmox Loki to Oracle. Tailscale
+also exposes Oracle kube-state-metrics and node-exporter to Proxmox Prometheus.
+The Oracle Prometheus Agent sends selected kubelet and GitHub Actions exporter
+metrics to Proxmox Prometheus through the same TCP/9090 path used by Grafana.
+Oracle Alloy sends frontend and backend logs to Proxmox Loki over TCP/3100;
+Grafana queries that Loki service through the same private path. Proxmox Alloy
+sends AI logs to its cluster-local Loki service. The PostgreSQL exporter stays inside the
 Proxmox cluster. This setup
 does not route either cluster's Pod or Service subnet, so the overlapping
 ranges do not need to change. Other cluster services stay private.
 
 Proxmox runs one ingress and one egress ProxyGroup. Oracle runs one ingress
 and two egress groups, with separate identities for production and dev. Each
-group has one replica. Proxmox ingress serves PostgreSQL, Prometheus, and the
-model services. Oracle ingress serves the two metrics endpoints.
+group has one replica. Proxmox ingress serves PostgreSQL, Prometheus, Loki,
+and the model services. Oracle ingress serves the two metrics endpoints.
 Tailscale encrypts traffic between the proxies. The database connection also
 uses PostgreSQL TLS with certificate verification. Single replicas keep
 resource use low, but a proxy outage interrupts its connections. Each proxy
@@ -253,8 +256,8 @@ policy. Keep its current `tag:oracle-k3s` entries and access rules:
 
 `tag:oracle-k3s` identifies the Oracle VM. The new `tag:oracle-k3s-egress`
 identifies only the Kubernetes egress proxies, so the database grants do not
-also give the VM direct access. The metrics tags identify only the new proxy
-groups and the two Oracle exporter services.
+also give the VM direct access. The metrics and logs tags identify only the
+proxy groups and services that need those endpoints.
 
 ```json
 {
@@ -265,6 +268,7 @@ groups and the two Oracle exporter services.
     "tag:oracle-prod-egress": ["tag:k8s-operator"],
     "tag:oracle-k3s-ingress": ["tag:k8s-operator"],
     "tag:oracle-metrics": ["tag:k8s-operator"],
+    "tag:proxmox-logs": ["tag:k8s-operator"],
     "tag:proxmox-postgres": ["tag:k8s-operator"],
     "tag:proxmox-ai-dev": ["tag:k8s-operator"],
     "tag:proxmox-ai-prod": ["tag:k8s-operator"],
@@ -274,8 +278,8 @@ groups and the two Oracle exporter services.
 }
 ```
 
-Add this entry under `autoApprovers.services` so only the Oracle ingress
-proxy group can advertise the Oracle metrics services. Keep the existing
+Add these entries under `autoApprovers.services` so only the expected proxy
+groups can advertise their metrics and log services. Keep the existing
 Proxmox service entries:
 
 ```json
@@ -286,17 +290,19 @@ Proxmox service entries:
       "tag:proxmox-ai-dev": ["tag:k8s-proxmox"],
       "tag:proxmox-ai-prod": ["tag:k8s-proxmox"],
       "tag:proxmox-metrics": ["tag:k8s-proxmox"],
+      "tag:proxmox-logs": ["tag:k8s-proxmox"],
       "tag:oracle-metrics": ["tag:oracle-k3s-ingress"]
     }
   }
 }
 ```
 
-Append this grant to the existing `grants` list. Proxmox's metrics egress
-proxy can reach only the Oracle exporters on TCP/8080 and TCP/9100. Keep the
-existing Oracle grants to PostgreSQL TCP/5432 and Proxmox Prometheus TCP/9090.
-The TCP/9090 grant allows Grafana queries and the Oracle Agent's remote writes;
-keep this destination limited to the Oracle egress ProxyGroup tag:
+Append these grants to the existing `grants` list. Proxmox's metrics egress
+proxy can reach only the Oracle exporters on TCP/8080 and TCP/9100. Oracle's
+egress proxy can reach Proxmox Loki on TCP/3100 for log writes and queries.
+Keep the existing Oracle grants to PostgreSQL TCP/5432 and Proxmox Prometheus
+TCP/9090. The TCP/9090 grant allows Grafana queries and the Oracle Agent's
+remote writes; keep these destinations limited to their ProxyGroup tags:
 
 ```json
 {
@@ -325,6 +331,11 @@ keep this destination limited to the Oracle egress ProxyGroup tag:
       "src": ["tag:oracle-k3s-egress"],
       "dst": ["tag:proxmox-metrics"],
       "ip": ["tcp:9090"]
+    },
+    {
+      "src": ["tag:oracle-k3s-egress"],
+      "dst": ["tag:proxmox-logs"],
+      "ip": ["tcp:3100"]
     },
     {
       "src": ["tag:proxmox-metrics-egress"],
@@ -415,15 +426,18 @@ namespace.
 Oracle workloads connect to
 `proxmox-postgres.disease-prediction.svc.cluster.local:5432`. Oracle Grafana
 uses Proxmox Prometheus through
-`proxmox-prometheus.monitoring.svc.cluster.local:9090`. Proxmox Prometheus
+`proxmox-prometheus.monitoring.svc.cluster.local:9090` and Loki through
+`proxmox-loki.monitoring.svc.cluster.local:3100`. Proxmox Prometheus
 scrapes the PostgreSQL exporter over the cluster-local
 `postgres-metrics.postgres.svc.cluster.local:9187` Service and Oracle's
 exporters through the local `oracle-kube-state-metrics` and
 `oracle-node-exporter` Services. Oracle exposes dedicated Tailscale
 LoadBalancer Services for these exporters; their chart Services stay
-cluster-local. Tailnet access is limited by the narrow metrics grant. This
-collects metrics, not logs. A log collector such as Alloy with a log store
-needs a separate design and bounded retention.
+cluster-local. The `proxmox-loki-tailnet` service exposes Loki only to the
+Oracle egress ProxyGroup. Its NetworkPolicy allows traffic only from local
+monitoring pods and Tailscale proxy pods. This carries frontend, backend, and
+AI application logs; see the [observability guide](observability.md#log-and-pipeline-data)
+for namespaces, redaction, labels, and retention.
 Argo CD ignores only the operator-managed external name and finalizer on the
 two Proxmox metric mirrors.
 

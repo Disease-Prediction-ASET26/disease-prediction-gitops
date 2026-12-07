@@ -9,6 +9,8 @@ alertmanager:
 
 grafana:
   enabled: true
+  # Hide the chart's generic dashboards; keep only dashboards maintained here.
+  defaultDashboardsEnabled: false
   rbac:
     namespaced: true
   hostAliases:
@@ -58,6 +60,14 @@ grafana:
           editable: false
           jsonData:
             timeInterval: 60s
+        - name: Loki
+          type: loki
+          uid: loki
+          url: http://proxmox-loki.monitoring.svc.cluster.local:3100
+          access: proxy
+          editable: false
+          jsonData:
+            maxLines: 500
   extraConfigmapMounts:
     - name: grafana-oidc-ca
       mountPath: /etc/grafana/oidc-certs
@@ -96,9 +106,14 @@ grafana:
   sidecar:
     dashboards:
       searchNamespace: monitoring
+      # Use a private label so old chart dashboards left by prune=false are ignored.
+      label: grafana_dashboard_managed
+      labelValue: "1"
+      folderAnnotation: grafana_folder
       # Grafana's file provider polls every 30s; avoid Basic-auth reload calls.
       skipReload: true
       provider:
+        foldersFromFilesStructure: true
         updateIntervalSeconds: 30
     datasources:
       enabled: false

@@ -32,216 +32,8 @@
       },
       "id": 1,
       "panels": [],
-      "title": "Cluster health",
+      "title": "Node readiness",
       "type": "row"
-    },
-    {
-      "datasource": {
-        "type": "prometheus",
-        "uid": "prometheus"
-      },
-      "fieldConfig": {
-        "defaults": {
-          "color": {
-            "mode": "thresholds"
-          },
-          "mappings": [],
-          "noValue": "—",
-          "unit": "short",
-          "thresholds": {
-            "mode": "absolute",
-            "steps": [
-              {
-                "color": "red",
-                "value": null
-              },
-              {
-                "color": "green",
-                "value": 1
-              }
-            ]
-          }
-        },
-        "overrides": []
-      },
-      "gridPos": {
-        "h": 4,
-        "w": 8,
-        "x": 0,
-        "y": 1
-      },
-      "id": 2,
-      "options": {
-        "colorMode": "value",
-        "graphMode": "none",
-        "justifyMode": "center",
-        "orientation": "horizontal",
-        "reduceOptions": {
-          "calcs": [
-            "lastNotNull"
-          ],
-          "fields": "",
-          "values": false
-        },
-        "textMode": "value_and_name",
-        "wideLayout": true
-      },
-      "targets": [
-        {
-          "datasource": {
-            "type": "prometheus",
-            "uid": "prometheus"
-          },
-          "editorMode": "code",
-          "expr": "sum by (cluster) (kube_node_status_condition{cluster=~\"$cluster\", cluster!=\"\", condition=\"Ready\", status=\"true\"})",
-          "legendFormat": "{{cluster}}",
-          "range": false,
-          "instant": true,
-          "refId": "A"
-        }
-      ],
-      "title": "Ready nodes",
-      "type": "stat"
-    },
-    {
-      "datasource": {
-        "type": "prometheus",
-        "uid": "prometheus"
-      },
-      "fieldConfig": {
-        "defaults": {
-          "color": {
-            "mode": "thresholds"
-          },
-          "mappings": [],
-          "noValue": "—",
-          "unit": "short",
-          "thresholds": {
-            "mode": "absolute",
-            "steps": [
-              {
-                "color": "green",
-                "value": null
-              },
-              {
-                "color": "red",
-                "value": 1
-              }
-            ]
-          }
-        },
-        "overrides": []
-      },
-      "gridPos": {
-        "h": 4,
-        "w": 8,
-        "x": 8,
-        "y": 1
-      },
-      "id": 3,
-      "options": {
-        "colorMode": "value",
-        "graphMode": "none",
-        "justifyMode": "center",
-        "orientation": "horizontal",
-        "reduceOptions": {
-          "calcs": [
-            "lastNotNull"
-          ],
-          "fields": "",
-          "values": false
-        },
-        "textMode": "value_and_name",
-        "wideLayout": true
-      },
-      "targets": [
-        {
-          "datasource": {
-            "type": "prometheus",
-            "uid": "prometheus"
-          },
-          "editorMode": "code",
-          "expr": "sum by (cluster) (kube_node_status_condition{cluster=~\"$cluster\", cluster!=\"\", condition=\"Ready\", status=~\"false|unknown\"})",
-          "legendFormat": "{{cluster}}",
-          "range": false,
-          "instant": true,
-          "refId": "A"
-        }
-      ],
-      "title": "Nodes not ready",
-      "type": "stat"
-    },
-    {
-      "datasource": {
-        "type": "prometheus",
-        "uid": "prometheus"
-      },
-      "fieldConfig": {
-        "defaults": {
-          "color": {
-            "mode": "thresholds"
-          },
-          "mappings": [],
-          "noValue": "—",
-          "unit": "short",
-          "thresholds": {
-            "mode": "absolute",
-            "steps": [
-              {
-                "color": "green",
-                "value": null
-              },
-              {
-                "color": "yellow",
-                "value": 1
-              },
-              {
-                "color": "red",
-                "value": 3
-              }
-            ]
-          }
-        },
-        "overrides": []
-      },
-      "gridPos": {
-        "h": 4,
-        "w": 8,
-        "x": 16,
-        "y": 1
-      },
-      "id": 4,
-      "options": {
-        "colorMode": "value",
-        "graphMode": "none",
-        "justifyMode": "center",
-        "orientation": "horizontal",
-        "reduceOptions": {
-          "calcs": [
-            "lastNotNull"
-          ],
-          "fields": "",
-          "values": false
-        },
-        "textMode": "value_and_name",
-        "wideLayout": true
-      },
-      "targets": [
-        {
-          "datasource": {
-            "type": "prometheus",
-            "uid": "prometheus"
-          },
-          "editorMode": "code",
-          "expr": "sum by (cluster) (kube_pod_status_phase{cluster=~\"$cluster\", cluster!=\"\", phase=~\"Pending|Failed\"})",
-          "legendFormat": "{{cluster}}",
-          "range": false,
-          "instant": true,
-          "refId": "A"
-        }
-      ],
-      "title": "Pods pending / failed",
-      "type": "stat"
     },
     {
       "datasource": {
@@ -347,7 +139,7 @@
             "mode": "thresholds"
           },
           "mappings": [],
-          "noValue": "—",
+          "noValue": "\u2014",
           "unit": "percent",
           "thresholds": {
             "mode": "absolute",
@@ -421,7 +213,7 @@
             "mode": "palette-classic"
           },
           "mappings": [],
-          "noValue": "—",
+          "noValue": "\u2014",
           "unit": "percent",
           "thresholds": {
             "mode": "absolute",
@@ -519,7 +311,7 @@
             "fixedColor": "blue"
           },
           "mappings": [],
-          "noValue": "—",
+          "noValue": "\u2014",
           "unit": "cores"
         },
         "overrides": []
@@ -587,7 +379,7 @@
             "mode": "thresholds"
           },
           "mappings": [],
-          "noValue": "—",
+          "noValue": "\u2014",
           "unit": "percent",
           "thresholds": {
             "mode": "absolute",
@@ -661,7 +453,7 @@
             "mode": "palette-classic"
           },
           "mappings": [],
-          "noValue": "—",
+          "noValue": "\u2014",
           "unit": "percent",
           "thresholds": {
             "mode": "absolute",
@@ -759,7 +551,7 @@
             "fixedColor": "blue"
           },
           "mappings": [],
-          "noValue": "—",
+          "noValue": "\u2014",
           "unit": "bytes"
         },
         "overrides": []
@@ -827,7 +619,7 @@
             "mode": "thresholds"
           },
           "mappings": [],
-          "noValue": "—",
+          "noValue": "\u2014",
           "unit": "percent",
           "thresholds": {
             "mode": "absolute",
@@ -901,7 +693,7 @@
             "mode": "palette-classic"
           },
           "mappings": [],
-          "noValue": "—",
+          "noValue": "\u2014",
           "unit": "percent",
           "thresholds": {
             "mode": "absolute",
@@ -999,7 +791,7 @@
             "fixedColor": "blue"
           },
           "mappings": [],
-          "noValue": "—",
+          "noValue": "\u2014",
           "unit": "bytes"
         },
         "overrides": []
@@ -1067,7 +859,7 @@
             "mode": "thresholds"
           },
           "mappings": [],
-          "noValue": "—",
+          "noValue": "\u2014",
           "unit": "percent",
           "thresholds": {
             "mode": "absolute",
@@ -1141,7 +933,7 @@
             "mode": "thresholds"
           },
           "mappings": [],
-          "noValue": "—",
+          "noValue": "\u2014",
           "unit": "percent",
           "thresholds": {
             "mode": "absolute",
@@ -1228,7 +1020,7 @@
             "mode": "thresholds"
           },
           "mappings": [],
-          "noValue": "—",
+          "noValue": "\u2014",
           "unit": "short",
           "thresholds": {
             "mode": "absolute",
@@ -1310,7 +1102,7 @@
             "mode": "thresholds"
           },
           "mappings": [],
-          "noValue": "—",
+          "noValue": "\u2014",
           "unit": "short",
           "thresholds": {
             "mode": "absolute",
@@ -1400,7 +1192,7 @@
             "mode": "thresholds"
           },
           "mappings": [],
-          "noValue": "—",
+          "noValue": "\u2014",
           "unit": "short",
           "thresholds": {
             "mode": "absolute",
@@ -1488,7 +1280,7 @@
             "mode": "thresholds"
           },
           "mappings": [],
-          "noValue": "—",
+          "noValue": "\u2014",
           "unit": "short",
           "thresholds": {
             "mode": "absolute",
@@ -1542,7 +1334,7 @@
           "format": "table"
         }
       ],
-      "title": "Container restarts · 1h",
+      "title": "Container restarts \u00b7 1h",
       "type": "table",
       "transformations": [
         {
@@ -1564,7 +1356,7 @@
               "Value": 4
             },
             "renameByName": {
-              "Value": "Restarts · 1h"
+              "Value": "Restarts \u00b7 1h"
             }
           }
         }
@@ -1595,7 +1387,7 @@
             "fixedColor": "blue"
           },
           "mappings": [],
-          "noValue": "—",
+          "noValue": "\u2014",
           "unit": "short",
           "custom": {
             "cellOptions": {
@@ -1670,7 +1462,7 @@
             "fixedColor": "blue"
           },
           "mappings": [],
-          "noValue": "—",
+          "noValue": "\u2014",
           "unit": "bytes",
           "custom": {
             "cellOptions": {
@@ -1748,91 +1540,6 @@
       "type": "row"
     },
     {
-      "datasource": {
-        "type": "prometheus",
-        "uid": "prometheus"
-      },
-      "fieldConfig": {
-        "defaults": {
-          "color": {
-            "mode": "thresholds"
-          },
-          "mappings": [],
-          "noValue": "—",
-          "unit": "short",
-          "thresholds": {
-            "mode": "absolute",
-            "steps": [
-              {
-                "color": "red",
-                "value": null
-              },
-              {
-                "color": "red",
-                "value": 0.01
-              }
-            ]
-          },
-          "custom": {
-            "cellOptions": {
-              "type": "color-text"
-            }
-          }
-        },
-        "overrides": []
-      },
-      "gridPos": {
-        "h": 8,
-        "w": 24,
-        "x": 0,
-        "y": 99
-      },
-      "id": 30,
-      "options": {
-        "cellHeight": "sm",
-        "showHeader": true,
-        "sortBy": []
-      },
-      "targets": [
-        {
-          "datasource": {
-            "type": "prometheus",
-            "uid": "prometheus"
-          },
-          "editorMode": "code",
-          "expr": "((up{cluster=~\"$cluster\", cluster!=\"\"}) or (label_replace(up{cluster=\"\"}, \"cluster\", \"proxmox\", \"job\", \".*\") and on (cluster) count by (cluster) (kube_node_info{cluster=~\"$cluster\", cluster!=\"\"}))) == 0",
-          "legendFormat": "{{cluster}}",
-          "range": false,
-          "instant": true,
-          "refId": "A",
-          "format": "table"
-        }
-      ],
-      "title": "Failed scrape targets",
-      "type": "table",
-      "transformations": [
-        {
-          "id": "organize",
-          "options": {
-            "excludeByName": {
-              "Value": true,
-              "endpoint": true,
-              "service": true,
-              "namespace": true,
-              "pod": true,
-              "container": true
-            },
-            "indexByName": {
-              "cluster": 0,
-              "job": 1,
-              "instance": 2
-            },
-            "renameByName": {}
-          }
-        }
-      ]
-    },
-    {
       "id": 31,
       "type": "row",
       "title": "Pod resource usage",
@@ -1856,7 +1563,7 @@
             "mode": "palette-classic"
           },
           "mappings": [],
-          "noValue": "—",
+          "noValue": "\u2014",
           "unit": "cores",
           "min": 0
         },
@@ -1944,7 +1651,7 @@
             "mode": "palette-classic"
           },
           "mappings": [],
-          "noValue": "—",
+          "noValue": "\u2014",
           "unit": "bytes",
           "min": 0
         },
@@ -2069,7 +1776,7 @@
             }
           },
           "mappings": [],
-          "noValue": "—",
+          "noValue": "\u2014",
           "thresholds": {
             "mode": "absolute",
             "steps": [
@@ -2144,7 +1851,7 @@
             "mode": "palette-classic"
           },
           "mappings": [],
-          "noValue": "—",
+          "noValue": "\u2014",
           "unit": "Bps",
           "min": 0
         },
@@ -2233,7 +1940,7 @@
             "mode": "thresholds"
           },
           "mappings": [],
-          "noValue": "—",
+          "noValue": "\u2014",
           "unit": "ops",
           "min": 0,
           "thresholds": {
@@ -2363,7 +2070,7 @@
             }
           },
           "mappings": [],
-          "noValue": "—",
+          "noValue": "\u2014",
           "thresholds": {
             "mode": "absolute",
             "steps": [
@@ -2450,7 +2157,7 @@
             }
           },
           "mappings": [],
-          "noValue": "—",
+          "noValue": "\u2014",
           "thresholds": {
             "mode": "absolute",
             "steps": [
@@ -2586,7 +2293,8 @@
     "to": "now"
   },
   "timezone": "browser",
-  "title": "Kubernetes / Cluster Detail",
+  "title": "Kubernetes / Cluster Drill-down",
   "uid": "kubernetes-cluster-detail",
-  "version": 1
+  "version": 1,
+  "description": "Node, namespace, pod, network, and storage drill-down for a selected cluster. Fleet-level summary counts and scrape failures are on Fleet Overview."
 }

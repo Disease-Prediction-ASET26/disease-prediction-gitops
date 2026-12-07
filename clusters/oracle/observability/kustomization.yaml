@@ -4,14 +4,47 @@ resources:
   - grafana-oidc-ca.yaml
   - prometheus-agent.yaml
   - tailscale-services.yaml
+  - github-actions-exporter.yaml
+  - github-actions-webhook-secret.yaml
+  - github-actions-exporter-networkpolicy.yaml
 configMapGenerator:
   - name: grafana-dashboard-kubernetes-fleet
     files:
       - dashboards/fleet-overview.json
+    options:
+      annotations:
+        grafana_folder: Kubernetes
   - name: grafana-dashboard-kubernetes-detail
     files:
       - dashboards/cluster-detail.json
+    options:
+      annotations:
+        grafana_folder: Kubernetes
+  - name: grafana-dashboard-app-runtime
+    files:
+      - dashboards/app-runtime.json
+    options:
+      annotations:
+        grafana_folder: Disease Prediction
+  - name: grafana-dashboard-app-logs
+    files:
+      - dashboards/app-logs-triage.json
+    options:
+      annotations:
+        grafana_folder: Disease Prediction
+  - name: grafana-dashboard-ci-pipeline
+    files:
+      - dashboards/ci-pipeline-health.json
+    options:
+      annotations:
+        grafana_folder: CI and delivery
+  - name: grafana-dashboard-monitoring-scrape-health
+    files:
+      - dashboards/scrape-health.json
+    options:
+      annotations:
+        grafana_folder: Monitoring
 generatorOptions:
   disableNameSuffixHash: true
   labels:
-    grafana_dashboard: "1"
+    grafana_dashboard_managed: "1"

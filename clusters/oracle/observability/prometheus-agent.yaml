@@ -87,6 +87,27 @@ data:
             source_labels:
               - __name__
             regex: container_cpu_usage_seconds_total|container_memory_working_set_bytes|container_network_(receive|transmit)_(bytes|errors|packets_dropped)_total
+      - job_name: oracle-github-actions
+        scrape_interval: 60s
+        static_configs:
+          - targets:
+              - github-actions-exporter.monitoring.svc.cluster.local:9101
+            labels:
+              cluster: oracle
+        metric_relabel_configs:
+          - action: labeldrop
+            regex: "^(org|branch|runner_group)$"
+      - job_name: oracle-alloy
+        static_configs:
+          - targets:
+              - oracle-alloy.monitoring.svc.cluster.local:12345
+            labels:
+              cluster: oracle
+        metric_relabel_configs:
+          - action: keep
+            source_labels:
+              - __name__
+            regex: loki_process_dropped_lines_total
 ---
 apiVersion: apps/v1
 kind: Deployment

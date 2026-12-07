@@ -17,6 +17,20 @@ spec:
         releaseName: monitoring
         valueFiles:
           - $values/clusters/proxmox/observability/values.yaml
+    - repoURL: https://grafana-community.github.io/helm-charts
+      chart: loki
+      targetRevision: 21.6.6
+      helm:
+        releaseName: proxmox-loki
+        valueFiles:
+          - $values/clusters/proxmox/observability/loki-values.yaml
+    - repoURL: https://grafana.github.io/helm-charts
+      chart: alloy
+      targetRevision: 1.16.0
+      helm:
+        releaseName: proxmox-alloy
+        valueFiles:
+          - $values/clusters/proxmox/observability/alloy-values.yaml
     - repoURL: https://github.com/Disease-Prediction-ASET26/disease-prediction-gitops.git
       targetRevision: main
       ref: values
