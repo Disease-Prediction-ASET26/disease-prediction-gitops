@@ -69,8 +69,8 @@ the Oracle backend and registry pull. Store JSON payloads with these fields:
 |---|---|---|
 | `disease-prediction-runtime-secrets` | `data_encryption_key`, `admin_bootstrap_email` | Dev backend |
 | `disease-prediction-runtime-secrets-prod` | `data_encryption_key`, `admin_bootstrap_email` | Production backend |
-| `disease-prediction-smtp` | `host`, `port`, `username`, `password`, `from_address` | Dev backend email |
-| `disease-prediction-smtp-prod` | `host`, `port`, `username`, `password`, `from_address` | Production backend email |
+| `hanko-smtp-dev` | `host`, `port`, `username`, `password`, `from_address` | Dev Hanko and backend email |
+| `hanko-smtp-prod` | `host`, `port`, `username`, `password`, `from_address` | Production Hanko and backend email |
 | `disease-prediction-ghcr-pull` | `username`, `token` | Both Oracle namespaces |
 | `proxmox-postgres-credentials` | `password` | Dev database login |
 | `proxmox-postgres-credentials-prod` | `password` | Production database login |
@@ -78,23 +78,59 @@ the Oracle backend and registry pull. Store JSON payloads with these fields:
 
 Keep separate encryption keys and database passwords for each environment.
 
-The backend emails admin invitations through OCI Email Delivery. Give it its own
-SMTP credential, separate from Hanko's `hanko-smtp-*`, so either can be rotated
-alone. Use the same host as Hanko, port `587`, and an approved sender such as
-`no-reply@mail-dev.pocket-doc.app` (dev) or `no-reply@mail.pocket-doc.app`
-(production). The `backend-smtp-egress` NetworkPolicy allows the backend pods to
-reach TCP 587 on public addresses only.
+The backend and Hanko share the SMTP credential and sender for each environment.
+External Secrets Operator (ESO) copies the existing Vault fields into a separate
+`disease-prediction-smtp` Kubernetes Secret in each backend namespace. The two
+environments retain separate credentials. Sharing a credential also shares its
+failure and rotation scope. During rotation, wait for both ESO controllers to
+sync and restart both the affected Hanko and backend Deployments. Check both
+email flows before removing the old credential. See the [Hanko guide](hanko.md).
 
-`admin_bootstrap_email` is the first administrator of the environment. While no
-active administrator exists, the backend emails that address an invitation at
-startup; once one exists, the value has no effect. Use an address that has no
-patient profile in that environment, or the backend skips it with a warning. To
-recover when no active administrator is left, restart the backend.
+The `backend-smtp-egress` NetworkPolicy allows only backend pods to send to
+IPv4 TCP port 587, excluding the private, loopback, link-local and shared address
+ranges listed in the policy. It does not restrict traffic to the OCI hostname.
 
-Add both properties and both SMTP secrets before this configuration syncs. An
-ExternalSecret whose property is missing stops refreshing, and the backend Pod
-cannot start without the `disease-prediction-smtp` Secret. The rolling update then
-keeps the previous Pod running.
+### Bootstrap the first administrator
+
+The first administrator must have a working mailbox and must not already have
+an application account in that environment. Use a named person's account, not a
+shared login. The development and production addresses can differ. The admin
+account is separate from the `no-reply` sender.
+
+1. Verify the matching frontend and backend images, the application URL and
+   SMTP delivery. Resolve invitation-token logging in the frontend and other
+   request logs before issuing an invitation. Opening the link sends its token
+   in the URL to the server before the browser removes it from the address bar.
+2. In OCI Vault, add `admin_bootstrap_email` to the matching runtime secret as
+   a new version. Preserve `data_encryption_key` exactly. Set the value to the
+   admin's address; use an empty string to disable bootstrap. Do not put either
+   value in Git, command output or logs.
+3. Wait for `disease-prediction-admin-bootstrap` and `disease-prediction-smtp`
+   to report `Ready=True` in the matching namespace. The bootstrap field has a
+   separate ExternalSecret so a missing field does not stop encryption-key
+   synchronization. A missing field puts its ExternalSecret in error and may
+   leave a previously synced value in place. Do not remove the field to disable
+   bootstrap; use an empty string and confirm a successful sync.
+4. Restart the backend Deployment and check its rollout. On startup, if no
+   active administrator exists, it sends an invitation to that address. An
+   existing application account at that address prevents the invitation.
+   The backend can be healthy even when mail fails; check delivery and the
+   backend's invitation error logs without displaying the link.
+5. Open the received invitation in a private browser. Create a Hanko account
+   with the invited address, or sign in if that Hanko identity already exists,
+   then accept the invitation. Check that the admin console opens. Invite a
+   second named administrator and test their access and recovery path.
+6. After confirming access, set `admin_bootstrap_email` to an empty string,
+   wait for ESO and restart the backend. Verify that both admins can sign in.
+   Re-enable bootstrap deliberately only when needed.
+
+An invitation is valid for seven days by default and becomes invalid after use
+or replacement. If the bootstrap email fails, fix the cause and restart the
+backend after the pending invitation is at least ten minutes old. A newer
+pending invitation is retained rather than reissued. A restart cannot bootstrap
+an address that already has an application account, including a deactivated
+admin. Escalate that case; do not modify database records as a routine recovery.
+
 The GHCR token needs read-only package access. Proxmox Vault holds the database
 credentials and the model registry pull credential. Follow the
 [Proxmox data services guide](proxmox-data-services.md) to set up or rotate
@@ -110,7 +146,8 @@ kubectl --context proxmox-k3s -n disease-prediction-dev get externalsecrets
 kubectl --context proxmox-k3s -n disease-prediction-prod get externalsecrets
 ```
 
-Each ExternalSecret should report `Ready=True` before its workload starts.
+Each required ExternalSecret should report `Ready=True` before its workload
+starts. The optional bootstrap ExternalSecret must also be ready before use.
 
 ## Review and deploy changes
 

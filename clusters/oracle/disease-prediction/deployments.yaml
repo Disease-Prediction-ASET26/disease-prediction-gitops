@@ -61,7 +61,7 @@ spec:
             - name: ADMIN_BOOTSTRAP_EMAIL
               valueFrom:
                 secretKeyRef:
-                  name: disease-prediction-runtime-secrets
+                  name: disease-prediction-admin-bootstrap
                   key: ADMIN_BOOTSTRAP_EMAIL
                   optional: true
             - name: SMTP_HOST

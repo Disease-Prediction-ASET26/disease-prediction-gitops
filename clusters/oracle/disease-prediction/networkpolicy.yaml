@@ -93,7 +93,7 @@ spec:
 ---
 # MDD Iteration 12c: the backend sends invitation emails through OCI Email Delivery (SMTP with
 # STARTTLS on 587). NetworkPolicy cannot name a host and the endpoint has no fixed address, so
-# this allows 587 to public addresses only, for the backend pods only.
+# this allows TCP 587 to IPv4 addresses except the listed ranges, for backend pods only.
 apiVersion: networking.k8s.io/v1
 kind: NetworkPolicy
 metadata:
