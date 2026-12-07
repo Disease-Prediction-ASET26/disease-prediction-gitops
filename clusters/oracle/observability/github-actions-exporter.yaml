@@ -1,0 +1,112 @@
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: github-actions-exporter
+  namespace: monitoring
+automountServiceAccountToken: false
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: github-actions-exporter
+  namespace: monitoring
+  labels:
+    app.kubernetes.io/name: github-actions-exporter
+    app.kubernetes.io/instance: github-actions-exporter
+spec:
+  replicas: 1
+  revisionHistoryLimit: 1
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: github-actions-exporter
+      app.kubernetes.io/instance: github-actions-exporter
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: github-actions-exporter
+        app.kubernetes.io/instance: github-actions-exporter
+    spec:
+      serviceAccountName: github-actions-exporter
+      automountServiceAccountToken: false
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 65532
+        runAsGroup: 65532
+        seccompProfile:
+          type: RuntimeDefault
+      containers:
+        - name: exporter
+          image: ghcr.io/cpanato/github_actions_exporter:v0.11.0@sha256:10f6fae56fe67dc62d01cd1905316ad5ac956b3313d1b1fb534cd83996ac752e
+          imagePullPolicy: IfNotPresent
+          args:
+            - --web.listen-address=:9101
+            - --web.listen-address-ingress=:8065
+            - --web.gh-webhook-path=/gh_event
+            - --log.level=info
+            - --log.format=json
+          env:
+            - name: GITHUB_WEBHOOK_TOKEN
+              valueFrom:
+                secretKeyRef:
+                  name: github-actions-webhook
+                  key: token
+          ports:
+            - name: webhook
+              containerPort: 8065
+              protocol: TCP
+            - name: metrics
+              containerPort: 9101
+              protocol: TCP
+          resources:
+            requests:
+              cpu: 10m
+              memory: 32Mi
+            limits:
+              cpu: 100m
+              memory: 128Mi
+          startupProbe:
+            tcpSocket:
+              port: webhook
+            periodSeconds: 5
+            failureThreshold: 12
+          readinessProbe:
+            tcpSocket:
+              port: webhook
+            periodSeconds: 10
+          livenessProbe:
+            tcpSocket:
+              port: webhook
+            periodSeconds: 20
+          securityContext:
+            runAsNonRoot: true
+            runAsUser: 65532
+            runAsGroup: 65532
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop:
+                - ALL
+            seccompProfile:
+              type: RuntimeDefault
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: github-actions-exporter
+  namespace: monitoring
+  labels:
+    app.kubernetes.io/name: github-actions-exporter
+spec:
+  type: ClusterIP
+  selector:
+    app.kubernetes.io/name: github-actions-exporter
+    app.kubernetes.io/instance: github-actions-exporter
+  ports:
+    - name: webhook
+      port: 8065
+      targetPort: webhook
+      protocol: TCP
+    - name: metrics
+      port: 9101
+      targetPort: metrics
+      protocol: TCP

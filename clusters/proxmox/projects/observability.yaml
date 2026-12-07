@@ -9,9 +9,15 @@ spec:
   description: Prometheus monitoring for the Proxmox k3s cluster
   sourceRepos:
     - https://prometheus-community.github.io/helm-charts
+    - https://grafana-community.github.io/helm-charts
+    - https://grafana.github.io/helm-charts
     - https://github.com/Disease-Prediction-ASET26/disease-prediction-gitops.git
   destinations:
     - namespace: monitoring
+      server: https://kubernetes.default.svc
+    - namespace: disease-prediction-dev
+      server: https://kubernetes.default.svc
+    - namespace: disease-prediction-prod
       server: https://kubernetes.default.svc
     - namespace: node-exporter
       server: https://kubernetes.default.svc
@@ -43,6 +49,8 @@ spec:
       kind: DaemonSet
     - group: apps
       kind: Deployment
+    - group: apps
+      kind: StatefulSet
     - group: batch
       kind: Job
     - group: monitoring.coreos.com
@@ -57,3 +65,5 @@ spec:
       kind: Role
     - group: rbac.authorization.k8s.io
       kind: RoleBinding
+    - group: networking.k8s.io
+      kind: NetworkPolicy

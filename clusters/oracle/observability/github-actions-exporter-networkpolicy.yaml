@@ -1,0 +1,33 @@
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: github-actions-exporter-ingress
+  namespace: monitoring
+spec:
+  podSelector:
+    matchLabels:
+      app.kubernetes.io/name: github-actions-exporter
+      app.kubernetes.io/instance: github-actions-exporter
+  policyTypes:
+    - Ingress
+    - Egress
+  ingress:
+    - from:
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: traefik-system
+          podSelector:
+            matchLabels:
+              app.kubernetes.io/name: traefik
+      ports:
+        - protocol: TCP
+          port: 8065
+    - from:
+        - podSelector:
+            matchLabels:
+              app.kubernetes.io/name: prometheus-agent
+              app.kubernetes.io/instance: oracle-prometheus-agent
+      ports:
+        - protocol: TCP
+          port: 9101
+  egress: []

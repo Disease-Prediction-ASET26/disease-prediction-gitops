@@ -77,6 +77,30 @@ The Authelia Middleware checks authentication. It does not create an app OIDC
 session or configure app roles. See the
 [Authelia guide](authelia.md) for secret and account setup.
 
+## Accept the GitHub Actions webhook
+
+The monitoring stack exposes one public webhook route at
+`actions-webhook.pocket-doc.app`. It accepts only `POST /gh_event` and forwards
+to the GitHub Actions exporter in `monitoring`. GitHub signs each delivery
+with the webhook secret stored in OCI Vault and synced by ESO. The exporter
+checks the signature. The route has no Authelia filter because GitHub cannot
+sign in interactively. Keep the route path and method exact, keep the metrics
+port private, and do not add another path to this host.
+
+In GitHub organization settings, create a webhook with this URL, set the same
+secret as the OCI Vault secret `github-actions-webhook-token`, keep TLS
+verification enabled, and select only the Workflow jobs and Workflow runs
+events. Configure the Vault secret before syncing the Oracle `monitoring`
+Application. Never place the webhook secret in this repository or print the
+Kubernetes Secret value. The exporter metrics remain on the cluster Service at
+TCP/9101; only the webhook listener on TCP/8065 is routed publicly.
+
+The
+[webhook route](../../clusters/oracle/observability/route/github-actions-webhook.yaml)
+and [exporter NetworkPolicy](../../clusters/oracle/observability/github-actions-exporter-networkpolicy.yaml)
+are managed in Git. Review route conditions and GitHub's recent delivery
+status after setup.
+
 ## Show custom service error pages
 
 Traefik shows a simple Pocket Doc page for HTTP `500`, `502`, `503`, and `504`

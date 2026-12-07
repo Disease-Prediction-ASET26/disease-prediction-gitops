@@ -3,3 +3,5 @@ kind: Kustomization
 resources:
   - services.yaml
   - hanko-backup-alert.yaml
+  - loki-servicemonitor.yaml
+  - loki-networkpolicy.yaml

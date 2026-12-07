@@ -16,7 +16,7 @@
         "kubernetes"
       ],
       "targetBlank": false,
-      "title": "Cluster detail",
+      "title": "Cluster drill-down",
       "type": "link",
       "url": "/d/kubernetes-cluster-detail/kubernetes-cluster-detail"
     }
@@ -46,7 +46,7 @@
             "mode": "thresholds"
           },
           "mappings": [],
-          "noValue": "—",
+          "noValue": "\u2014",
           "unit": "short",
           "thresholds": {
             "mode": "absolute",
@@ -114,7 +114,7 @@
             "mode": "thresholds"
           },
           "mappings": [],
-          "noValue": "—",
+          "noValue": "\u2014",
           "unit": "short",
           "thresholds": {
             "mode": "absolute",
@@ -182,7 +182,7 @@
             "mode": "thresholds"
           },
           "mappings": [],
-          "noValue": "—",
+          "noValue": "\u2014",
           "unit": "short",
           "thresholds": {
             "mode": "absolute",
@@ -254,7 +254,7 @@
             "mode": "thresholds"
           },
           "mappings": [],
-          "noValue": "—",
+          "noValue": "\u2014",
           "unit": "short",
           "thresholds": {
             "mode": "absolute",
@@ -326,7 +326,7 @@
             "mode": "thresholds"
           },
           "mappings": [],
-          "noValue": "—",
+          "noValue": "\u2014",
           "unit": "short",
           "thresholds": {
             "mode": "absolute",
@@ -394,7 +394,7 @@
             "mode": "thresholds"
           },
           "mappings": [],
-          "noValue": "—",
+          "noValue": "\u2014",
           "unit": "short",
           "thresholds": {
             "mode": "absolute",
@@ -475,7 +475,7 @@
             "mode": "thresholds"
           },
           "mappings": [],
-          "noValue": "—",
+          "noValue": "\u2014",
           "unit": "percent",
           "thresholds": {
             "mode": "absolute",
@@ -545,7 +545,7 @@
             "mode": "palette-classic"
           },
           "mappings": [],
-          "noValue": "—",
+          "noValue": "\u2014",
           "unit": "percent",
           "thresholds": {
             "mode": "absolute",
@@ -643,7 +643,7 @@
             "fixedColor": "blue"
           },
           "mappings": [],
-          "noValue": "—",
+          "noValue": "\u2014",
           "unit": "cores"
         },
         "overrides": []
@@ -711,7 +711,7 @@
             "mode": "thresholds"
           },
           "mappings": [],
-          "noValue": "—",
+          "noValue": "\u2014",
           "unit": "percent",
           "thresholds": {
             "mode": "absolute",
@@ -781,7 +781,7 @@
             "mode": "palette-classic"
           },
           "mappings": [],
-          "noValue": "—",
+          "noValue": "\u2014",
           "unit": "percent",
           "thresholds": {
             "mode": "absolute",
@@ -879,7 +879,7 @@
             "fixedColor": "blue"
           },
           "mappings": [],
-          "noValue": "—",
+          "noValue": "\u2014",
           "unit": "bytes"
         },
         "overrides": []
@@ -947,7 +947,7 @@
             "mode": "thresholds"
           },
           "mappings": [],
-          "noValue": "—",
+          "noValue": "\u2014",
           "unit": "percent",
           "thresholds": {
             "mode": "absolute",
@@ -1017,7 +1017,7 @@
             "mode": "palette-classic"
           },
           "mappings": [],
-          "noValue": "—",
+          "noValue": "\u2014",
           "unit": "percent",
           "thresholds": {
             "mode": "absolute",
@@ -1115,7 +1115,7 @@
             "fixedColor": "blue"
           },
           "mappings": [],
-          "noValue": "—",
+          "noValue": "\u2014",
           "unit": "bytes"
         },
         "overrides": []
@@ -1183,7 +1183,7 @@
             "mode": "thresholds"
           },
           "mappings": [],
-          "noValue": "—",
+          "noValue": "\u2014",
           "unit": "short",
           "thresholds": {
             "mode": "absolute",
@@ -1265,7 +1265,7 @@
             "mode": "thresholds"
           },
           "mappings": [],
-          "noValue": "—",
+          "noValue": "\u2014",
           "unit": "short",
           "thresholds": {
             "mode": "absolute",
@@ -1355,7 +1355,7 @@
             "mode": "thresholds"
           },
           "mappings": [],
-          "noValue": "—",
+          "noValue": "\u2014",
           "unit": "short",
           "thresholds": {
             "mode": "absolute",
@@ -1436,7 +1436,7 @@
             "mode": "thresholds"
           },
           "mappings": [],
-          "noValue": "—",
+          "noValue": "\u2014",
           "unit": "short",
           "thresholds": {
             "mode": "absolute",
@@ -1558,7 +1558,7 @@
             }
           },
           "mappings": [],
-          "noValue": "—",
+          "noValue": "\u2014",
           "thresholds": {
             "mode": "absolute",
             "steps": [
@@ -1640,5 +1640,6 @@
   "timezone": "browser",
   "title": "Kubernetes / Fleet Overview",
   "uid": "kubernetes-fleet-overview",
-  "version": 1
+  "version": 1,
+  "description": "Cross-cluster summary for first response. Open Cluster Drill-down for node, namespace, pod, network, and storage detail."
 }

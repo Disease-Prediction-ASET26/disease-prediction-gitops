@@ -23,6 +23,29 @@ spec:
 apiVersion: v1
 kind: Service
 metadata:
+  name: proxmox-loki-tailnet
+  namespace: monitoring
+  annotations:
+    tailscale.com/hostname: proxmox-loki
+    tailscale.com/proxy-class: tailscale-proxies
+    tailscale.com/proxy-group: ingress-proxies
+    tailscale.com/tags: tag:proxmox-logs
+spec:
+  type: LoadBalancer
+  loadBalancerClass: tailscale
+  ports:
+    - name: loki
+      port: 3100
+      protocol: TCP
+      targetPort: 3100
+  selector:
+    app.kubernetes.io/name: loki
+    app.kubernetes.io/instance: proxmox-loki
+    app.kubernetes.io/component: single-binary
+---
+apiVersion: v1
+kind: Service
+metadata:
   name: oracle-kube-state-metrics
   namespace: monitoring
   annotations:

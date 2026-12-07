@@ -17,6 +17,13 @@ spec:
         releaseName: monitoring
         valueFiles:
           - $values/clusters/oracle/observability/values.yaml
+    - repoURL: https://grafana.github.io/helm-charts
+      chart: alloy
+      targetRevision: 1.16.0
+      helm:
+        releaseName: oracle-alloy
+        valueFiles:
+          - $values/clusters/oracle/observability/alloy-values.yaml
     - repoURL: https://github.com/Disease-Prediction-ASET26/disease-prediction-gitops.git
       targetRevision: main
       ref: values

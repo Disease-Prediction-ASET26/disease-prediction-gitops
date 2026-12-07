@@ -1,0 +1,101 @@
+deploymentMode: Monolithic
+
+fullnameOverride: proxmox-loki
+
+loki:
+  image:
+    tag: 3.7.11
+    digest: sha256:4c86f2ad5003304c8da84d29da2279b04eb999d716f8089c88e4fa4a44b0781e
+    pullPolicy: IfNotPresent
+  auth_enabled: false
+  commonConfig:
+    replication_factor: 1
+  schemaConfig:
+    configs:
+      - from: "2024-04-01"
+        store: tsdb
+        object_store: filesystem
+        schema: v13
+        index:
+          prefix: loki_index_
+          period: 24h
+  storage:
+    type: filesystem
+  limits_config:
+    retention_period: 24h
+    max_query_series: 500
+    max_entries_limit_per_query: 5000
+    query_timeout: 30s
+    max_line_size: 8KB
+    ingestion_rate_mb: 0.02
+    ingestion_burst_size_mb: 0.06
+  compactor:
+    working_directory: /var/loki/compactor
+    retention_enabled: true
+    delete_request_store: filesystem
+  analytics:
+    reporting_enabled: false
+
+defaults:
+  automountServiceAccountToken: false
+
+serviceAccount:
+  automountServiceAccountToken: false
+
+rbac:
+  namespaced: true
+
+sidecar:
+  rules:
+    enabled: false
+
+singleBinary:
+  replicas: 1
+  sidecar: false
+  serviceAccount:
+    automountServiceAccountToken: false
+  resources:
+    requests:
+      cpu: 100m
+      memory: 384Mi
+    limits:
+      cpu: 500m
+      memory: 768Mi
+  persistence:
+    enabled: true
+    storageClass: local-path
+    accessModes:
+      - ReadWriteOnce
+    size: 5Gi
+
+# The chart defaults enable the simple-scalable components; disable them for
+# this one-replica monolithic installation.
+write:
+  replicas: 0
+
+read:
+  replicas: 0
+
+backend:
+  replicas: 0
+
+gateway:
+  enabled: false
+
+lokiCanary:
+  enabled: false
+
+chunksCache:
+  enabled: false
+
+resultsCache:
+  enabled: false
+
+memcached:
+  enabled: false
+
+memcachedExporter:
+  enabled: false
+
+test:
+  enabled: false
