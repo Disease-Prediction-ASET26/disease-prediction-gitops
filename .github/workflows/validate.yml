@@ -1,4 +1,4 @@
-﻿name: Validate GitOps manifests
+name: Validate GitOps manifests
 on:
   pull_request:
     branches: [main]
@@ -9,7 +9,7 @@ permissions:
 jobs:
   secret-scan:
     if: ${{ github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository }}
-    uses: Disease-Prediction-ASET26/disease-prediction-ci/.github/workflows/secret-scan.yml@76e94bd640d92a3ffbf20e9cd5914e22b5ca40cd # shared secret scan
+    uses: Disease-Prediction-ASET26/disease-prediction-ci/.github/workflows/secret-scan.yml@2503da055c64ada2a1d34c9a96a3b57532620c2e # shared secret scan
     permissions:
       contents: read
   validate:
