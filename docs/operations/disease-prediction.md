@@ -106,8 +106,11 @@ account is separate from the `no-reply` sender.
    admin's address; use an empty string to disable bootstrap. Do not put either
    value in Git, command output or logs.
 3. Wait for `disease-prediction-admin-bootstrap` and `disease-prediction-smtp`
-   to report `Ready=True` in the matching namespace. The bootstrap field has a
-   separate ExternalSecret so a missing field does not stop encryption-key
+   to report `Ready=True` in the matching namespace. For the bootstrap secret,
+   confirm the last successful sync is later than the new Vault version; an old
+   `Ready=True` alone does not prove that the new value was fetched. ESO normally
+   refreshes these entries every hour. The bootstrap field has a separate
+   ExternalSecret so a missing field does not stop encryption-key
    synchronization. A missing field puts its ExternalSecret in error and may
    leave a previously synced value in place. Do not remove the field to disable
    bootstrap; use an empty string and confirm a successful sync.
@@ -121,8 +124,9 @@ account is separate from the `no-reply` sender.
    then accept the invitation. Check that the admin console opens. Invite a
    second named administrator and test their access and recovery path.
 6. After confirming access, set `admin_bootstrap_email` to an empty string,
-   wait for ESO and restart the backend. Verify that both admins can sign in.
-   Re-enable bootstrap deliberately only when needed.
+   wait for a successful ESO sync after that update and restart the backend.
+   Verify that both admins can sign in. Re-enable bootstrap deliberately only
+   when needed.
 
 An invitation is valid for seven days by default and becomes invalid after use
 or replacement. If the bootstrap email fails, fix the cause and restart the
