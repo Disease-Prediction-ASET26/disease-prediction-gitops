@@ -30,12 +30,23 @@ spec:
     - repoURL: https://github.com/Disease-Prediction-ASET26/disease-prediction-gitops.git
       targetRevision: main
       path: clusters/oracle/observability
+  ignoreDifferences:
+    - group: ""
+      kind: Service
+      name: proxmox-loki
+      namespace: monitoring
+      jsonPointers:
+        - /metadata/finalizers
+        - /spec/externalName
   destination:
     server: https://kubernetes.default.svc
     namespace: monitoring
   syncPolicy:
     automated:
       selfHeal: true
-      prune: false
+      prune: true
+      allowEmpty: false
     syncOptions:
       - ServerSideApply=true
+      - PruneLast=true
+      - RespectIgnoreDifferences=true

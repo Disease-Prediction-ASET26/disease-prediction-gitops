@@ -76,9 +76,12 @@ flowchart LR
 Grafana loads only dashboards with the Git-managed
 `grafana_dashboard_managed: "1"` label. The kube-prometheus-stack default
 dashboard set is disabled. This selector also ignores older chart dashboard
-ConfigMaps left behind because the Argo CD Application uses `prune: false`.
-The sidecar places dashboards into folders using each ConfigMap's
-`grafana_folder` annotation.
+ConfigMaps until Oracle monitoring completes a healthy sync. That Application
+prunes obsolete chart resources after managed resources are healthy; its
+`allowEmpty: false` guard prevents an empty render from deleting everything.
+The Grafana PVC has `Prune=false`, so dashboard and monitoring configuration
+cleanup does not remove Grafana state. The sidecar places dashboards into
+folders using each ConfigMap's `grafana_folder` annotation.
 
 The two Kubernetes dashboards have separate jobs. **Kubernetes / Fleet
 Overview** owns cross-cluster health counts, aggregate CPU/memory/storage, and
@@ -198,11 +201,12 @@ Grafana uses native Authelia OIDC at `grafana.pocket-doc.app`. The `admins`
 group gets the Grafana admin role; other signed-in users are Viewers. Local
 password login is disabled. Its public route is managed by a separate
 Application. Argo CD automatically syncs and self-heals both the monitoring
-stack and its public route. Automatic pruning is disabled. The root
-Application's sync waves order child Application creation but do not wait for
-child health, so during a fresh bootstrap the route can be created before
-Grafana and OIDC are ready. Do not rely on the wave as a readiness or
-authentication gate.
+stack and its public route. The root Application's sync waves order child
+Application creation but do not wait for child health, so during a fresh
+bootstrap the route can be created before Grafana and OIDC are ready. The
+route Application keeps pruning disabled; Oracle monitoring prunes obsolete
+resources only after a healthy sync. Do not rely on the wave as a readiness
+or authentication gate.
 See the [public route guide](domain-ingress.md) for route requirements.
 
 Proxmox Prometheus keeps seven days of metrics, up to 8 GiB, on a 10 GiB local
@@ -348,9 +352,10 @@ kubectl -n auth-system rollout status deployment/authelia --timeout=180s
 ```
 
 After reviewing and merging the Git change, check the child `monitoring`
-Application in both clusters. Automated sync is enabled and pruning is
-disabled. Both root Applications create a `node-exporter` namespace. Check
-the Oracle cluster first:
+Application in both clusters. Both use automated sync. Oracle monitoring
+prunes obsolete resources only after a healthy sync and protects the Grafana
+PVC; Proxmox monitoring keeps pruning disabled. Both root Applications create
+a `node-exporter` namespace. Check the Oracle cluster first:
 
 ```bash
 kubectl --context oracle-k3s get namespace node-exporter
@@ -387,21 +392,16 @@ the [GitHub organization webhook](domain-ingress.md#accept-the-github-actions-we
 After setup, confirm a successful recent delivery. Open Grafana and confirm
 the folders **Kubernetes**,
 **Disease Prediction**, **CI and delivery**, and **Monitoring** contain the
-Git-managed dashboards. Chart default dashboards are disabled; the sidecar's
-managed label also ignores any old chart dashboard ConfigMaps left behind
-while pruning is disabled.
+Git-managed dashboards. Chart default dashboards are disabled; the Oracle
+monitoring Application removes old chart dashboard ConfigMaps after a healthy
+sync.
 
 To retire the Oracle Agent, remove `prometheus-agent.yaml` from the Oracle
 observability Kustomization and set `enableRemoteWriteReceiver: false` in the
-Proxmox values. Argo CD pruning is disabled, so after both Applications sync,
-remove the remaining Oracle resources manually:
-
-```bash
-kubectl --context oracle-k3s -n monitoring delete deployment/oracle-prometheus-agent configmap/oracle-prometheus-agent serviceaccount/oracle-prometheus-agent
-kubectl --context oracle-k3s delete clusterrole/oracle-prometheus-agent clusterrolebinding/oracle-prometheus-agent
-```
-
-Deleting the Agent also removes its temporary WAL and any unsent samples.
+Proxmox values. After both Applications sync, verify that Oracle's Agent
+Deployment, ConfigMap, ServiceAccount, ClusterRole, and ClusterRoleBinding
+have been pruned. Deleting the Agent also removes its temporary WAL and any
+unsent samples.
 
 ## Verify Oracle monitoring
 
