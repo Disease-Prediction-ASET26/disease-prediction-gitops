@@ -57,7 +57,6 @@ spec:
                 secretKeyRef:
                   name: disease-prediction-runtime-secrets
                   key: DATA_ENCRYPTION_KEY
-            # MDD Iteration 12c: first administrator and outgoing email (admin invitations).
             - name: ADMIN_BOOTSTRAP_EMAIL
               valueFrom:
                 secretKeyRef:
