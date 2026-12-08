@@ -2293,7 +2293,7 @@
     "to": "now"
   },
   "timezone": "browser",
-  "title": "Kubernetes / Cluster Drill-down",
+  "title": "Kubernetes Cluster Drill-down",
   "uid": "kubernetes-cluster-detail",
   "version": 1,
   "description": "Node, namespace, pod, network, and storage drill-down for a selected cluster. Fleet-level summary counts and scrape failures are on Fleet Overview."

@@ -715,7 +715,7 @@
     "to": "now"
   },
   "timezone": "browser",
-  "title": "CI / Pipeline Health",
+  "title": "CI Pipeline Health",
   "uid": "ci-pipeline-health",
   "version": 1
 }

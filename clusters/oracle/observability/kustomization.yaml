@@ -13,37 +13,37 @@ configMapGenerator:
       - dashboards/fleet-overview.json
     options:
       annotations:
-        grafana_folder: Kubernetes
+        grafana_folder: Operations
   - name: grafana-dashboard-kubernetes-detail
     files:
       - dashboards/cluster-detail.json
     options:
       annotations:
-        grafana_folder: Kubernetes
+        grafana_folder: Operations
   - name: grafana-dashboard-app-runtime
     files:
       - dashboards/app-runtime.json
     options:
       annotations:
-        grafana_folder: Disease Prediction
+        grafana_folder: Operations
   - name: grafana-dashboard-app-logs
     files:
       - dashboards/app-logs-triage.json
     options:
       annotations:
-        grafana_folder: Disease Prediction
+        grafana_folder: Operations
   - name: grafana-dashboard-ci-pipeline
     files:
       - dashboards/ci-pipeline-health.json
     options:
       annotations:
-        grafana_folder: CI and delivery
+        grafana_folder: Operations
   - name: grafana-dashboard-monitoring-scrape-health
     files:
       - dashboards/scrape-health.json
     options:
       annotations:
-        grafana_folder: Monitoring
+        grafana_folder: Operations
 generatorOptions:
   disableNameSuffixHash: true
   labels:

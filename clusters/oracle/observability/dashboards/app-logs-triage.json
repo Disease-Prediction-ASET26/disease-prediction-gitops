@@ -584,7 +584,7 @@
     "to": "now"
   },
   "timezone": "browser",
-  "title": "Disease Prediction / Log Triage",
+  "title": "Disease Prediction Log Triage",
   "uid": "disease-prediction-log-triage",
   "version": 1
 }
