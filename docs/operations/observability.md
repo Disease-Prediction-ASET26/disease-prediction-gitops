@@ -384,7 +384,11 @@ kubectl --context proxmox-k3s -n monitoring get service prometheus-tailnet proxm
 
 Run the Argo and Kubernetes checks with the matching cluster context. Confirm
 `prometheus-tailnet` is configured by the Tailscale operator and Oracle Grafana
-uses the Proxmox Prometheus endpoint. In Proxmox Prometheus, verify
+uses the Proxmox Prometheus endpoint. Oracle Agent scrape settings live in
+`clusters/oracle/observability/prometheus.yml`. Kustomize generates a
+content-hashed ConfigMap for this file and updates the Deployment reference, so
+an Argo CD sync rolls the Agent when the config changes. In Proxmox Prometheus,
+verify
 `up{job="oracle-kubelet",cluster="oracle"}` is `1` and check Oracle pod data
 with `container_memory_working_set_bytes{cluster="oracle"}`.
 Confirm `up{job="oracle-github-actions",cluster="oracle"}` is `1`, Loki is
