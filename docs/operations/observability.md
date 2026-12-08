@@ -81,32 +81,32 @@ prunes obsolete chart resources after managed resources are healthy; its
 `allowEmpty: false` guard prevents an empty render from deleting everything.
 The Grafana PVC has `Prune=false`, so dashboard and monitoring configuration
 cleanup does not remove Grafana state. The sidecar places dashboards into
-folders using each ConfigMap's `grafana_folder` annotation.
+one **Operations** folder using each ConfigMap's `grafana_folder` annotation.
 
-The two Kubernetes dashboards have separate jobs. **Kubernetes / Fleet
-Overview** owns cross-cluster health counts, aggregate CPU/memory/storage, and
-the first failure tables. **Kubernetes / Cluster Drill-down** filters by
+The two Kubernetes dashboards have separate jobs. **Kubernetes Fleet Overview**
+owns cross-cluster health counts, aggregate CPU/memory/storage, and the first
+failure tables. **Kubernetes Cluster Drill-down** filters by
 cluster, namespace, and node for readiness history, per-node resources, pod
 usage, network, PVC, and workload details. Duplicate readiness and scrape
 summary panels were removed from the drill-down dashboard. It links back to
 the fleet summary.
 
-The **Disease Prediction / Runtime** dashboard shows unavailable replicas,
+The **Disease Prediction Runtime** dashboard shows unavailable replicas,
 pending or failed pods, restarts, OOM terminations, CPU, and pod memory for the
 frontend, backend, and AI namespaces. These are Kubernetes runtime signals;
 application request latency and business error rates are not currently
-exported. The **Disease Prediction / Log Triage** dashboard filters logs by
+exported. The **Disease Prediction Log Triage** dashboard filters logs by
 cluster, namespace, and app and shows error-like lines and sanitized HTTP 5xx
 access records.
 
-The **CI / Pipeline Health** dashboard shows workflow duration percentiles,
+The **CI Pipeline Health** dashboard shows workflow duration percentiles,
 job queue wait, average successful job duration, workflow and job failures,
 and cancellations. These metrics are workflow and job level; GitHub's webhook
 events and this exporter do not provide individual step durations or failure
 messages. The failure panels identify the workflow and job to inspect. Use the
 selected repository's GitHub Actions page for the run log and failure reason.
 
-**Monitoring / Scrape Health** shows unavailable Prometheus targets, target
+**Monitoring Scrape Health** shows unavailable Prometheus targets, target
 status, and scrape duration, including a Loki target health check. Use it first
 when a dashboard has missing data. The monitored targets determine which jobs
 appear.
@@ -188,8 +188,10 @@ writes them to Proxmox. The public route accepts only `POST /gh_event`; do not
 expose the metrics port. The exporter does not need a GitHub API token for
 workflow/job metrics. Prometheus drops the exporter's organization, branch,
 and runner-group labels to limit cardinality. The exporter NetworkPolicy denies
-all outbound traffic. Webhook delivery begins after the organization webhook
-is configured, so new metric series may not appear until the next run.
+all outbound traffic. Select both `Workflow jobs` and `Workflow runs` in the
+organization webhook. A successful `ping` confirms the endpoint and secret, but
+does not create workflow metrics; new series appear after the next job or run
+event is delivered.
 
 Both `monitoring` namespaces enforce the Baseline Pod Security Standard.
 Grafana's Oracle data-volume init container changes file ownership.
@@ -390,11 +392,9 @@ ready on Proxmox, and `proxmox-loki-tailnet` is approved by Tailscale. Check
 that the HTTPRoute is accepted and the webhook URL resolves before configuring
 the [GitHub organization webhook](domain-ingress.md#accept-the-github-actions-webhook).
 After setup, confirm a successful recent delivery. Open Grafana and confirm
-the folders **Kubernetes**,
-**Disease Prediction**, **CI and delivery**, and **Monitoring** contain the
-Git-managed dashboards. Chart default dashboards are disabled; the Oracle
-monitoring Application removes old chart dashboard ConfigMaps after a healthy
-sync.
+the **Operations** folder contains all six Git-managed dashboards. Chart
+default dashboards are disabled; the Oracle monitoring Application removes
+old chart dashboard ConfigMaps after a healthy sync.
 
 To retire the Oracle Agent, remove `prometheus-agent.yaml` from the Oracle
 observability Kustomization and set `enableRemoteWriteReceiver: false` in the

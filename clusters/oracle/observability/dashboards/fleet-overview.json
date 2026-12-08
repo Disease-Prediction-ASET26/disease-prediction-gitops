@@ -1638,7 +1638,7 @@
     "to": "now"
   },
   "timezone": "browser",
-  "title": "Kubernetes / Fleet Overview",
+  "title": "Kubernetes Fleet Overview",
   "uid": "kubernetes-fleet-overview",
   "version": 1,
   "description": "Cross-cluster summary for first response. Open Cluster Drill-down for node, namespace, pod, network, and storage detail."

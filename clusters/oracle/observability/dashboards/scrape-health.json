@@ -397,7 +397,7 @@
     "to": "now"
   },
   "timezone": "browser",
-  "title": "Monitoring / Scrape Health",
+  "title": "Monitoring Scrape Health",
   "uid": "monitoring-scrape-health",
   "version": 1
 }

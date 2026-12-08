@@ -617,7 +617,7 @@
     "to": "now"
   },
   "timezone": "browser",
-  "title": "Disease Prediction / Runtime",
+  "title": "Disease Prediction Runtime",
   "uid": "disease-prediction-runtime",
   "version": 1
 }
