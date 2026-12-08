@@ -2,7 +2,7 @@
   "annotations": {
     "list": []
   },
-  "description": "Application log triage for FE, BE, and AI. Alloy removes client IPs and request paths and redacts common identifiers before logs reach Loki. Logs are retained for 24 hours.",
+  "description": "Triage logs from the frontend, backend, and AI services. Alloy removes client IPs and request paths and redacts common identifiers before logs reach Loki. Logs are retained for 24 hours.",
   "editable": false,
   "fiscalYearStartMonth": 0,
   "graphTooltip": 1,
@@ -13,7 +13,7 @@
       "id": 1,
       "title": "Error-like log lines (1h)",
       "type": "stat",
-      "description": "Count of matching log lines in the selected window.",
+      "description": "Matching lines in the selected time window. A zero means no lines matched the error terms; use Log lines received to confirm logs are arriving.",
       "datasource": {
         "type": "loki",
         "uid": "loki"
@@ -21,7 +21,7 @@
       "gridPos": {
         "x": 0,
         "y": 0,
-        "w": 8,
+        "w": 6,
         "h": 4
       },
       "fieldConfig": {
@@ -83,15 +83,15 @@
       "id": 2,
       "title": "HTTP 5xx log lines (1h)",
       "type": "stat",
-      "description": "Counts sanitized FE and AI access records with a 5xx response.",
+      "description": "Counts selected log lines containing a status=5xx field. This only covers access records that include that field.",
       "datasource": {
         "type": "loki",
         "uid": "loki"
       },
       "gridPos": {
-        "x": 8,
+        "x": 6,
         "y": 0,
-        "w": 8,
+        "w": 6,
         "h": 4
       },
       "fieldConfig": {
@@ -159,10 +159,10 @@
         "uid": "loki"
       },
       "gridPos": {
-        "x": 16,
-        "y": 0,
-        "w": 8,
-        "h": 13
+        "x": 0,
+        "y": 24,
+        "w": 24,
+        "h": 12
       },
       "fieldConfig": {
         "defaults": {
@@ -226,9 +226,9 @@
       },
       "gridPos": {
         "x": 0,
-        "y": 4,
-        "w": 16,
-        "h": 9
+        "y": 16,
+        "w": 12,
+        "h": 8
       },
       "fieldConfig": {
         "defaults": {
@@ -297,9 +297,9 @@
         "uid": "loki"
       },
       "gridPos": {
-        "x": 0,
-        "y": 13,
-        "w": 16,
+        "x": 12,
+        "y": 16,
+        "w": 12,
         "h": 8
       },
       "fieldConfig": {
@@ -363,16 +363,16 @@
       "id": 6,
       "title": "Selected error lines",
       "type": "logs",
-      "description": "Filter the selected app logs to common error and exception terms.",
+      "description": "Filter the selected app logs to common error and exception terms. No rows means no messages matched these terms in the selected time range.",
       "datasource": {
         "type": "loki",
         "uid": "loki"
       },
       "gridPos": {
         "x": 0,
-        "y": 21,
+        "y": 4,
         "w": 24,
-        "h": 10
+        "h": 12
       },
       "fieldConfig": {
         "defaults": {
@@ -429,15 +429,15 @@
       "id": 7,
       "title": "Alloy dropped lines (1h)",
       "type": "stat",
-      "description": "Log lines dropped because they exceeded the 64 KiB limit or per-app rate limit. Nonzero values mean the log view may be incomplete.",
+      "description": "Log lines dropped because they exceeded the 64 KiB limit or per-app rate limit. No data means the selected cluster has no visible Alloy drop metric.",
       "datasource": {
         "type": "prometheus",
         "uid": "prometheus"
       },
       "gridPos": {
-        "x": 0,
-        "y": 31,
-        "w": 24,
+        "x": 18,
+        "y": 0,
+        "w": 6,
         "h": 4
       },
       "fieldConfig": {
@@ -488,7 +488,69 @@
             "uid": "prometheus"
           },
           "editorMode": "code",
-          "expr": "sum(increase(loki_process_dropped_lines_total{cluster=~\"$cluster\"}[1h])) or vector(0)",
+          "expr": "sum by (cluster) (increase(loki_process_dropped_lines_total{cluster=~\"$cluster\"}[1h]))",
+          "instant": true,
+          "range": false,
+          "refId": "A"
+        }
+      ]
+    },
+    {
+      "id": 8,
+      "title": "Log lines received (1h)",
+      "type": "stat",
+      "description": "All log lines from the selected apps in the last hour. No data means there are no matching log streams.",
+      "datasource": {
+        "type": "loki",
+        "uid": "loki"
+      },
+      "gridPos": {
+        "x": 12,
+        "y": 0,
+        "w": 6,
+        "h": 4
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "color": {
+            "mode": "palette-classic"
+          },
+          "mappings": [],
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "green",
+                "value": null
+              }
+            ]
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "",
+          "values": false
+        },
+        "orientation": "auto",
+        "textMode": "auto",
+        "colorMode": "value",
+        "graphMode": "area",
+        "justifyMode": "auto"
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "loki",
+            "uid": "loki"
+          },
+          "editorMode": "code",
+          "expr": "sum(count_over_time({cluster=~\"$cluster\",namespace=~\"$namespace\",app=~\"$app\"}[1h]))",
           "instant": true,
           "range": false,
           "refId": "A"
@@ -584,7 +646,7 @@
     "to": "now"
   },
   "timezone": "browser",
-  "title": "Disease Prediction Log Triage",
+  "title": "Application Logs and Errors",
   "uid": "disease-prediction-log-triage",
   "version": 1
 }

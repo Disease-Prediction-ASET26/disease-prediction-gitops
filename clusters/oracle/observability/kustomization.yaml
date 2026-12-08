@@ -8,43 +8,63 @@ resources:
   - github-actions-webhook-secret.yaml
   - github-actions-exporter-networkpolicy.yaml
 configMapGenerator:
+  - name: oracle-prometheus-agent
+    namespace: monitoring
+    files:
+      - prometheus.yml
+    options:
+      disableNameSuffixHash: false
   - name: grafana-dashboard-kubernetes-fleet
     files:
       - dashboards/fleet-overview.json
     options:
+      disableNameSuffixHash: true
+      labels:
+        grafana_dashboard_managed: "1"
       annotations:
         grafana_folder: Operations
   - name: grafana-dashboard-kubernetes-detail
     files:
       - dashboards/cluster-detail.json
     options:
+      disableNameSuffixHash: true
+      labels:
+        grafana_dashboard_managed: "1"
       annotations:
         grafana_folder: Operations
   - name: grafana-dashboard-app-runtime
     files:
       - dashboards/app-runtime.json
     options:
+      disableNameSuffixHash: true
+      labels:
+        grafana_dashboard_managed: "1"
       annotations:
         grafana_folder: Operations
   - name: grafana-dashboard-app-logs
     files:
       - dashboards/app-logs-triage.json
     options:
+      disableNameSuffixHash: true
+      labels:
+        grafana_dashboard_managed: "1"
       annotations:
         grafana_folder: Operations
   - name: grafana-dashboard-ci-pipeline
     files:
       - dashboards/ci-pipeline-health.json
     options:
+      disableNameSuffixHash: true
+      labels:
+        grafana_dashboard_managed: "1"
       annotations:
         grafana_folder: Operations
   - name: grafana-dashboard-monitoring-scrape-health
     files:
       - dashboards/scrape-health.json
     options:
+      disableNameSuffixHash: true
+      labels:
+        grafana_dashboard_managed: "1"
       annotations:
         grafana_folder: Operations
-generatorOptions:
-  disableNameSuffixHash: true
-  labels:
-    grafana_dashboard_managed: "1"
