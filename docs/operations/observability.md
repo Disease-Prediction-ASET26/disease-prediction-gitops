@@ -328,6 +328,23 @@ Tempo. Tempo's trace-to-logs link searches backend and AI logs by trace ID.
 Run a synthetic prediction after deployment to check these links; a Helm
 render does not prove that the private network path or data links work.
 
+Both Alloy scrape jobs retain the trace export send-failure and queue-rejection
+counters for their Tempo exporter. The `AlloyTraceExportFailing` warning fires
+per cluster when failures continue for at least 10 minutes. Failed sends can be
+retried; queue rejections mean spans were not queued. The alert needs sampled
+trace traffic and available metrics. It cannot detect an Oracle export failure
+if Oracle's metrics remote-write path also fails. It does not check Grafana's
+Tempo query path, so verify that path with a synthetic trace as well. See the
+[OpenTelemetry collector telemetry guide](https://opentelemetry.io/docs/collector/internal-telemetry/)
+for the counter meanings.
+
+Run the alert rule checks from the GitOps repository root. They require Python 3
+and Docker and do not touch the clusters:
+
+```bash
+python3 tests/observability/test_trace_export_alert.py
+```
+
 From the GitOps repository root, run the isolated collector privacy regression
 test after changing Alloy or its configuration. It requires Python 3 and Docker
 and does not touch the clusters:
@@ -386,7 +403,9 @@ enforce an OCI sending quota. The sender is shared with Authelia, so confirm
 the live quota and preserve authentication mail headroom. The checked-in
 Alertmanager egress policy permits the current OCI SMTP IP on TCP/587. Resolve
 the hostname and update that `/32` if the provider changes it. Verify a
-controlled email and authentication mail after setup or rotation.
+controlled email and authentication mail after setup or rotation. The
+Alertmanager ingress policy permits Prometheus to scrape both Alertmanager on
+TCP/9093 and its configuration reloader on TCP/8080.
 
 The current production images do not expose the new application metrics.
 Promote instrumented images only after the development pilot passes, then add
