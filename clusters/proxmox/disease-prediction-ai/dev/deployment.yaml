@@ -35,7 +35,18 @@ spec:
             - name: http
               containerPort: 8000
               protocol: TCP
+            - name: metrics
+              containerPort: 9464
+              protocol: TCP
           env:
+            - name: METRICS_PORT
+              value: "9464"
+            - name: TRACING_ENABLED
+              value: "true"
+            - name: TRACING_ENDPOINT
+              value: http://proxmox-alloy.monitoring.svc.cluster.local:4318/v1/traces
+            - name: DEPLOYMENT_ENVIRONMENT
+              value: development
             - name: DISEASE_MODEL_PATH
               value: /app/models/best.joblib
             - name: LOG_LEVEL

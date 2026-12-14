@@ -53,6 +53,29 @@ spec:
 apiVersion: networking.k8s.io/v1
 kind: NetworkPolicy
 metadata:
+  name: backend-telemetry-egress
+  namespace: disease-prediction
+spec:
+  podSelector:
+    matchLabels:
+      app.kubernetes.io/name: backend
+  policyTypes: [Egress]
+  egress:
+    - to:
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: monitoring
+          podSelector:
+            matchLabels:
+              app.kubernetes.io/name: alloy
+              app.kubernetes.io/instance: oracle-alloy
+      ports:
+        - protocol: TCP
+          port: 4318
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
   name: frontend-ingress
   namespace: disease-prediction
 spec:
@@ -83,6 +106,17 @@ spec:
       app.kubernetes.io/name: backend
   policyTypes: [Ingress]
   ingress:
+    - from:
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: monitoring
+          podSelector:
+            matchLabels:
+              app.kubernetes.io/name: prometheus-agent
+              app.kubernetes.io/instance: oracle-prometheus-agent
+      ports:
+        - protocol: TCP
+          port: 9091
     - from:
         - podSelector:
             matchLabels:
