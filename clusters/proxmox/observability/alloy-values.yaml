@@ -36,6 +36,11 @@ alloy:
         mountPath: /tmp/alloy
   listenPort: 12345
   listenAddr: 0.0.0.0
+  extraPorts:
+    - name: otlp-http
+      port: 4318
+      targetPort: 4318
+      protocol: TCP
   securityContext:
     runAsNonRoot: true
     runAsUser: 65534
@@ -50,12 +55,95 @@ alloy:
   resources:
     requests:
       cpu: 25m
-      memory: 64Mi
+      memory: 96Mi
     limits:
       cpu: 150m
-      memory: 192Mi
+      memory: 256Mi
   configMap:
     content: |
+      // Only local app pods can reach this listener. Drop telemetry when the
+      // collector is under pressure or the bounded export queue is full.
+      otelcol.receiver.otlp "traces" {
+        http {
+          endpoint = "0.0.0.0:4318"
+          max_request_body_size = "1MiB"
+        }
+        output {
+          traces = [otelcol.processor.memory_limiter.traces.input]
+        }
+      }
+
+      otelcol.processor.memory_limiter "traces" {
+        check_interval = "1s"
+        limit = "200MiB"
+        spike_limit = "40MiB"
+        output {
+          traces = [otelcol.processor.transform.trace_privacy.input]
+        }
+      }
+
+      otelcol.processor.transform "trace_privacy" {
+        error_mode = "propagate"
+        trace_statements {
+          context = "resource"
+          statements = [
+            `keep_keys(attributes, ["service.name", "deployment.environment.name"])`,
+            `set(attributes["service.name"], "unknown") where attributes["service.name"] != nil and not IsMatch(attributes["service.name"], "^disease-prediction-(be|ai)$")`,
+            `set(attributes["deployment.environment.name"], "unknown") where attributes["deployment.environment.name"] != nil and not IsMatch(attributes["deployment.environment.name"], "^(development|production|local)$")`,
+          ]
+        }
+        trace_statements {
+          context = "scope"
+          statements = [
+            `set(name, "application")`,
+            `set(version, "")`,
+            `keep_keys(attributes, [])`,
+          ]
+        }
+        trace_statements {
+          context = "span"
+          statements = [
+            `keep_keys(attributes, ["http.method", "http.request.method", "http.status_code", "http.response.status_code", "http.route"])`,
+            `delete_key(attributes, "http.method") where attributes["http.method"] != nil and not IsMatch(attributes["http.method"], "^(GET|POST|PUT|PATCH|DELETE|HEAD|OPTIONS)$")`,
+            `delete_key(attributes, "http.request.method") where attributes["http.request.method"] != nil and not IsMatch(attributes["http.request.method"], "^(GET|POST|PUT|PATCH|DELETE|HEAD|OPTIONS|OTHER)$")`,
+            `delete_key(attributes, "http.status_code") where attributes["http.status_code"] != nil and not IsMatch(attributes["http.status_code"], "^[1-5][0-9][0-9]$")`,
+            `delete_key(attributes, "http.response.status_code") where attributes["http.response.status_code"] != nil and not IsMatch(attributes["http.response.status_code"], "^[1-5][0-9][0-9]$")`,
+            `delete_key(attributes, "http.route") where attributes["http.route"] != nil and not IsMatch(attributes["http.route"], "^(/predict|/predict/followup|/map-symptoms|/red-flags/check|/diseases/[{]name[}]|unmatched)$")`,
+            `set(status.message, "")`,
+            `set(trace_state, "")`,
+            `set(links, nil)`,
+            `set(name, "operation") where not IsMatch(name, "^(parsing|extraction|negation|linking|classification|enrichment|operation|GET request|POST request|PUT request|PATCH request|DELETE request|HEAD request|OPTIONS request|POST /predict|POST /predict/followup|POST /map-symptoms|POST /red-flags/check|GET /diseases/\\{name\\}|GET unmatched|POST unmatched|OTHER unmatched)$")`,
+          ]
+        }
+        trace_statements {
+          context = "spanevent"
+          statements = [
+            `set(name, "event")`,
+            `keep_keys(attributes, [])`,
+          ]
+        }
+        output {
+          traces = [otelcol.exporter.otlphttp.tempo.input]
+        }
+      }
+
+      otelcol.exporter.otlphttp "tempo" {
+        client {
+          endpoint = "http://proxmox-tempo.monitoring.svc.cluster.local:4318"
+          timeout = "3s"
+        }
+        sending_queue {
+          enabled = true
+          queue_size = 32
+          num_consumers = 1
+        }
+        retry_on_failure {
+          initial_interval = "1s"
+          max_interval = "5s"
+          max_elapsed_time = "15s"
+        }
+      }
+
       discovery.kubernetes "application_pods" {
         role = "pod"
         namespaces {

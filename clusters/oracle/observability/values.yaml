@@ -62,6 +62,11 @@ grafana:
           editable: false
           jsonData:
             timeInterval: 60s
+            exemplarTraceIdDestinations:
+              - name: trace_id
+                datasourceUid: tempo
+              - name: traceId
+                datasourceUid: tempo
         - name: Loki
           type: loki
           uid: loki
@@ -70,6 +75,26 @@ grafana:
           editable: false
           jsonData:
             maxLines: 500
+            derivedFields:
+              - name: TraceID
+                matcherRegex: '(?:trace_id=|,)([0-9a-f]{32})(?:,|\s|$)'
+                datasourceUid: tempo
+                url: '$${__value.raw}'
+        - name: Tempo
+          type: tempo
+          uid: tempo
+          url: http://proxmox-tempo.monitoring.svc.cluster.local:3200
+          access: proxy
+          editable: false
+          jsonData:
+            tracesToLogsV2:
+              datasourceUid: loki
+              spanStartTimeShift: -5m
+              spanEndTimeShift: 5m
+              customQuery: true
+              query: '{app=~"ai|backend"} |= "$${__span.traceId}"'
+            nodeGraph:
+              enabled: true
   extraConfigmapMounts:
     - name: grafana-oidc-ca
       mountPath: /etc/grafana/oidc-certs

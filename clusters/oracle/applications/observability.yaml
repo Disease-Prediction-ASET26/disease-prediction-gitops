@@ -33,6 +33,20 @@ spec:
   ignoreDifferences:
     - group: ""
       kind: Service
+      name: proxmox-trace-ingest
+      namespace: monitoring
+      jsonPointers:
+        - /metadata/finalizers
+        - /spec/externalName
+    - group: ""
+      kind: Service
+      name: proxmox-tempo
+      namespace: monitoring
+      jsonPointers:
+        - /metadata/finalizers
+        - /spec/externalName
+    - group: ""
+      kind: Service
       name: proxmox-loki
       namespace: monitoring
       jsonPointers:

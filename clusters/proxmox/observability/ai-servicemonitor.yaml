@@ -1,0 +1,24 @@
+apiVersion: monitoring.coreos.com/v1
+kind: ServiceMonitor
+metadata:
+  name: ai-metrics
+  namespace: monitoring
+  labels:
+    release: monitoring
+spec:
+  namespaceSelector:
+    matchNames: [disease-prediction-dev]
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: ai
+  endpoints:
+    - port: metrics
+      interval: 60s
+      path: /metrics
+      relabelings:
+        - action: replace
+          targetLabel: cluster
+          replacement: proxmox
+        - action: replace
+          targetLabel: app
+          replacement: ai

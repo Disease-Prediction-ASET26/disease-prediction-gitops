@@ -4,15 +4,16 @@ Both clusters use a `monitoring` Argo CD Application with kube-prometheus-stack
 92.17.0. Oracle runs Grafana, the Alloy chart 1.16.0 (image v1.22.0), the
 GitHub Actions exporter, and a small Prometheus Agent. It has no Prometheus
 server or Prometheus Operator. Proxmox runs Prometheus, Alertmanager, the
-operator, the Loki chart 21.6.6 (image 3.7.11), and the Alloy chart 1.16.0
-(image v1.22.0), with Grafana disabled. Proxmox Prometheus scrapes Oracle's
+operator, the Loki chart 21.6.6 (image 3.7.11), the Tempo chart 3.2.2 (image
+3.1.2), and the Alloy chart 1.16.0 (image v1.22.0), with Grafana disabled.
+Proxmox Prometheus scrapes Oracle's
 exporters and Loki over Tailscale. The Oracle Agent sends selected kubelet
 cAdvisor metrics and GitHub Actions exporter metrics to Proxmox Prometheus.
-Oracle Grafana queries Prometheus and Loki through Tailscale egress Services.
+Oracle Grafana queries Prometheus, Loki, and Tempo through Tailscale egress Services.
 Oracle Alloy sends frontend and backend logs to Proxmox Loki; Proxmox Alloy
 sends AI logs to the local Loki Service. See the
 [Tailscale guide](tailscale.md#connect-selected-kubernetes-services) for the
-required TCP/9090, TCP/8080, TCP/9100, and TCP/3100 access. The Proxmox values are in
+required TCP/9090, TCP/8080, TCP/9100, TCP/3100, TCP/3200, and TCP/4318 access. The Proxmox values are in
 [Proxmox values](../../clusters/proxmox/observability/values.yaml) and its
 [Application](../../clusters/proxmox/applications/observability.yaml) are
 checked in. Oracle's chart values are in
@@ -30,7 +31,7 @@ repository.
 
 - [Dashboards](#dashboards)
 - [Log and pipeline data](#log-and-pipeline-data)
-- [Configure email alerts](#configure-email-alerts)
+- [Traces and alerts](#traces-and-alerts)
 - [Resource sizing](#resource-sizing)
 - [Prepare and sync](#prepare-and-sync)
 - [Verify Oracle monitoring](#verify-oracle-monitoring)
@@ -50,24 +51,30 @@ flowchart LR
     ActionsExporter[GitHub Actions exporter]
     TailOut[Tailscale egress ProxyGroup]
     FE --> AlloyO
-    BE --> AlloyO
-    AlloyO -->|logs TCP/3100| TailOut
-    Grafana -->|queries TCP/9090 and 3100| TailOut
+    BE -->|logs and traces| AlloyO
+    BE -->|private metrics| Agent
+    AlloyO -->|logs TCP/3100, traces TCP/4318| TailOut
+    Grafana -->|queries TCP/9090, 3100, 3200| TailOut
     Agent -->|cAdvisor and exporter metrics| TailOut
     ActionsExporter -->|metrics TCP/9101| Agent
   end
   subgraph Proxmox[Proxmox K3s]
     Prometheus[Prometheus]
     Loki[Loki, 24-hour retention]
+    Tempo[Tempo pilot, 24-hour retention]
     AlloyP[Alloy]
     AI[AI service]
     TailIn[Tailscale ingress ProxyGroup]
-    AI --> AlloyP
+    AI -->|logs and traces| AlloyP
     AlloyP -->|logs TCP/3100| Loki
-    TailIn -->|TCP/9090 and 3100| Prometheus
+    AlloyP -->|traces TCP/4318| Tempo
+    Prometheus -->|private metrics| AI
+    TailIn -->|TCP/9090| Prometheus
     TailIn -->|TCP/3100| Loki
+    TailIn -->|queries TCP/3200| Tempo
+    TailIn -->|traces TCP/4318| AlloyP
   end
-  TailOut -->|Tailscale TCP/9090 and 3100| TailIn
+  TailOut -->|private Tailscale services| TailIn
   GitHub[GitHub Actions] -->|signed workflow webhooks| ExportRoute[Public HTTPRoute]
   ExportRoute --> ActionsExporter
 ```
@@ -83,8 +90,9 @@ prunes obsolete chart resources after managed resources are healthy; its
 The Grafana PVC has `Prune=false`, so dashboard and monitoring configuration
 cleanup does not remove Grafana state. The sidecar places dashboards into
 one **Operations** folder using each ConfigMap's `grafana_folder` annotation.
-**Application Overview** defaults to six hours. **Application Logs and
-Errors** defaults to one hour. The other dashboards default to three days.
+**Application Overview** and **Prediction requests and stages** default to six
+hours. **Application Logs and Errors** defaults to one hour. The other
+dashboards default to three days.
 Prometheus retains metrics for up to seven days, subject to its size limit.
 Loki retains logs for 24 hours.
 
@@ -115,8 +123,9 @@ usage, network, PVC, and workload details. Duplicate readiness and scrape
 summary panels were removed from the drill-down dashboard. It links back to
 the fleet summary.
 
-These are Kubernetes runtime signals; application request latency and business
-error rates are not currently exported. **Application Logs and Errors** filters
+The **Prediction requests and stages** dashboard shows request rates, HTTP 5xx
+errors, request latency, and model-stage durations where instrumented images are
+deployed. **Application Logs and Errors** filters
 logs by cluster, namespace, and app and shows error-like lines and sanitized
 HTTP 5xx access records. A zero in its one-hour counts means no matches among
 collected lines, not necessarily zero errors. Missing streams or unavailable
@@ -160,11 +169,9 @@ status, and scrape duration, including a Loki target health check. Use it first
 when a dashboard has missing data. The monitored targets determine which jobs
 appear.
 
-Useful next dashboards depend on app instrumentation. Add an application SLO
-view when the services expose request counts, latency histograms, and status
-codes. Add AI inference stage timings when the AI service exports separate
-durations for parsing, classification, and knowledge lookup. Individual GitHub
-step timings require step instrumentation or a separate read-only GitHub API
+Add an application service-level objective (SLO) view after traffic and
+targets support meaningful objectives. Individual GitHub step timings require
+step instrumentation or a separate read-only GitHub API
 collector; the current signed webhook exporter only provides workflow and job
 timings.
 
@@ -292,18 +299,52 @@ Prometheus metric retention. See the [log retention guide](log-retention.md).
 The local Grafana admin Secret is for recovery only. Do not commit it or use
 it as the public login.
 
-## Configure email alerts
+## Traces and alerts
 
-Alertmanager uses the existing OCI operations sender. The monitoring
-ExternalSecret reads a dedicated local Vault entry with
-`smtp_smarthost` as `host:port`, `sender`, `username`, `password`, and
-`recipients`. Set `recipients` to a comma-separated mailbox list. Keep the
-values out of Git, command output, and logs. ESO refreshes the generated Secret
-every hour. SMTP fields are a copy of the existing operations sender, so update
-them here when that sender rotates.
+Tempo is a single Proxmox pod for a development pilot. It requests 100m CPU
+and 512 MiB RAM, has a 500m CPU and 1 GiB limit, and stores traces in a local
+5 GiB claim with 24-hour retention. Ingestion is limited to 5,000 bytes per
+second with a 128 KiB burst. Local-path claims do not enforce a hard disk
+quota, and storage overhead and delayed deletion can exceed this estimate.
+Monitor node disk space and Tempo memory. The single local disk is not a
+durable or highly available production trace store.
 
-For a new cluster, configure the local Vault Kubernetes authentication using
-the [Vault guide](proxmox-data-services.md#initialize-vault-and-configure-access).
+The application exporters and Alloy use bounded queues. Cross-cluster trace
+writes enter the Proxmox Alloy receiver before reaching Tempo, so they pass
+through its privacy filter. Instrumented applications omit request bodies,
+query values, clinical data, and exception messages from spans. Alloy applies a
+second allowlist before forwarding traces. Before enabling application tracing,
+update the public routes to remove incoming trace context and baggage. Enable
+tracing first in development; production stays disabled until privacy, storage,
+and load tests pass. Metrics remain independent of trace sampling. Loki has a
+low log rate limit, so a trace can exist without a matching log line.
+
+Grafana links Prometheus exemplars to Tempo and links trace IDs in logs to
+Tempo. Tempo's trace-to-logs link searches backend and AI logs by trace ID.
+Run a synthetic prediction after deployment to check these links; a Helm
+render does not prove that the private network path or data links work.
+
+From the GitOps repository root, run the isolated collector privacy regression
+test after changing Alloy or its configuration. It requires Python 3 and Docker
+and does not touch the clusters:
+
+```bash
+python3 tests/observability/trace_privacy.py
+```
+
+### Configure email alerts
+
+Alertmanager uses the existing OCI operations sender. A separate local Vault
+entry contains `smtp_smarthost` as `host:port`, `sender`, `username`,
+`password`, and `recipients`. Set `recipients` to a comma-separated list of
+mailboxes. Do not put recipient addresses or credentials in Git, command
+output, or logs. External Secrets Operator (ESO) renders the Alertmanager
+configuration and mounts the password separately. It checks for changes every
+hour. The operations sender values are a copy, so rotate them here as well
+when they change in OCI Vault.
+
+For a new cluster, configure the local Vault Kubernetes authentication first as
+described in the [Vault guide](proxmox-data-services.md#initialize-vault-and-configure-access).
 Then, from the GitOps repository root on the workstation, use the guide's
 `vault_in_pod` helper and Proxmox context:
 
@@ -319,21 +360,34 @@ kubectl --context proxmox-k3s -n vault-system exec vault-0 -- \
   rm /tmp/proxmox-monitoring-read.hcl
 ```
 
-Use the private Vault UI from the Vault guide to create or edit the fields at
-`secret/proxmox/monitoring/alertmanager`. Copy the SMTP fields securely. After
-`local-vault-stores` syncs, wait for the monitoring `SecretStore` and
+Use the private Vault UI described in the Vault guide to create or edit the
+fields at `secret/proxmox/monitoring/alertmanager`. Copy the SMTP fields from
+the existing operations sender securely. After the `local-vault-stores`
+Application syncs, wait for the monitoring `SecretStore` and
 `ExternalSecret` to become Ready without printing Secret values. Only then
-activate the generated configuration in the monitoring Application.
+sync the monitoring Application that references the generated Secret.
 
-Watchdog and both development-namespace alerts are discarded. Other alerts
-are grouped by cluster and severity, wait two minutes, and repeat no sooner
-than 24 hours; changed groups can send sooner. Each recipient consumes an
-email delivery quota unit. Grouping reduces mail but does not enforce an OCI
-sending quota. The sender is shared with Authelia, so confirm the live quota
-and preserve authentication mail headroom. The checked-in Alertmanager egress
-policy permits the current OCI SMTP IP on TCP/587. Resolve the hostname and
-update that `/32` if the provider changes it. Verify a controlled email and
-authentication mail after setup or rotation.
+When replacing the chart's generated Alertmanager configuration, Proxmox's
+monitoring Application does not prune its old Secret. Confirm the Alertmanager
+custom resource uses `alertmanager-email` and no pod mounts the old
+`alertmanager-monitoring-kube-prometheus-alertmanager` Secret. Then delete the
+old Secret if it is still reported as out of sync. Do not remove the
+Vault-managed Secret or Alertmanager's operator-generated Secret.
+
+Watchdog and both development-namespace alerts are discarded. Other alerts are
+grouped by cluster and severity, wait two minutes, and repeat no sooner than
+24 hours; changed groups can send sooner. Each recipient consumes an email
+delivery quota unit. Grouping reduces mail but does not
+enforce an OCI sending quota. The sender is shared with Authelia, so confirm
+the live quota and preserve authentication mail headroom. The checked-in
+Alertmanager egress policy permits the current OCI SMTP IP on TCP/587. Resolve
+the hostname and update that `/32` if the provider changes it. Verify a
+controlled email and authentication mail after setup or rotation.
+
+The current production images do not expose the new application metrics.
+Promote instrumented images only after the development pilot passes, then add
+the production scrape ports and missing-target alerts. Error-rate alerts have
+no samples until those metrics are available.
 
 ## Resource sizing
 
@@ -353,9 +407,11 @@ a 128 MiB limit. The Grafana dashboard sidecar peaked at 79 MiB, so
 its 64/128 MiB settings stay. Requests reserve scheduler capacity; limits cap
 use. Neither setting lowers a running process's current memory.
 
-The new Proxmox Loki pod requests 100m CPU and 384 MiB memory, with limits of
-500m CPU and 768 MiB. Each Alloy deployment requests 25m CPU and 64 MiB memory,
-with limits of 150m CPU and 192 MiB and a 256 MiB temporary scratch volume.
+The Proxmox Loki pod requests 100m CPU and 384 MiB memory, with limits of
+500m CPU and 768 MiB. Each Alloy deployment requests 25m CPU and 96 MiB memory,
+with limits of 150m CPU and 256 MiB and a 256 MiB temporary scratch volume.
+The Tempo pilot adds a 100m CPU and 512 MiB request on Proxmox. These are
+trial values; measure the pilot before assuming they are sufficient.
 The GitHub Actions exporter requests 10m CPU and 32 MiB memory, with limits of
 100m CPU and 128 MiB. These additions use one replica each and no host log
 mounts.
@@ -371,8 +427,8 @@ the [log retention guide](log-retention.md).
 
 ## Prepare and sync
 
-The Proxmox stack needs no credentials. Oracle Grafana still needs its local
-admin Secret and OIDC client Secret. If those are not already present, create
+Proxmox Alertmanager needs its Vault-managed email Secret. Oracle Grafana also
+needs its local admin Secret and OIDC client Secret. If those are not already present, create
 the local admin Secret with a unique password at the prompt:
 
 ```bash
@@ -404,10 +460,11 @@ Before syncing the monitoring Applications:
    `oci-vault-observability` SecretStore. Keep the value out of Git and command
    output.
 2. Add the Tailscale tag owners, service auto-approvers, and grants for
-   TCP/8080, TCP/9100, TCP/9090, and TCP/3100 from the
+   TCP/8080, TCP/9100, TCP/9090, TCP/3100, TCP/3200, and TCP/4318 from the
    [Tailscale guide](tailscale.md#connect-selected-kubernetes-services).
    TCP/9090 carries Prometheus queries and remote writes; TCP/3100 carries
-   Loki writes and queries.
+   Loki writes and queries; TCP/3200 and TCP/4318 carry Tempo queries and
+   trace writes.
 3. Render the manifests and pinned charts, then review the diff:
 
 ```bash
@@ -431,6 +488,11 @@ helm template proxmox-loki loki \
   --version 21.6.6 \
   --namespace monitoring \
   --values clusters/proxmox/observability/loki-values.yaml > /dev/null
+helm template proxmox-tempo tempo \
+  --repo https://grafana-community.github.io/helm-charts \
+  --version 3.2.2 \
+  --namespace monitoring \
+  --values clusters/proxmox/observability/tempo-values.yaml > /dev/null
 helm template oracle-alloy alloy \
   --repo https://grafana.github.io/helm-charts \
   --version 1.16.0 \
@@ -478,7 +540,7 @@ kubectl --context proxmox-k3s -n monitoring get pods,pvc,services
 kubectl --context proxmox-k3s -n node-exporter rollout status daemonset/monitoring-prometheus-node-exporter --timeout=180s
 kubectl --context proxmox-k3s -n node-exporter get daemonset,service,servicemonitor
 kubectl --context proxmox-k3s -n monitoring get daemonset,service,servicemonitor
-kubectl --context proxmox-k3s -n monitoring get service prometheus-tailnet proxmox-loki-tailnet oracle-kube-state-metrics oracle-node-exporter
+kubectl --context proxmox-k3s -n monitoring get service prometheus-tailnet proxmox-loki-tailnet proxmox-tempo-tailnet proxmox-trace-ingest-tailnet oracle-kube-state-metrics oracle-node-exporter
 ```
 
 Run the Argo and Kubernetes checks with the matching cluster context. Confirm
@@ -495,7 +557,7 @@ ready on Proxmox, and `proxmox-loki-tailnet` is approved by Tailscale. Check
 that the HTTPRoute is accepted and the webhook URL resolves before configuring
 the [GitHub organization webhook](domain-ingress.md#accept-the-github-actions-webhook).
 After setup, confirm a successful recent delivery. Open Grafana and confirm
-the **Operations** folder contains all six Git-managed dashboards. Chart
+the **Operations** folder contains all seven Git-managed dashboards. Chart
 default dashboards are disabled; the Oracle monitoring Application removes
 old chart dashboard ConfigMaps after a healthy sync.
 
@@ -580,6 +642,13 @@ repository's GitHub Actions page for the individual run log and failure reason.
 For changes, edit the values or pinned chart version and use the render, diff,
 and sync steps above. Keep the chart version pinned. Check upgrade notes before
 changing chart versions or Prometheus Operator CRDs.
+
+To roll back the trace pilot, first disable tracing in each application and
+wait for the deployments to finish. Revert the trace configuration and review
+the Argo CD diff. Proxmox monitoring does not prune, so explicitly remove any
+retired Tempo and trace-only resources after the rollback is healthy. Preserve
+the Tempo persistent volume claim until its data can be deliberately removed.
+Do not stop the shared Alloy collectors for a failure test.
 
 Keep the Authelia client secret and Grafana's synchronized Secret in place
 while the client is configured. To remove the Actions webhook, first remove

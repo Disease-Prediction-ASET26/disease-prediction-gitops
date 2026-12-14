@@ -75,6 +75,7 @@ spec:
           imagePullPolicy: IfNotPresent
           args:
             - --agent
+            - --enable-feature=exemplar-storage
             - --config.file=/etc/prometheus/prometheus.yml
             - --storage.agent.path=/prometheus
             - --storage.agent.retention.max-time=2h

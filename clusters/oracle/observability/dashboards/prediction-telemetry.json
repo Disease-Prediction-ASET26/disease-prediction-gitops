@@ -1,0 +1,68 @@
+{
+  "uid": "prediction-telemetry",
+  "title": "Prediction requests and stages",
+  "description": "Request rates, errors and latency histograms. Exemplars link sampled requests to traces when the pilot is enabled.",
+  "schemaVersion": 41,
+  "version": 1,
+  "editable": false,
+  "timezone": "browser",
+  "time": {"from": "now-6h", "to": "now"},
+  "refresh": "1m",
+  "templating": {"list": []},
+  "panels": [
+    {
+      "id": 1,
+      "title": "Backend request p95",
+      "description": "95th percentile from observed HTTP duration buckets. Select a trace exemplar for request details.",
+      "type": "timeseries",
+      "datasource": {"type": "prometheus", "uid": "prometheus"},
+      "gridPos": {"x": 0, "y": 0, "w": 12, "h": 8},
+      "fieldConfig": {"defaults": {"unit": "s"}, "overrides": []},
+      "targets": [{"refId": "A", "expr": "histogram_quantile(0.95, sum by (le, namespace, uri) (rate(http_server_requests_seconds_bucket{job=\"oracle-backend\"}[5m])))", "legendFormat": "{{namespace}} {{uri}}", "exemplar": true}]
+    },
+    {
+      "id": 2,
+      "title": "AI request p95",
+      "type": "timeseries",
+      "datasource": {"type": "prometheus", "uid": "prometheus"},
+      "gridPos": {"x": 12, "y": 0, "w": 12, "h": 8},
+      "fieldConfig": {"defaults": {"unit": "s"}, "overrides": []},
+      "targets": [{"refId": "A", "expr": "histogram_quantile(0.95, sum by (le, namespace, route) (rate(prediction_http_request_duration_seconds_bucket[5m])))", "legendFormat": "{{namespace}} {{route}}", "exemplar": true}]
+    },
+    {
+      "id": 3,
+      "title": "AI stage p95",
+      "description": "Parsing contains extraction, negation, and linking; the nested durations are not additive.",
+      "type": "timeseries",
+      "datasource": {"type": "prometheus", "uid": "prometheus"},
+      "gridPos": {"x": 0, "y": 8, "w": 24, "h": 9},
+      "fieldConfig": {"defaults": {"unit": "s"}, "overrides": []},
+      "targets": [{"refId": "A", "expr": "histogram_quantile(0.95, sum by (le, namespace, stage) (rate(prediction_stage_duration_seconds_bucket[5m])))", "legendFormat": "{{namespace}} {{stage}}", "exemplar": true}]
+    },
+    {
+      "id": 4,
+      "title": "Request rate",
+      "type": "timeseries",
+      "datasource": {"type": "prometheus", "uid": "prometheus"},
+      "gridPos": {"x": 0, "y": 17, "w": 12, "h": 8},
+      "fieldConfig": {"defaults": {"unit": "reqps"}, "overrides": []},
+      "targets": [
+        {"refId": "A", "expr": "sum by (namespace) (rate(http_server_requests_seconds_count{job=\"oracle-backend\"}[5m]))", "legendFormat": "backend {{namespace}}"},
+        {"refId": "B", "expr": "sum by (namespace) (rate(prediction_http_requests_total[5m]))", "legendFormat": "AI {{namespace}}"}
+      ]
+    },
+    {
+      "id": 5,
+      "title": "Server error rate",
+      "description": "HTTP 5xx responses per second; missing series indicate no observed requests or unavailable metrics.",
+      "type": "timeseries",
+      "datasource": {"type": "prometheus", "uid": "prometheus"},
+      "gridPos": {"x": 12, "y": 17, "w": 12, "h": 8},
+      "fieldConfig": {"defaults": {"unit": "reqps"}, "overrides": []},
+      "targets": [
+        {"refId": "A", "expr": "sum by (namespace) (rate(http_server_requests_seconds_count{job=\"oracle-backend\",status=~\"5..\"}[5m]))", "legendFormat": "backend {{namespace}}"},
+        {"refId": "B", "expr": "sum by (namespace) (rate(prediction_http_requests_total{status=\"5xx\"}[5m]))", "legendFormat": "AI {{namespace}}"}
+      ]
+    }
+  ]
+}

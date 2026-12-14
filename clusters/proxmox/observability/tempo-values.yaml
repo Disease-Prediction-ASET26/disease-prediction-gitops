@@ -1,0 +1,55 @@
+replicas: 1
+revisionHistoryLimit: 1
+
+tempo:
+  tag: 3.1.2@sha256:9864b014568ad47fb5e8aab0a7b177c93fd4c0de73d80b2d7375a17cf0b0a731
+  reportingEnabled: false
+  retention: 24h
+  overrides:
+    defaults:
+      ingestion:
+        rate_limit_bytes: 5000
+        burst_size_bytes: 131072
+        max_traces_per_user: 500
+      global:
+        max_bytes_per_trace: 131072
+  resources:
+    requests:
+      cpu: 100m
+      memory: 512Mi
+    limits:
+      cpu: 500m
+      memory: 1Gi
+  receivers:
+    jaeger:
+      protocols:
+        grpc: null
+        thrift_binary: null
+        thrift_compact: null
+        thrift_http: null
+    otlp:
+      protocols:
+        grpc: null
+        http:
+          endpoint: 0.0.0.0:4318
+  securityContext:
+    allowPrivilegeEscalation: false
+    readOnlyRootFilesystem: true
+    capabilities:
+      drop: [ALL]
+
+securityContext:
+  runAsNonRoot: true
+  runAsUser: 10001
+  runAsGroup: 10001
+  fsGroup: 10001
+  seccompProfile:
+    type: RuntimeDefault
+
+serviceAccount:
+  automountServiceAccountToken: false
+
+persistence:
+  enabled: true
+  storageClassName: local-path
+  size: 5Gi
