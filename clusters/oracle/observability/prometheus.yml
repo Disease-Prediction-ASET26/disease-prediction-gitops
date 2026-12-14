@@ -89,4 +89,5 @@ scrape_configs:
       - action: keep
         source_labels:
           - __name__
-        regex: loki_process_dropped_lines_total
+          - component_id
+        regex: 'loki_process_dropped_lines_total;.*|otelcol_exporter_(enqueue_failed_spans|send_failed_spans)_total;otelcol[.]exporter[.]otlphttp[.]tempo'

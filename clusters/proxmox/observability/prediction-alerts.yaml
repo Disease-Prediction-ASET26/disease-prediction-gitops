@@ -9,6 +9,17 @@ spec:
   groups:
     - name: prediction-telemetry
       rules:
+        - alert: AlloyTraceExportFailing
+          expr: |
+            sum by (cluster) (
+              increase({__name__=~"otelcol_exporter_(enqueue_failed_spans|send_failed_spans)_total",job=~"oracle-alloy|proxmox-alloy",component_id="otelcol.exporter.otlphttp.tempo"}[5m])
+            ) > 0
+          for: 10m
+          labels:
+            severity: warning
+          annotations:
+            summary: Alloy trace exports are failing repeatedly
+            description: Trace send attempts or queue insertions have failed repeatedly. Check Alloy, Tempo, and the private network path.
         - alert: BackendServerErrors
           expr: sum(increase(http_server_requests_seconds_count{job="oracle-backend",namespace="disease-prediction-prod",status=~"5.."}[15m])) >= 5
           for: 5m

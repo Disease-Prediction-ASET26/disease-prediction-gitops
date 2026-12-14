@@ -1,0 +1,101 @@
+rule_files:
+  - prediction-alerts.rules.yaml
+
+evaluation_interval: 1m
+
+tests:
+  - name: Healthy exporters do not alert
+    interval: 1m
+    input_series:
+      - series: 'otelcol_exporter_send_failed_spans_total{job="oracle-alloy",cluster="oracle",component_id="otelcol.exporter.otlphttp.tempo"}'
+        values: '0+0x30'
+      - series: 'otelcol_exporter_enqueue_failed_spans_total{job="proxmox-alloy",cluster="proxmox",component_id="otelcol.exporter.otlphttp.tempo"}'
+        values: '0+0x30'
+    alert_rule_test:
+      - eval_time: 20m
+        alertname: AlloyTraceExportFailing
+        exp_alerts: []
+
+  - name: No trace traffic or failure series does not alert
+    interval: 1m
+    input_series:
+      - series: 'up{job="oracle-alloy",cluster="oracle"}'
+        values: '1+0x30'
+    alert_rule_test:
+      - eval_time: 20m
+        alertname: AlloyTraceExportFailing
+        exp_alerts: []
+
+  - name: A brief failure and an unrelated exporter do not alert
+    interval: 1m
+    input_series:
+      - series: 'otelcol_exporter_send_failed_spans_total{job="oracle-alloy",cluster="oracle",component_id="otelcol.exporter.otlphttp.tempo"}'
+        values: '0 1 1+0x28'
+      - series: 'otelcol_exporter_send_failed_spans_total{job="proxmox-alloy",cluster="proxmox",component_id="another-exporter"}'
+        values: '0+2x30'
+    alert_rule_test:
+      - eval_time: 20m
+        alertname: AlloyTraceExportFailing
+        exp_alerts: []
+
+  - name: Sustained send and queue failures alert for each cluster
+    interval: 1m
+    input_series:
+      - series: 'otelcol_exporter_send_failed_spans_total{job="oracle-alloy",cluster="oracle",component_id="otelcol.exporter.otlphttp.tempo",error_type="_OTHER"}'
+        values: '0+1x30'
+      - series: 'otelcol_exporter_enqueue_failed_spans_total{job="proxmox-alloy",cluster="proxmox",component_id="otelcol.exporter.otlphttp.tempo"}'
+        values: '0+2x30'
+    alert_rule_test:
+      - eval_time: 10m
+        alertname: AlloyTraceExportFailing
+        exp_alerts: []
+      - eval_time: 12m
+        alertname: AlloyTraceExportFailing
+        exp_alerts:
+          - exp_labels:
+              cluster: oracle
+              severity: warning
+            exp_annotations:
+              summary: Alloy trace exports are failing repeatedly
+              description: Trace send attempts or queue insertions have failed repeatedly. Check Alloy, Tempo, and the private network path.
+          - exp_labels:
+              cluster: proxmox
+              severity: warning
+            exp_annotations:
+              summary: Alloy trace exports are failing repeatedly
+              description: Trace send attempts or queue insertions have failed repeatedly. Check Alloy, Tempo, and the private network path.
+
+  - name: Continued failure after a counter reset still alerts
+    interval: 1m
+    input_series:
+      - series: 'otelcol_exporter_send_failed_spans_total{job="oracle-alloy",cluster="oracle",component_id="otelcol.exporter.otlphttp.tempo"}'
+        values: '0+1x10 0+1x20'
+    alert_rule_test:
+      - eval_time: 20m
+        alertname: AlloyTraceExportFailing
+        exp_alerts:
+          - exp_labels:
+              cluster: oracle
+              severity: warning
+            exp_annotations:
+              summary: Alloy trace exports are failing repeatedly
+              description: Trace send attempts or queue insertions have failed repeatedly. Check Alloy, Tempo, and the private network path.
+
+  - name: The alert clears after failures stop
+    interval: 1m
+    input_series:
+      - series: 'otelcol_exporter_send_failed_spans_total{job="oracle-alloy",cluster="oracle",component_id="otelcol.exporter.otlphttp.tempo"}'
+        values: '0+1x20 20+0x20'
+    alert_rule_test:
+      - eval_time: 22m
+        alertname: AlloyTraceExportFailing
+        exp_alerts:
+          - exp_labels:
+              cluster: oracle
+              severity: warning
+            exp_annotations:
+              summary: Alloy trace exports are failing repeatedly
+              description: Trace send attempts or queue insertions have failed repeatedly. Check Alloy, Tempo, and the private network path.
+      - eval_time: 26m
+        alertname: AlloyTraceExportFailing
+        exp_alerts: []
