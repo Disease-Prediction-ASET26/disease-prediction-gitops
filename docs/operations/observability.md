@@ -211,8 +211,9 @@ error lines with a recognized Nginx severity retain only that severity; this
 also removes paths that appear before the request field. Other frontend lines
 become a fixed placeholder. This hides startup and other unrecognized details.
 Alloy also filters common URLs, query strings, UUIDs, email addresses, bearer tokens, and
-named fields used for free text and identifiers. The filters preserve supported
-HTTP methods and status codes and trace IDs.
+named fields used for free text and identifiers. Recognized frontend access
+records retain only supported methods and status codes. Backend and AI records
+can retain trace IDs for linking.
 The frontend also redacts invitation paths in Nginx before Alloy receives logs.
 
 Pattern filters cannot guarantee removal of arbitrary unstructured clinical
