@@ -1,9 +1,9 @@
-# Authelia login and passkeys
+# Authelia login and second factors
 
 Authelia is the login portal for approved apps at
 [`auth.pocket-doc.app`](https://auth.pocket-doc.app). Users sign in with a
-password, then a WebAuthn passkey. TOTP and passwordless passkey login are
-disabled.
+password, then a WebAuthn passkey or an authenticator app's time-based
+one-time password (TOTP). Passwordless passkey login is disabled.
 
 Apps can use Traefik ForwardAuth or their own OIDC login. Choose the method
 and follow the route steps in the [public route guide](domain-ingress.md).
@@ -25,8 +25,8 @@ and follow the route steps in the [public route guide](domain-ingress.md).
 - One ARM64 replica runs in `auth-system`.
 - External Secrets syncs its account database and runtime secrets from OCI
   Vault. The namespace is limited to authentication services.
-- Authelia uses a 1 GiB `local-path` volume for SQLite data, including passkey
-  registrations. This setup is for one node and one replica.
+- Authelia uses a 1 GiB `local-path` volume for SQLite data, including second
+  factor registrations. This setup is for one node and one replica.
 - Argo CD and Grafana use Authelia OIDC. Their client secrets are scoped to
   their own namespaces; Traefik can read Secrets in `auth-system` but not in
   `argocd`.
@@ -249,12 +249,27 @@ dig auth.pocket-doc.app A
 curl -I https://auth.pocket-doc.app/
 ```
 
-Sign in with the account from `authelia-users`, then register a passkey when
-prompted. Registration requires an HTTPS browser session and working SMTP
-because Authelia sends a notification during WebAuthn registration. Passkey
-login remains disabled, so the passkey is used as the second factor after the
-account password. See the [WebAuthn configuration reference](https://www.authelia.com/configuration/second-factor/webauthn/).
-Use the same canonical host, `auth.pocket-doc.app`, when accessing the portal.
+Sign in with the account from `authelia-users` and register a second factor.
+WebAuthn is selected by default; choose the one-time password method to
+register an authenticator app instead. Both methods remain available. Register
+through an HTTPS browser session using `auth.pocket-doc.app`. Registration
+requires working SMTP and access to the account email address. A passkey is a
+second factor after the account password, not a passwordless login. See the
+[WebAuthn reference](https://www.authelia.com/configuration/second-factor/webauthn/)
+and [one-time password guide](https://www.authelia.com/overview/authentication/one-time-password/).
+
+After changing the second-factor configuration, sync the Authelia Application
+and restart the Deployment to load it. From a terminal using the Oracle cluster
+context, run:
+
+```bash
+kubectl -n auth-system rollout restart deployment/authelia
+kubectl -n auth-system rollout status deployment/authelia
+```
+
+Test a login with each enabled method. To disable TOTP, set `totp.disable` to
+`true` in Git, sync, and restart Authelia. Make sure users have another enrolled
+second factor before disabling their current method.
 
 ## Protect an application route
 
@@ -329,18 +344,18 @@ the replacement PV directory with
 UID/GID 1000, then set the Deployment back to one replica through Git. Keep
 the same storage encryption key when restoring an existing database.
 
-Before real users register passkeys, take an initial archive and rehearse this
+Before real users register second factors, take an initial archive and rehearse this
 restore into a separate temporary PVC. Create and remove that PVC through
 reviewed manifests. Record the result in the recovery notes. Until that restore
-has been rehearsed, treat re-registering passkeys after storage loss as the
+has been rehearsed, treat re-registering second factors after storage loss as the
 tested recovery path; the stated two-hour RTO is a target, not a measured result.
 
 ## Recovery and removal
 
 The SQLite PVC uses node-local storage. A loss of the VM's boot volume can
-remove registered passkeys and sessions. The account YAML and the encryption
+remove registered second factors and sessions. The account YAML and the encryption
 key remain recoverable from OCI Vault; after a fresh Authelia database is
-created, users may need to register their passkey again. See the
+created, users may need to register their second factor again. See the
 [cluster recovery runbook](recovery.md) before replacing the node.
 
 To remove Authelia, first remove ForwardAuth filters from every application
