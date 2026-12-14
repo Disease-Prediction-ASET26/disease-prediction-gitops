@@ -486,11 +486,12 @@ The application exporters and Alloy use bounded queues. Cross-cluster trace
 writes enter the Proxmox Alloy receiver before reaching Tempo, so they pass
 through its privacy filter. Instrumented applications omit request bodies,
 query values, clinical data, and exception messages from spans. Alloy applies a
-second allowlist before forwarding traces. Before enabling application tracing,
-update the public routes to remove incoming trace context and baggage. Enable
-tracing first in development; production stays disabled until privacy, storage,
-and load tests pass. Metrics remain independent of trace sampling. Loki has a
-low log rate limit, so a trace can exist without a matching log line.
+second allowlist before forwarding traces. The public development and production
+routes remove incoming trace context and baggage. Development is configured to
+enable tracing in instrumented backend and AI images; production stays disabled
+until privacy, storage, and load tests pass. Metrics remain independent of trace
+sampling. Loki has a low log rate limit, so a trace can exist without a matching
+log line.
 
 Grafana links Prometheus exemplars to Tempo and links trace IDs in logs to
 Tempo. Tempo's trace-to-logs link searches backend and AI logs by trace ID.
@@ -532,6 +533,28 @@ python3 tests/observability/log_privacy.py
 python3 tests/observability/test_alloy_positions_seed.py
 python3 tests/observability/trace_privacy.py
 ```
+
+### Activate the development pilot
+
+Promote the instrumented backend and AI images to development before enabling
+their tracing configuration. The AI Deployment has one replica and uses
+`Recreate`, so its rollout briefly interrupts inference. Development backend
+metrics use the private port 9091, and AI metrics use port 9464. The default
+trace sampling rate is 10 percent; metrics do not depend on sampling.
+
+After both deployments roll out, check the following in Prometheus and Grafana:
+
+1. `up{job="oracle-backend",namespace="disease-prediction"}` and
+   `up{app="ai",namespace="disease-prediction-dev"}` return `1`.
+2. Send synthetic predictions until a sampled trace appears. Confirm it contains
+   backend and AI spans, and check its log links and available metric exemplars.
+   Sampling and log rate limits mean that not every request has a trace or log.
+3. Check Tempo and Alloy resource use, node disk space, trace privacy, and
+   request latency during the pilot before enabling production instrumentation.
+
+To stop the pilot, revert the development deployments' tracing configuration
+through GitOps. Keep the public trace-header filters in place. Existing traces
+expire under Tempo's retention policy.
 
 ### Configure email alerts
 

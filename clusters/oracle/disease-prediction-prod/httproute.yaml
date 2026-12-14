@@ -22,6 +22,9 @@ spec:
             type: PathPrefix
             value: /
       filters:
+        - type: RequestHeaderModifier
+          requestHeaderModifier:
+            remove: [traceparent, tracestate, baggage]
         - type: ExtensionRef
           extensionRef:
             group: traefik.io

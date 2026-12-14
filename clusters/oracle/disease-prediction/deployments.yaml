@@ -38,10 +38,21 @@ spec:
             - name: http
               containerPort: 8080
               protocol: TCP
+            - name: metrics
+              containerPort: 9091
+              protocol: TCP
           envFrom:
             - configMapRef:
                 name: disease-prediction-config
           env:
+            - name: MANAGEMENT_PORT
+              value: "9091"
+            - name: TRACING_ENABLED
+              value: "true"
+            - name: DEPLOYMENT_ENVIRONMENT
+              value: development
+            - name: TRACING_ENDPOINT
+              value: http://oracle-alloy.monitoring.svc.cluster.local:4318/v1/traces
             - name: SPRING_DATASOURCE_USERNAME
               valueFrom:
                 secretKeyRef:
