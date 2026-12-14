@@ -25,7 +25,7 @@
   "panels": [
     {
       "id": 1,
-      "title": "Failed workflow runs (24h)",
+      "title": "Failed workflow runs",
       "type": "stat",
       "description": "Workflow run failures received through GitHub webhook events.",
       "datasource": {
@@ -86,7 +86,7 @@
             "uid": "prometheus"
           },
           "editorMode": "code",
-          "expr": "sum(increase(workflow_status_count{repo=~\"$repo\",workflow_name=~\"$workflow\",conclusion=\"failure\"}[24h])) or vector(0)",
+          "expr": "sum(increase(workflow_status_count{repo=~\"$repo\",workflow_name=~\"$workflow\",conclusion=\"failure\"}[$__range])) or vector(0)",
           "instant": true,
           "range": false,
           "refId": "A"
@@ -95,7 +95,7 @@
     },
     {
       "id": 2,
-      "title": "Failed jobs (24h)",
+      "title": "Failed jobs",
       "type": "stat",
       "description": "Job failures grouped by selected repo and workflow.",
       "datasource": {
@@ -156,7 +156,7 @@
             "uid": "prometheus"
           },
           "editorMode": "code",
-          "expr": "sum(increase(workflow_job_status_count{repo=~\"$repo\",workflow_name=~\"$workflow\",conclusion=\"failure\"}[24h])) or vector(0)",
+          "expr": "sum(increase(workflow_job_status_count{repo=~\"$repo\",workflow_name=~\"$workflow\",conclusion=\"failure\"}[$__range])) or vector(0)",
           "instant": true,
           "range": false,
           "refId": "A"
@@ -226,7 +226,7 @@
             "uid": "prometheus"
           },
           "editorMode": "code",
-          "expr": "histogram_quantile(0.95,sum by (le) (rate(workflow_execution_time_seconds_bucket{repo=~\"$repo\",workflow_name=~\"$workflow\"}[24h])))",
+          "expr": "histogram_quantile(0.95,sum by (le) (rate(workflow_execution_time_seconds_bucket{repo=~\"$repo\",workflow_name=~\"$workflow\"}[$__range])))",
           "instant": true,
           "range": false,
           "refId": "A"
@@ -296,7 +296,7 @@
             "uid": "prometheus"
           },
           "editorMode": "code",
-          "expr": "histogram_quantile(0.95,sum by (le) (rate(workflow_job_duration_seconds_bucket{repo=~\"$repo\",workflow_name=~\"$workflow\",state=\"queued\"}[24h])))",
+          "expr": "histogram_quantile(0.95,sum by (le) (rate(workflow_job_duration_seconds_bucket{repo=~\"$repo\",workflow_name=~\"$workflow\",state=\"queued\"}[$__range])))",
           "instant": true,
           "range": false,
           "refId": "A"
@@ -449,7 +449,7 @@
     },
     {
       "id": 7,
-      "title": "Average successful job duration (24h)",
+      "title": "Average successful job duration",
       "type": "timeseries",
       "description": "Average successful job execution time, calculated from duration and completion counters.",
       "datasource": {
@@ -512,7 +512,7 @@
             "uid": "prometheus"
           },
           "editorMode": "code",
-          "expr": "sum by (workflow_name,job_name) (increase(workflow_job_duration_seconds_total{repo=~\"$repo\",conclusion=\"success\"}[24h])) / clamp_min(sum by (workflow_name,job_name) (increase(workflow_job_status_count{repo=~\"$repo\",conclusion=\"success\"}[24h])),1)",
+          "expr": "sum by (workflow_name,job_name) (increase(workflow_job_duration_seconds_total{repo=~\"$repo\",conclusion=\"success\"}[$__range])) / clamp_min(sum by (workflow_name,job_name) (increase(workflow_job_status_count{repo=~\"$repo\",conclusion=\"success\"}[$__range])),1)",
           "instant": false,
           "range": true,
           "refId": "A"
@@ -521,9 +521,9 @@
     },
     {
       "id": 8,
-      "title": "Failed jobs by workflow and job (24h)",
+      "title": "Failed and cancelled jobs",
       "type": "table",
-      "description": "Failure and cancellation counts identify the job to inspect. Select a repository above and use the GitHub Actions link at the top to open run logs.",
+      "description": "Nonzero failure and cancellation counts for the selected time range, grouped by repository, workflow, and job. Open a repository to inspect its GitHub Actions run logs.",
       "datasource": {
         "type": "prometheus",
         "uid": "prometheus"
@@ -559,11 +559,35 @@
             ]
           }
         },
-        "overrides": []
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Repository"
+            },
+            "properties": [
+              {
+                "id": "links",
+                "value": [
+                  {
+                    "title": "Open repository GitHub Actions",
+                    "url": "https://github.com/Disease-Prediction-ASET26/${__value.raw}/actions",
+                    "targetBlank": true
+                  }
+                ]
+              }
+            ]
+          }
+        ]
       },
       "options": {
         "showHeader": true,
-        "sortBy": []
+        "sortBy": [
+          {
+            "desc": true,
+            "displayName": "Count"
+          }
+        ]
       },
       "targets": [
         {
@@ -572,16 +596,41 @@
             "uid": "prometheus"
           },
           "editorMode": "code",
-          "expr": "sum by (repo,workflow_name,job_name,conclusion) (increase(workflow_job_status_count{repo=~\"$repo\",workflow_name=~\"$workflow\",conclusion=~\"failure|cancelled\"}[24h]))",
+          "expr": "sum by (repo,workflow_name,job_name,conclusion) (increase(workflow_job_status_count{repo=~\"$repo\",workflow_name=~\"$workflow\",conclusion=~\"failure|cancelled\"}[$__range])) > 0",
           "instant": true,
           "range": false,
-          "refId": "A"
+          "refId": "A",
+          "format": "table"
+        }
+      ],
+      "transformations": [
+        {
+          "id": "organize",
+          "options": {
+            "excludeByName": {
+              "Time": true
+            },
+            "indexByName": {
+              "repo": 0,
+              "workflow_name": 1,
+              "job_name": 2,
+              "conclusion": 3,
+              "Value": 4
+            },
+            "renameByName": {
+              "repo": "Repository",
+              "workflow_name": "Workflow",
+              "job_name": "Job",
+              "conclusion": "Outcome",
+              "Value": "Count"
+            }
+          }
         }
       ]
     },
     {
       "id": 9,
-      "title": "Workflow outcomes (24h)",
+      "title": "Workflow outcomes",
       "type": "timeseries",
       "description": "Run outcomes over time; failure details live in the GitHub Actions run log.",
       "datasource": {
@@ -644,7 +693,7 @@
             "uid": "prometheus"
           },
           "editorMode": "code",
-          "expr": "sum by (workflow_name,conclusion) (increase(workflow_status_count{repo=~\"$repo\",workflow_name=~\"$workflow\",conclusion=~\"success|failure|cancelled\"}[24h]))",
+          "expr": "sum by (workflow_name,conclusion) (increase(workflow_status_count{repo=~\"$repo\",workflow_name=~\"$workflow\",conclusion=~\"success|failure|cancelled\"}[$__range]))",
           "instant": false,
           "range": true,
           "refId": "A"
@@ -711,7 +760,7 @@
     ]
   },
   "time": {
-    "from": "now-24h",
+    "from": "now-3d",
     "to": "now"
   },
   "timezone": "browser",

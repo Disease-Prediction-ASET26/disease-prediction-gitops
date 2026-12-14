@@ -82,6 +82,9 @@ prunes obsolete chart resources after managed resources are healthy; its
 The Grafana PVC has `Prune=false`, so dashboard and monitoring configuration
 cleanup does not remove Grafana state. The sidecar places dashboards into
 one **Operations** folder using each ConfigMap's `grafana_folder` annotation.
+All six managed dashboards default to the past three days. Prometheus retains
+metrics for up to seven days, subject to its size limit. Loki retains logs for
+24 hours, so log panels cannot fill the whole default range.
 
 The two Kubernetes dashboards have separate jobs. **Kubernetes Fleet Overview**
 owns cross-cluster health counts, aggregate CPU/memory/storage, and the first
@@ -103,8 +106,30 @@ The **CI Pipeline Health** dashboard shows workflow duration percentiles,
 job queue wait, average successful job duration, workflow and job failures,
 and cancellations. These metrics are workflow and job level; GitHub's webhook
 events and this exporter do not provide individual step durations or failure
-messages. The failure panels identify the workflow and job to inspect. Use the
-selected repository's GitHub Actions page for the run log and failure reason.
+messages. The failure table shows nonzero counts by repository, workflow, job,
+and outcome for the selected time range. Open a repository in the table to
+find its GitHub Actions run log and failure reason. Counts are estimates from
+Prometheus counter increases. The duration and outcome graphs that previously
+used a 24-hour window now use a rolling window equal to the selected time range;
+the p95 history graphs retain their one-hour window.
+
+Grafana keeps folders in its persistent database after dashboards move. The
+dashboard sidecar can also retain empty directories from the previous layout.
+To remove obsolete folders:
+
+1. Select the Oracle Kubernetes context. From the repository root, remove
+   only empty directories for the old folders. `rmdir` leaves nonempty
+   directories in place.
+
+   ```bash
+   kubectl -n monitoring exec deploy/monitoring-grafana -c grafana-sc-dashboard -- \
+     rmdir '/tmp/dashboards/CI and delivery' '/tmp/dashboards/Disease Prediction' \
+       /tmp/dashboards/Kubernetes /tmp/dashboards/Monitoring
+   ```
+
+2. Sign in to Grafana as an admin. Check each obsolete folder for dashboards,
+   subfolders, and alert rules, then delete the empty folder. Keep the
+   **Operations** folder.
 
 **Monitoring Scrape Health** shows unavailable Prometheus targets, target
 status, and scrape duration, including a Loki target health check. Use it first
