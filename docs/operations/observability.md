@@ -343,6 +343,32 @@ and inspect the failure without printing the positions file. A partial seed
 file or an existing positions file blocks another copy and requires review. Jobs
 expire 10 minutes after completion; the NetworkPolicy requires explicit cleanup.
 
+### Reconcile Alloy's Recreate strategy
+
+Argo CD uses server-side apply for monitoring resources. When an Alloy Deployment
+changes from Kubernetes' default `RollingUpdate` strategy to `Recreate`, server-
+side apply can retain defaulted `rollingUpdate` fields. Kubernetes rejects that
+combination. The Alloy chart sets `argocd.argoproj.io/sync-options: Replace=true`
+on each collector Deployment so Argo CD replaces that resource with the complete
+valid manifest. Argo CD documents that the resource-level option takes precedence
+over server-side apply. See its
+[Replace sync option](https://argo-cd.readthedocs.io/en/release-3.5/user-guide/sync-options/#replace-resource-instead-of-applying-changes).
+This override applies only to the Alloy Deployments.
+
+After the sync, check both deployments and confirm each uses its existing
+positions claim. `Recreate` stops the old collector before starting its
+replacement, so log and trace collection pauses briefly. Run these commands
+from an operator shell with access to both cluster contexts:
+
+```bash
+kubectl --context oracle-k3s -n monitoring rollout status deployment/oracle-alloy
+kubectl --context proxmox-k3s -n monitoring rollout status deployment/proxmox-alloy
+kubectl --context oracle-k3s -n monitoring get deployment oracle-alloy \
+  -o jsonpath='{.spec.strategy.type}{" "}{.spec.template.spec.volumes[?(@.name=="storage")].persistentVolumeClaim.claimName}{"\n"}'
+kubectl --context proxmox-k3s -n monitoring get deployment proxmox-alloy \
+  -o jsonpath='{.spec.strategy.type}{" "}{.spec.template.spec.volumes[?(@.name=="storage")].persistentVolumeClaim.claimName}{"\n"}'
+```
+
 At its maximum sustained rate, Oracle's raw application logs would use about
 21 GB over a 30-day month, before compression. If every failed write needed
 its one retry, the ceiling would be about 42 GB. Oracle's Always Free outbound

@@ -60,6 +60,43 @@ def rendered_config(cluster):
     return config, "grafana/alloy@" + digest.group(1)
 
 
+def test_recreate_strategy(cluster):
+    values_path = ROOT / f"clusters/{cluster}/observability/alloy-values.yaml"
+    manifest = command(
+        "helm", "template", f"{cluster}-alloy", "grafana/alloy", "--version",
+        "1.16.0", "-n", "monitoring", "-f", str(values_path), "-s",
+        "templates/controllers/deployment.yaml").stdout
+    strategy = re.search(r"(?ms)^  strategy:\n(?P<body>(?:    .*\n)+)", manifest)
+    if not strategy:
+        raise RuntimeError(f"{cluster}: rendered Deployment strategy missing")
+    if not re.search(r"(?m)^    type: Recreate$", strategy.group("body")):
+        raise RuntimeError(f"{cluster}: Alloy must use a Recreate Deployment")
+    if re.search(r"(?m)^    rollingUpdate:", strategy.group("body")):
+        raise RuntimeError(
+            f"{cluster}: Recreate must not render a rollingUpdate field")
+    metadata = re.search(
+        r"(?ms)^  annotations:\n(?P<body>(?:    .*\n)+)", manifest
+    )
+    if not metadata or not re.search(
+        r"(?m)^    argocd\.argoproj\.io/sync-options: Replace=true$",
+        metadata.group("body"),
+    ):
+        raise RuntimeError(
+            f"{cluster}: Alloy Deployment metadata must use Argo Replace to clear "
+            "old strategy fields"
+        )
+    if not re.search(
+        rf"(?m)^\s+claimName: {cluster}-alloy-positions$", manifest
+    ):
+        raise RuntimeError(f"{cluster}: Alloy Deployment must use its positions PVC")
+    if not re.search(
+        r"(?m)^\s+- mountPath: /tmp/alloy\n\s+name: storage$", manifest
+    ):
+        raise RuntimeError(
+            f"{cluster}: Alloy positions PVC must mount at /tmp/alloy"
+        )
+
+
 def test_cases(cluster):
     # Each file feeds one independently instantiated copy of the exact pipeline,
     # avoiding interactions with the production per-app rate limit.
@@ -226,6 +263,7 @@ def main():
                        "frontend_error_malformed_request", "frontend_error_unquoted_request", "frontend_error_directory"}
     frontend_unknown = {"frontend_missing_prefix", "frontend_broken_timestamp", "frontend_body", "frontend_credential"}
     for cluster in ("oracle", "proxmox"):
+        test_recreate_strategy(cluster)
         config, image = rendered_config(cluster)
         marker = 'loki.process "application_logs" {'
         if config.count(marker) != 1:
