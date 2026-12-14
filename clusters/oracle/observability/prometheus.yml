@@ -71,14 +71,27 @@ scrape_configs:
         regex: container_cpu_usage_seconds_total|container_memory_working_set_bytes|container_network_(receive|transmit)_(bytes|errors|packets_dropped)_total
   - job_name: oracle-github-actions
     scrape_interval: 60s
+    # This limit rejects the complete scrape if retained samples exceed it.
+    sample_limit: 5000
     static_configs:
       - targets:
           - github-actions-exporter.monitoring.svc.cluster.local:9101
         labels:
           cluster: oracle
     metric_relabel_configs:
+      # Only accept workflow metrics from the configured organization, so
+      # removing org cannot merge series from different organizations.
+      - action: keep
+        source_labels: [__name__, org]
+        regex: '(workflow_status_count|workflow_job_status_count|workflow_job_duration_seconds_total|workflow_execution_time_seconds_bucket|workflow_job_duration_seconds_bucket);Disease-Prediction-ASET26|(ghactions_exporter_build_info|go_.*|process_.*|promhttp_.*);'
+      # Keep all-branch status and duration counters. Histograms are costly;
+      # retain only the workflow and queued-job buckets used by the dashboard
+      # for the base branches and runs that have no branch.
+      - action: keep
+        source_labels: [__name__, branch, state]
+        regex: '(workflow_status_count|workflow_job_status_count|workflow_job_duration_seconds_total|ghactions_exporter_build_info|go_.*|process_.*|promhttp_.*);.*;.*|workflow_execution_time_seconds_bucket;(main|develop|);.*|workflow_job_duration_seconds_bucket;(main|develop|);queued'
       - action: labeldrop
-        regex: "^(org|branch|runner_group)$"
+        regex: '^org$'
   - job_name: oracle-alloy
     static_configs:
       - targets:

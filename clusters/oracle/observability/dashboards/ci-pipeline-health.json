@@ -176,9 +176,9 @@
     },
     {
       "id": 3,
-      "title": "Workflow duration p95",
+      "title": "Workflow duration p95 (main/develop)",
       "type": "stat",
-      "description": "95th percentile end-to-end workflow duration over the selected time range.",
+      "description": "95th percentile end-to-end workflow duration. Includes main, develop, and runs without a branch.",
       "datasource": {
         "type": "prometheus",
         "uid": "prometheus"
@@ -246,9 +246,9 @@
     },
     {
       "id": 4,
-      "title": "Runner queue wait p95",
+      "title": "Runner queue wait p95 (main/develop)",
       "type": "stat",
-      "description": "95th percentile time from queueing until a job starts.",
+      "description": "95th percentile time from queueing until a job starts. Includes main, develop, and runs without a branch.",
       "datasource": {
         "type": "prometheus",
         "uid": "prometheus"
@@ -316,9 +316,9 @@
     },
     {
       "id": 5,
-      "title": "Workflow p95 duration",
+      "title": "Workflow p95 duration (main/develop)",
       "type": "timeseries",
-      "description": "End-to-end workflow duration by workflow.",
+      "description": "End-to-end workflow duration by workflow. Includes main, develop, and runs without a branch.",
       "datasource": {
         "type": "prometheus",
         "uid": "prometheus"
@@ -388,9 +388,9 @@
     },
     {
       "id": 6,
-      "title": "Job queue wait p95",
+      "title": "Job queue wait p95 (main/develop)",
       "type": "timeseries",
-      "description": "Queue delay by workflow and job. Useful for separating runner capacity from execution time.",
+      "description": "Queue delay by workflow and job. Includes main, develop, and runs without a branch.",
       "datasource": {
         "type": "prometheus",
         "uid": "prometheus"
