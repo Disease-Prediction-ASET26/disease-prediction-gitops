@@ -11,6 +11,8 @@ controller:
   type: deployment
   replicas: 1
   revisionHistoryLimit: 1
+  extraAnnotations:
+    "argocd.argoproj.io/sync-options": "Replace=true"
   updateStrategy:
     type: Recreate
   volumes:
