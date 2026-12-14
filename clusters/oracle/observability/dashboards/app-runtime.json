@@ -2,49 +2,130 @@
   "annotations": {
     "list": []
   },
-  "description": "Kubernetes availability and resource pressure for the frontend, backend, and AI workloads. This dashboard has infrastructure metrics; request latency and business-level error rates are not currently exported.",
+  "description": "Development and production deployment capacity, running image versions, observed logs, and cluster resources. Deployment capacity is not an end-to-end availability check.",
   "editable": false,
   "fiscalYearStartMonth": 0,
   "graphTooltip": 1,
   "id": null,
-  "links": [],
+  "links": [
+    {
+      "title": "Application logs and errors",
+      "type": "link",
+      "url": "/d/disease-prediction-log-triage/application-logs-and-errors",
+      "targetBlank": false,
+      "includeVars": false,
+      "keepTime": false,
+      "icon": "external link"
+    },
+    {
+      "title": "Kubernetes fleet overview",
+      "type": "link",
+      "url": "/d/kubernetes-fleet-overview/kubernetes-fleet-overview",
+      "targetBlank": false,
+      "includeVars": false,
+      "keepTime": false,
+      "icon": "external link"
+    },
+    {
+      "title": "Cluster drill-down",
+      "type": "link",
+      "url": "/d/kubernetes-cluster-detail/kubernetes-cluster-drill-down",
+      "targetBlank": false,
+      "includeVars": false,
+      "keepTime": false,
+      "icon": "external link"
+    },
+    {
+      "title": "Monitoring scrape health",
+      "type": "link",
+      "url": "/d/monitoring-scrape-health/monitoring-scrape-health",
+      "targetBlank": false,
+      "includeVars": false,
+      "keepTime": false,
+      "icon": "external link"
+    },
+    {
+      "title": "CI pipeline health",
+      "type": "link",
+      "url": "/d/ci-pipeline-health/ci-pipeline-health",
+      "targetBlank": false,
+      "includeVars": false,
+      "keepTime": false,
+      "icon": "external link"
+    }
+  ],
   "panels": [
     {
-      "id": 1,
-      "title": "Unavailable deployments",
+      "id": 100,
+      "title": "Dev and production \u00b7 current state",
+      "type": "row",
+      "collapsed": false,
+      "panels": [],
+      "gridPos": {
+        "x": 0,
+        "y": 0,
+        "w": 24,
+        "h": 1
+      }
+    },
+    {
+      "id": 101,
+      "title": "Dev \u00b7 deployments",
       "type": "stat",
-      "description": "Replicas missing from desired deployment capacity.",
+      "description": "Available means all three expected deployments have nonzero desired capacity and their available replicas meet it. Unknown means the expected deployment metrics or either kube-state-metrics scrape is missing. This does not test user-facing requests.",
       "datasource": {
         "type": "prometheus",
         "uid": "prometheus"
       },
       "gridPos": {
         "x": 0,
-        "y": 0,
+        "y": 1,
         "w": 6,
         "h": 4
       },
       "fieldConfig": {
         "defaults": {
           "unit": "short",
+          "noValue": "Unknown",
           "color": {
-            "mode": "palette-classic"
+            "mode": "thresholds"
           },
-          "mappings": [],
+          "mappings": [
+            {
+              "type": "value",
+              "options": {
+                "0": {
+                  "text": "Unknown",
+                  "color": "gray",
+                  "index": 0
+                },
+                "1": {
+                  "text": "Degraded",
+                  "color": "red",
+                  "index": 1
+                },
+                "2": {
+                  "text": "Available",
+                  "color": "green",
+                  "index": 2
+                }
+              }
+            }
+          ],
           "thresholds": {
             "mode": "absolute",
             "steps": [
               {
-                "color": "green",
+                "color": "gray",
                 "value": null
               },
               {
-                "color": "yellow",
+                "color": "red",
                 "value": 1
               },
               {
-                "color": "red",
-                "value": 5
+                "color": "green",
+                "value": 2
               }
             ]
           }
@@ -62,7 +143,7 @@
         "orientation": "auto",
         "textMode": "auto",
         "colorMode": "value",
-        "graphMode": "area",
+        "graphMode": "none",
         "justifyMode": "auto"
       },
       "targets": [
@@ -72,7 +153,7 @@
             "uid": "prometheus"
           },
           "editorMode": "code",
-          "expr": "sum(kube_deployment_status_replicas_unavailable{cluster=~\"$cluster\",namespace=~\"$namespace\"}) or vector(0)",
+          "expr": "(((max(up{job=\"oracle-kube-state-metrics\",cluster=\"oracle\"}) == bool 1) or vector(0)) * ((max(up{job=\"kube-state-metrics\",cluster=\"proxmox\"}) == bool 1) or vector(0))) * (((count(max by (cluster,namespace,deployment) (kube_deployment_spec_replicas{cluster=\"oracle\",namespace=\"disease-prediction\",deployment=~\"frontend|backend\"} or kube_deployment_spec_replicas{cluster=\"proxmox\",namespace=\"disease-prediction-dev\",deployment=\"ai\"})) == bool 3) or vector(0)) * ((count(max by (cluster,namespace,deployment) (kube_deployment_status_replicas_available{cluster=\"oracle\",namespace=\"disease-prediction\",deployment=~\"frontend|backend\"} or kube_deployment_status_replicas_available{cluster=\"proxmox\",namespace=\"disease-prediction-dev\",deployment=\"ai\"})) == bool 3) or vector(0))) * (2 - clamp_max(((sum(clamp_min(max by (cluster,namespace,deployment) (kube_deployment_spec_replicas{cluster=\"oracle\",namespace=\"disease-prediction\",deployment=~\"frontend|backend\"} or kube_deployment_spec_replicas{cluster=\"proxmox\",namespace=\"disease-prediction-dev\",deployment=\"ai\"}) - max by (cluster,namespace,deployment) (kube_deployment_status_replicas_available{cluster=\"oracle\",namespace=\"disease-prediction\",deployment=~\"frontend|backend\"} or kube_deployment_status_replicas_available{cluster=\"proxmox\",namespace=\"disease-prediction-dev\",deployment=\"ai\"}),0)) or vector(0)) + (sum(max by (cluster,namespace,deployment) (kube_deployment_spec_replicas{cluster=\"oracle\",namespace=\"disease-prediction\",deployment=~\"frontend|backend\"} or kube_deployment_spec_replicas{cluster=\"proxmox\",namespace=\"disease-prediction-dev\",deployment=\"ai\"}) == bool 0) or vector(0))),1))",
           "instant": true,
           "range": false,
           "refId": "A"
@@ -80,41 +161,38 @@
       ]
     },
     {
-      "id": 2,
-      "title": "Pending or failed pods",
+      "id": 108,
+      "title": "Dev \u00b7 log errors (1h)",
       "type": "stat",
-      "description": "Pods in Pending or Failed phase.",
+      "description": "Count of collected lines matching error, exception, fatal, critical, traceback, or panic. A zero requires at least one collected line; missing series are unknown. This is not a request error rate and may be incomplete when log lines are dropped.",
       "datasource": {
-        "type": "prometheus",
-        "uid": "prometheus"
+        "type": "loki",
+        "uid": "loki"
       },
       "gridPos": {
         "x": 6,
-        "y": 0,
+        "y": 1,
         "w": 6,
         "h": 4
       },
       "fieldConfig": {
         "defaults": {
           "unit": "short",
+          "noValue": "No logs / unknown",
           "color": {
-            "mode": "palette-classic"
+            "mode": "thresholds"
           },
           "mappings": [],
           "thresholds": {
             "mode": "absolute",
             "steps": [
               {
-                "color": "green",
+                "color": "blue",
                 "value": null
               },
               {
                 "color": "yellow",
                 "value": 1
-              },
-              {
-                "color": "red",
-                "value": 5
               }
             ]
           }
@@ -132,17 +210,17 @@
         "orientation": "auto",
         "textMode": "auto",
         "colorMode": "value",
-        "graphMode": "area",
+        "graphMode": "none",
         "justifyMode": "auto"
       },
       "targets": [
         {
           "datasource": {
-            "type": "prometheus",
-            "uid": "prometheus"
+            "type": "loki",
+            "uid": "loki"
           },
           "editorMode": "code",
-          "expr": "sum(kube_pod_status_phase{cluster=~\"$cluster\",namespace=~\"$namespace\",phase=~\"Pending|Failed\"} == 1) or vector(0)",
+          "expr": "sum(count_over_time({cluster=\"oracle\",namespace=\"disease-prediction\",app=~\"frontend|backend\"} |~ \"(?i)(error|exception|fatal|critical|traceback|panic)\" [1h]) or count_over_time({cluster=\"proxmox\",namespace=\"disease-prediction-dev\",app=\"ai\"} |~ \"(?i)(error|exception|fatal|critical|traceback|panic)\" [1h])) or (sum(count_over_time({cluster=\"oracle\",namespace=\"disease-prediction\",app=~\"frontend|backend\"}[1h]) or count_over_time({cluster=\"proxmox\",namespace=\"disease-prediction-dev\",app=\"ai\"}[1h])) * 0)",
           "instant": true,
           "range": false,
           "refId": "A"
@@ -150,41 +228,63 @@
       ]
     },
     {
-      "id": 3,
-      "title": "Container restarts (1h)",
+      "id": 102,
+      "title": "Prod \u00b7 deployments",
       "type": "stat",
-      "description": "Observed container restarts over the last hour.",
+      "description": "Available means all three expected deployments have nonzero desired capacity and their available replicas meet it. Unknown means the expected deployment metrics or either kube-state-metrics scrape is missing. This does not test user-facing requests.",
       "datasource": {
         "type": "prometheus",
         "uid": "prometheus"
       },
       "gridPos": {
         "x": 12,
-        "y": 0,
+        "y": 1,
         "w": 6,
         "h": 4
       },
       "fieldConfig": {
         "defaults": {
           "unit": "short",
+          "noValue": "Unknown",
           "color": {
-            "mode": "palette-classic"
+            "mode": "thresholds"
           },
-          "mappings": [],
+          "mappings": [
+            {
+              "type": "value",
+              "options": {
+                "0": {
+                  "text": "Unknown",
+                  "color": "gray",
+                  "index": 0
+                },
+                "1": {
+                  "text": "Degraded",
+                  "color": "red",
+                  "index": 1
+                },
+                "2": {
+                  "text": "Available",
+                  "color": "green",
+                  "index": 2
+                }
+              }
+            }
+          ],
           "thresholds": {
             "mode": "absolute",
             "steps": [
               {
-                "color": "green",
+                "color": "gray",
                 "value": null
               },
               {
-                "color": "yellow",
+                "color": "red",
                 "value": 1
               },
               {
-                "color": "red",
-                "value": 5
+                "color": "green",
+                "value": 2
               }
             ]
           }
@@ -202,7 +302,7 @@
         "orientation": "auto",
         "textMode": "auto",
         "colorMode": "value",
-        "graphMode": "area",
+        "graphMode": "none",
         "justifyMode": "auto"
       },
       "targets": [
@@ -212,7 +312,7 @@
             "uid": "prometheus"
           },
           "editorMode": "code",
-          "expr": "sum(increase(kube_pod_container_status_restarts_total{cluster=~\"$cluster\",namespace=~\"$namespace\"}[1h])) or vector(0)",
+          "expr": "(((max(up{job=\"oracle-kube-state-metrics\",cluster=\"oracle\"}) == bool 1) or vector(0)) * ((max(up{job=\"kube-state-metrics\",cluster=\"proxmox\"}) == bool 1) or vector(0))) * (((count(max by (cluster,namespace,deployment) (kube_deployment_spec_replicas{cluster=\"oracle\",namespace=\"disease-prediction-prod\",deployment=~\"frontend|backend\"} or kube_deployment_spec_replicas{cluster=\"proxmox\",namespace=\"disease-prediction-prod\",deployment=\"ai\"})) == bool 3) or vector(0)) * ((count(max by (cluster,namespace,deployment) (kube_deployment_status_replicas_available{cluster=\"oracle\",namespace=\"disease-prediction-prod\",deployment=~\"frontend|backend\"} or kube_deployment_status_replicas_available{cluster=\"proxmox\",namespace=\"disease-prediction-prod\",deployment=\"ai\"})) == bool 3) or vector(0))) * (2 - clamp_max(((sum(clamp_min(max by (cluster,namespace,deployment) (kube_deployment_spec_replicas{cluster=\"oracle\",namespace=\"disease-prediction-prod\",deployment=~\"frontend|backend\"} or kube_deployment_spec_replicas{cluster=\"proxmox\",namespace=\"disease-prediction-prod\",deployment=\"ai\"}) - max by (cluster,namespace,deployment) (kube_deployment_status_replicas_available{cluster=\"oracle\",namespace=\"disease-prediction-prod\",deployment=~\"frontend|backend\"} or kube_deployment_status_replicas_available{cluster=\"proxmox\",namespace=\"disease-prediction-prod\",deployment=\"ai\"}),0)) or vector(0)) + (sum(max by (cluster,namespace,deployment) (kube_deployment_spec_replicas{cluster=\"oracle\",namespace=\"disease-prediction-prod\",deployment=~\"frontend|backend\"} or kube_deployment_spec_replicas{cluster=\"proxmox\",namespace=\"disease-prediction-prod\",deployment=\"ai\"}) == bool 0) or vector(0))),1))",
           "instant": true,
           "range": false,
           "refId": "A"
@@ -220,41 +320,38 @@
       ]
     },
     {
-      "id": 4,
-      "title": "Containers last terminated by OOM",
+      "id": 109,
+      "title": "Prod \u00b7 log errors (1h)",
       "type": "stat",
-      "description": "Containers whose most recent termination reason is OOMKilled.",
+      "description": "Count of collected lines matching error, exception, fatal, critical, traceback, or panic. A zero requires at least one collected line; missing series are unknown. This is not a request error rate and may be incomplete when log lines are dropped.",
       "datasource": {
-        "type": "prometheus",
-        "uid": "prometheus"
+        "type": "loki",
+        "uid": "loki"
       },
       "gridPos": {
         "x": 18,
-        "y": 0,
+        "y": 1,
         "w": 6,
         "h": 4
       },
       "fieldConfig": {
         "defaults": {
           "unit": "short",
+          "noValue": "No logs / unknown",
           "color": {
-            "mode": "palette-classic"
+            "mode": "thresholds"
           },
           "mappings": [],
           "thresholds": {
             "mode": "absolute",
             "steps": [
               {
-                "color": "green",
+                "color": "blue",
                 "value": null
               },
               {
                 "color": "yellow",
                 "value": 1
-              },
-              {
-                "color": "red",
-                "value": 5
               }
             ]
           }
@@ -272,17 +369,17 @@
         "orientation": "auto",
         "textMode": "auto",
         "colorMode": "value",
-        "graphMode": "area",
+        "graphMode": "none",
         "justifyMode": "auto"
       },
       "targets": [
         {
           "datasource": {
-            "type": "prometheus",
-            "uid": "prometheus"
+            "type": "loki",
+            "uid": "loki"
           },
           "editorMode": "code",
-          "expr": "sum(kube_pod_container_status_last_terminated_reason{cluster=~\"$cluster\",namespace=~\"$namespace\",reason=\"OOMKilled\"} == 1) or vector(0)",
+          "expr": "sum(count_over_time({cluster=\"oracle\",namespace=\"disease-prediction-prod\",app=~\"frontend|backend\"} |~ \"(?i)(error|exception|fatal|critical|traceback|panic)\" [1h]) or count_over_time({cluster=\"proxmox\",namespace=\"disease-prediction-prod\",app=\"ai\"} |~ \"(?i)(error|exception|fatal|critical|traceback|panic)\" [1h])) or (sum(count_over_time({cluster=\"oracle\",namespace=\"disease-prediction-prod\",app=~\"frontend|backend\"}[1h]) or count_over_time({cluster=\"proxmox\",namespace=\"disease-prediction-prod\",app=\"ai\"}[1h])) * 0)",
           "instant": true,
           "range": false,
           "refId": "A"
@@ -290,25 +387,439 @@
       ]
     },
     {
-      "id": 5,
-      "title": "Available replicas by namespace",
-      "type": "timeseries",
-      "description": "Available deployment replicas. A gap means Prometheus has no current series.",
+      "id": 103,
+      "title": "Dev \u00b7 replica capacity",
+      "type": "table",
+      "description": "Available and desired deployment replicas. A missing cell or service is unknown; see deployment capacity and monitoring status.",
       "datasource": {
         "type": "prometheus",
         "uid": "prometheus"
       },
       "gridPos": {
         "x": 0,
-        "y": 4,
+        "y": 5,
         "w": 12,
-        "h": 8
+        "h": 5
       },
       "fieldConfig": {
         "defaults": {
           "unit": "short",
+          "noValue": "Unknown",
           "color": {
             "mode": "palette-classic"
+          },
+          "mappings": []
+        },
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Service"
+            },
+            "properties": [
+              {
+                "id": "custom.width",
+                "value": 85
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Available"
+            },
+            "properties": [
+              {
+                "id": "custom.width",
+                "value": 80
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Desired"
+            },
+            "properties": [
+              {
+                "id": "custom.width",
+                "value": 80
+              }
+            ]
+          }
+        ]
+      },
+      "options": {
+        "showHeader": true,
+        "sortBy": [],
+        "cellHeight": "sm"
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prometheus"
+          },
+          "editorMode": "code",
+          "expr": "label_replace(sum by (deployment) (kube_deployment_status_replicas_available{cluster=\"oracle\",namespace=\"disease-prediction\",deployment=~\"frontend|backend\"} or kube_deployment_status_replicas_available{cluster=\"proxmox\",namespace=\"disease-prediction-dev\",deployment=\"ai\"}), \"replicas\", \"Available\", \"\", \"\") or label_replace(sum by (deployment) (kube_deployment_spec_replicas{cluster=\"oracle\",namespace=\"disease-prediction\",deployment=~\"frontend|backend\"} or kube_deployment_spec_replicas{cluster=\"proxmox\",namespace=\"disease-prediction-dev\",deployment=\"ai\"}), \"replicas\", \"Desired\", \"\", \"\")",
+          "instant": true,
+          "range": false,
+          "refId": "A",
+          "format": "table"
+        }
+      ],
+      "transformations": [
+        {
+          "id": "groupingToMatrix",
+          "options": {
+            "columnField": "replicas",
+            "rowField": "deployment",
+            "valueField": "Value"
+          }
+        },
+        {
+          "id": "organize",
+          "options": {
+            "excludeByName": {},
+            "indexByName": {},
+            "renameByName": {
+              "deployment\\replicas": "Service"
+            }
+          }
+        }
+      ]
+    },
+    {
+      "id": 104,
+      "title": "Prod \u00b7 replica capacity",
+      "type": "table",
+      "description": "Available and desired deployment replicas. A missing cell or service is unknown; see deployment capacity and monitoring status.",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+      },
+      "gridPos": {
+        "x": 12,
+        "y": 5,
+        "w": 12,
+        "h": 5
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "noValue": "Unknown",
+          "color": {
+            "mode": "palette-classic"
+          },
+          "mappings": []
+        },
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Service"
+            },
+            "properties": [
+              {
+                "id": "custom.width",
+                "value": 85
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Available"
+            },
+            "properties": [
+              {
+                "id": "custom.width",
+                "value": 80
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Desired"
+            },
+            "properties": [
+              {
+                "id": "custom.width",
+                "value": 80
+              }
+            ]
+          }
+        ]
+      },
+      "options": {
+        "showHeader": true,
+        "sortBy": [],
+        "cellHeight": "sm"
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prometheus"
+          },
+          "editorMode": "code",
+          "expr": "label_replace(sum by (deployment) (kube_deployment_status_replicas_available{cluster=\"oracle\",namespace=\"disease-prediction-prod\",deployment=~\"frontend|backend\"} or kube_deployment_status_replicas_available{cluster=\"proxmox\",namespace=\"disease-prediction-prod\",deployment=\"ai\"}), \"replicas\", \"Available\", \"\", \"\") or label_replace(sum by (deployment) (kube_deployment_spec_replicas{cluster=\"oracle\",namespace=\"disease-prediction-prod\",deployment=~\"frontend|backend\"} or kube_deployment_spec_replicas{cluster=\"proxmox\",namespace=\"disease-prediction-prod\",deployment=\"ai\"}), \"replicas\", \"Desired\", \"\", \"\")",
+          "instant": true,
+          "range": false,
+          "refId": "A",
+          "format": "table"
+        }
+      ],
+      "transformations": [
+        {
+          "id": "groupingToMatrix",
+          "options": {
+            "columnField": "replicas",
+            "rowField": "deployment",
+            "valueField": "Value"
+          }
+        },
+        {
+          "id": "organize",
+          "options": {
+            "excludeByName": {},
+            "indexByName": {},
+            "renameByName": {
+              "deployment\\replicas": "Service"
+            }
+          }
+        }
+      ]
+    },
+    {
+      "id": 105,
+      "title": "Dev \u00b7 running images",
+      "type": "table",
+      "description": "Running container image tags and image digest prefixes. Replicas with different image versions or digests appear on separate rows during a rollout. An image tag is not an AI model version. Missing rows mean no running container or missing metrics.",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+      },
+      "gridPos": {
+        "x": 0,
+        "y": 10,
+        "w": 12,
+        "h": 9
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "noValue": "Unknown",
+          "color": {
+            "mode": "palette-classic"
+          },
+          "mappings": [],
+          "custom": {
+            "wrapText": true
+          }
+        },
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Service"
+            },
+            "properties": [
+              {
+                "id": "custom.width",
+                "value": 90
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Digest prefix"
+            },
+            "properties": [
+              {
+                "id": "custom.width",
+                "value": 120
+              }
+            ]
+          }
+        ]
+      },
+      "options": {
+        "showHeader": true,
+        "sortBy": [],
+        "cellHeight": "sm"
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prometheus"
+          },
+          "editorMode": "code",
+          "expr": "count by (container,version,digest) (label_replace(label_replace((kube_pod_container_info{cluster=\"oracle\",namespace=\"disease-prediction\",container=~\"frontend|backend\"} or kube_pod_container_info{cluster=\"proxmox\",namespace=\"disease-prediction-dev\",container=\"ai\"}) * on (cluster,namespace,pod,container) group_left() ((kube_pod_container_status_running{cluster=\"oracle\",namespace=\"disease-prediction\",container=~\"frontend|backend\"} or kube_pod_container_status_running{cluster=\"proxmox\",namespace=\"disease-prediction-dev\",container=\"ai\"}) == 1), \"version\", \"$1\", \"image_spec\", \"[^@]*:([^@]+)(@sha256:.*)?\"), \"digest\", \"$1\", \"image_id\", \".*@sha256:([a-f0-9]{12}).*\"))",
+          "instant": true,
+          "range": false,
+          "refId": "A",
+          "format": "table"
+        }
+      ],
+      "transformations": [
+        {
+          "id": "organize",
+          "options": {
+            "excludeByName": {
+              "Time": true,
+              "Value": true
+            },
+            "indexByName": {
+              "container": 0,
+              "version": 1,
+              "digest": 2,
+              "Value": 3
+            },
+            "renameByName": {
+              "container": "Service",
+              "version": "Image tag",
+              "digest": "Digest prefix",
+              "Value": "Running replicas"
+            }
+          }
+        }
+      ]
+    },
+    {
+      "id": 106,
+      "title": "Prod \u00b7 running images",
+      "type": "table",
+      "description": "Running container image tags and image digest prefixes. Replicas with different image versions or digests appear on separate rows during a rollout. An image tag is not an AI model version. Missing rows mean no running container or missing metrics.",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+      },
+      "gridPos": {
+        "x": 12,
+        "y": 10,
+        "w": 12,
+        "h": 9
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "noValue": "Unknown",
+          "color": {
+            "mode": "palette-classic"
+          },
+          "mappings": [],
+          "custom": {
+            "wrapText": true
+          }
+        },
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Service"
+            },
+            "properties": [
+              {
+                "id": "custom.width",
+                "value": 90
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Digest prefix"
+            },
+            "properties": [
+              {
+                "id": "custom.width",
+                "value": 120
+              }
+            ]
+          }
+        ]
+      },
+      "options": {
+        "showHeader": true,
+        "sortBy": [],
+        "cellHeight": "sm"
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prometheus"
+          },
+          "editorMode": "code",
+          "expr": "count by (container,version,digest) (label_replace(label_replace((kube_pod_container_info{cluster=\"oracle\",namespace=\"disease-prediction-prod\",container=~\"frontend|backend\"} or kube_pod_container_info{cluster=\"proxmox\",namespace=\"disease-prediction-prod\",container=\"ai\"}) * on (cluster,namespace,pod,container) group_left() ((kube_pod_container_status_running{cluster=\"oracle\",namespace=\"disease-prediction-prod\",container=~\"frontend|backend\"} or kube_pod_container_status_running{cluster=\"proxmox\",namespace=\"disease-prediction-prod\",container=\"ai\"}) == 1), \"version\", \"$1\", \"image_spec\", \"[^@]*:([^@]+)(@sha256:.*)?\"), \"digest\", \"$1\", \"image_id\", \".*@sha256:([a-f0-9]{12}).*\"))",
+          "instant": true,
+          "range": false,
+          "refId": "A",
+          "format": "table"
+        }
+      ],
+      "transformations": [
+        {
+          "id": "organize",
+          "options": {
+            "excludeByName": {
+              "Time": true,
+              "Value": true
+            },
+            "indexByName": {
+              "container": 0,
+              "version": 1,
+              "digest": 2,
+              "Value": 3
+            },
+            "renameByName": {
+              "container": "Service",
+              "version": "Image tag",
+              "digest": "Digest prefix",
+              "Value": "Running replicas"
+            }
+          }
+        }
+      ]
+    },
+    {
+      "id": 107,
+      "title": "Logs \u00b7 collection and links",
+      "type": "row",
+      "collapsed": false,
+      "panels": [],
+      "gridPos": {
+        "x": 0,
+        "y": 19,
+        "w": 24,
+        "h": 1
+      }
+    },
+    {
+      "id": 120,
+      "title": "Logs dropped \u00b7 1h",
+      "type": "stat",
+      "description": "Estimated line drops from Alloy processing in the last hour, aggregated by cluster, not environment. It does not include every downstream delivery failure. Missing metrics are unknown.",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+      },
+      "gridPos": {
+        "x": 0,
+        "y": 20,
+        "w": 8,
+        "h": 4
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "noValue": "Unknown",
+          "color": {
+            "mode": "thresholds"
           },
           "mappings": [],
           "thresholds": {
@@ -324,7 +835,7 @@
               },
               {
                 "color": "red",
-                "value": 5
+                "value": 100
               }
             ]
           }
@@ -332,20 +843,18 @@
         "overrides": []
       },
       "options": {
-        "legend": {
-          "displayMode": "table",
-          "placement": "bottom",
-          "showLegend": true,
+        "reduceOptions": {
           "calcs": [
-            "lastNotNull",
-            "mean",
-            "max"
-          ]
+            "lastNotNull"
+          ],
+          "fields": "",
+          "values": false
         },
-        "tooltip": {
-          "mode": "multi",
-          "sort": "desc"
-        }
+        "orientation": "auto",
+        "textMode": "auto",
+        "colorMode": "value",
+        "graphMode": "none",
+        "justifyMode": "auto"
       },
       "targets": [
         {
@@ -354,25 +863,54 @@
             "uid": "prometheus"
           },
           "editorMode": "code",
-          "expr": "sum by (cluster,namespace) (kube_deployment_status_replicas_available{cluster=~\"$cluster\",namespace=~\"$namespace\"})",
-          "instant": false,
-          "range": true,
-          "refId": "A"
+          "expr": "sum by (cluster) (increase(loki_process_dropped_lines_total{cluster=~\"oracle|proxmox\"}[1h]))",
+          "instant": true,
+          "range": false,
+          "refId": "A",
+          "legendFormat": "{{cluster}}"
         }
       ]
     },
     {
-      "id": 6,
-      "title": "CPU use by namespace",
+      "id": 110,
+      "title": "Open application logs",
+      "type": "text",
+      "gridPos": {
+        "x": 8,
+        "y": 20,
+        "w": 16,
+        "h": 4
+      },
+      "options": {
+        "mode": "markdown",
+        "content": "**Development:** [Frontend and backend logs](/d/disease-prediction-log-triage/application-logs-and-errors?var-cluster=oracle&var-namespace=disease-prediction) \u00b7 [AI logs](/d/disease-prediction-log-triage/application-logs-and-errors?var-cluster=proxmox&var-namespace=disease-prediction-dev)  \n**Production:** [Frontend and backend logs](/d/disease-prediction-log-triage/application-logs-and-errors?var-cluster=oracle&var-namespace=disease-prediction-prod) \u00b7 [AI logs](/d/disease-prediction-log-triage/application-logs-and-errors?var-cluster=proxmox&var-namespace=disease-prediction-prod)  \nLogs are retained for 24 hours and may be dropped during bursts."
+      }
+    },
+    {
+      "id": 111,
+      "title": "Workload details",
+      "type": "row",
+      "collapsed": false,
+      "panels": [],
+      "gridPos": {
+        "x": 0,
+        "y": 24,
+        "w": 24,
+        "h": 1
+      }
+    },
+    {
+      "id": 112,
+      "title": "Container CPU use",
       "type": "timeseries",
-      "description": "Container CPU use from kubelet cAdvisor metrics.",
+      "description": "CPU cores used by the frontend, backend, and AI containers, grouped by cluster and namespace. This shows resource use, not request latency.",
       "datasource": {
         "type": "prometheus",
         "uid": "prometheus"
       },
       "gridPos": {
-        "x": 12,
-        "y": 4,
+        "x": 0,
+        "y": 25,
         "w": 12,
         "h": 8
       },
@@ -426,27 +964,28 @@
             "uid": "prometheus"
           },
           "editorMode": "code",
-          "expr": "sum by (cluster,namespace) (rate(container_cpu_usage_seconds_total{cluster=~\"$cluster\",namespace=~\"$namespace\",container!=\"\",pod!=\"\"}[5m]))",
+          "expr": "sum by (cluster,namespace,container) (rate(container_cpu_usage_seconds_total{namespace=~\"disease-prediction|disease-prediction-dev|disease-prediction-prod\",container=~\"frontend|backend|ai\"}[5m]))",
           "instant": false,
           "range": true,
-          "refId": "A"
+          "refId": "A",
+          "legendFormat": "{{cluster}} / {{namespace}} / {{container}}"
         }
       ]
     },
     {
-      "id": 7,
-      "title": "Top pods by memory",
+      "id": 113,
+      "title": "Container memory working set",
       "type": "table",
-      "description": "Current container working set, aggregated by pod.",
+      "description": "Current memory working set for application containers, grouped by cluster, namespace, and container.",
       "datasource": {
         "type": "prometheus",
         "uid": "prometheus"
       },
       "gridPos": {
-        "x": 0,
-        "y": 12,
+        "x": 12,
+        "y": 25,
         "w": 12,
-        "h": 9
+        "h": 8
       },
       "fieldConfig": {
         "defaults": {
@@ -486,35 +1025,358 @@
             "uid": "prometheus"
           },
           "editorMode": "code",
-          "expr": "topk(15,sum by (cluster,namespace,pod) (container_memory_working_set_bytes{cluster=~\"$cluster\",namespace=~\"$namespace\",container!=\"\",pod!=\"\"}))",
+          "expr": "sum by (cluster,namespace,container) (container_memory_working_set_bytes{namespace=~\"disease-prediction|disease-prediction-dev|disease-prediction-prod\",container=~\"frontend|backend|ai\"})",
           "instant": true,
           "range": false,
-          "refId": "A"
+          "refId": "A",
+          "format": "table"
+        }
+      ],
+      "transformations": [
+        {
+          "id": "organize",
+          "options": {
+            "excludeByName": {
+              "Time": true
+            },
+            "indexByName": {
+              "cluster": 0,
+              "namespace": 1,
+              "container": 2,
+              "Value": 3
+            },
+            "renameByName": {
+              "cluster": "Cluster",
+              "namespace": "Namespace",
+              "container": "Service",
+              "Value": "Memory"
+            }
+          }
         }
       ]
     },
     {
-      "id": 8,
-      "title": "Restarts by container (1h)",
+      "id": 114,
+      "title": "Containers waiting for a problem reason",
       "type": "table",
-      "description": "Containers with the most restarts in the last hour.",
+      "description": "Current waiting containers. An empty table means no matching waiting reason or missing metrics; check deployment capacity and scrape health.",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+      },
+      "gridPos": {
+        "x": 0,
+        "y": 33,
+        "w": 12,
+        "h": 7
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "noValue": "Unknown",
+          "color": {
+            "mode": "palette-classic"
+          },
+          "mappings": []
+        },
+        "overrides": []
+      },
+      "options": {
+        "showHeader": true,
+        "sortBy": [],
+        "cellHeight": "sm"
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prometheus"
+          },
+          "editorMode": "code",
+          "expr": "kube_pod_container_status_waiting_reason{namespace=~\"disease-prediction|disease-prediction-dev|disease-prediction-prod\",container=~\"frontend|backend|ai\",reason=~\"CrashLoopBackOff|ErrImagePull|ImagePullBackOff|CreateContainerConfigError\"} == 1",
+          "instant": true,
+          "range": false,
+          "refId": "A",
+          "format": "table"
+        }
+      ],
+      "transformations": [
+        {
+          "id": "organize",
+          "options": {
+            "excludeByName": {
+              "Time": true,
+              "Value": true,
+              "endpoint": true,
+              "instance": true,
+              "job": true,
+              "service": true,
+              "uid": true
+            },
+            "indexByName": {
+              "cluster": 0,
+              "namespace": 1,
+              "container": 2,
+              "pod": 3,
+              "reason": 4
+            },
+            "renameByName": {
+              "cluster": "Cluster",
+              "namespace": "Namespace",
+              "container": "Service",
+              "pod": "Pod",
+              "reason": "Reason"
+            }
+          }
+        }
+      ]
+    },
+    {
+      "id": 115,
+      "title": "Container restarts (1h)",
+      "type": "table",
+      "description": "Estimated restart increases in the last hour for application containers. An empty table can also mean missing metrics.",
       "datasource": {
         "type": "prometheus",
         "uid": "prometheus"
       },
       "gridPos": {
         "x": 12,
-        "y": 12,
+        "y": 33,
         "w": 12,
-        "h": 9
+        "h": 7
       },
       "fieldConfig": {
         "defaults": {
           "unit": "short",
+          "noValue": "Unknown",
           "color": {
             "mode": "palette-classic"
           },
+          "mappings": []
+        },
+        "overrides": []
+      },
+      "options": {
+        "showHeader": true,
+        "sortBy": [],
+        "cellHeight": "sm"
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prometheus"
+          },
+          "editorMode": "code",
+          "expr": "sum by (cluster,namespace,container,pod) (increase(kube_pod_container_status_restarts_total{namespace=~\"disease-prediction|disease-prediction-dev|disease-prediction-prod\",container=~\"frontend|backend|ai\"}[1h])) > 0",
+          "instant": true,
+          "range": false,
+          "refId": "A",
+          "format": "table"
+        }
+      ],
+      "transformations": [
+        {
+          "id": "organize",
+          "options": {
+            "excludeByName": {
+              "Time": true
+            },
+            "indexByName": {
+              "cluster": 0,
+              "namespace": 1,
+              "container": 2,
+              "pod": 3,
+              "Value": 4
+            },
+            "renameByName": {
+              "cluster": "Cluster",
+              "namespace": "Namespace",
+              "container": "Service",
+              "pod": "Pod",
+              "Value": "Restarts"
+            }
+          }
+        }
+      ]
+    },
+    {
+      "id": 122,
+      "title": "Pending or failed application pods",
+      "type": "table",
+      "description": "Application pods in Pending or Failed phase. Empty may mean no matching pods or missing metrics; check deployment capacity and scrape health.",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+      },
+      "gridPos": {
+        "x": 0,
+        "y": 40,
+        "w": 12,
+        "h": 7
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "noValue": "Unknown",
+          "color": {
+            "mode": "palette-classic"
+          },
+          "mappings": []
+        },
+        "overrides": []
+      },
+      "options": {
+        "showHeader": true,
+        "sortBy": [],
+        "cellHeight": "sm"
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prometheus"
+          },
+          "editorMode": "code",
+          "expr": "kube_pod_status_phase{cluster=\"oracle\",namespace=~\"disease-prediction|disease-prediction-prod\",pod=~\"(frontend|backend)-.+\",phase=~\"Pending|Failed\"} == 1 or kube_pod_status_phase{cluster=\"proxmox\",namespace=~\"disease-prediction-dev|disease-prediction-prod\",pod=~\"ai-.+\",phase=~\"Pending|Failed\"} == 1",
+          "instant": true,
+          "range": false,
+          "refId": "A",
+          "format": "table"
+        }
+      ],
+      "transformations": [
+        {
+          "id": "organize",
+          "options": {
+            "excludeByName": {
+              "Time": true,
+              "Value": true,
+              "endpoint": true,
+              "instance": true,
+              "job": true,
+              "service": true,
+              "uid": true
+            },
+            "indexByName": {
+              "cluster": 0,
+              "namespace": 1,
+              "pod": 2,
+              "phase": 3
+            },
+            "renameByName": {
+              "cluster": "Cluster",
+              "namespace": "Namespace",
+              "pod": "Pod",
+              "phase": "Phase"
+            }
+          }
+        }
+      ]
+    },
+    {
+      "id": 123,
+      "title": "Last container termination \u00b7 out of memory",
+      "type": "table",
+      "description": "Application containers whose most recent termination reason was OOMKilled. The reason can remain after a successful restart; this is not a count of events in the selected time range. An empty table can also mean missing metrics.",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+      },
+      "gridPos": {
+        "x": 12,
+        "y": 40,
+        "w": 12,
+        "h": 7
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "noValue": "Unknown",
+          "color": {
+            "mode": "palette-classic"
+          },
+          "mappings": []
+        },
+        "overrides": []
+      },
+      "options": {
+        "showHeader": true,
+        "sortBy": [],
+        "cellHeight": "sm"
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prometheus"
+          },
+          "editorMode": "code",
+          "expr": "kube_pod_container_status_last_terminated_reason{cluster=\"oracle\",namespace=~\"disease-prediction|disease-prediction-prod\",container=~\"frontend|backend\",reason=\"OOMKilled\"} == 1 or kube_pod_container_status_last_terminated_reason{cluster=\"proxmox\",namespace=~\"disease-prediction-dev|disease-prediction-prod\",container=\"ai\",reason=\"OOMKilled\"} == 1",
+          "instant": true,
+          "range": false,
+          "refId": "A",
+          "format": "table"
+        }
+      ],
+      "transformations": [
+        {
+          "id": "organize",
+          "options": {
+            "excludeByName": {
+              "Time": true,
+              "Value": true,
+              "endpoint": true,
+              "instance": true,
+              "job": true,
+              "service": true,
+              "uid": true
+            },
+            "indexByName": {
+              "cluster": 0,
+              "namespace": 1,
+              "container": 2,
+              "pod": 3,
+              "reason": 4
+            },
+            "renameByName": {
+              "cluster": "Cluster",
+              "namespace": "Namespace",
+              "container": "Service",
+              "pod": "Pod",
+              "reason": "Reason"
+            }
+          }
+        }
+      ]
+    },
+    {
+      "id": 116,
+      "title": "DevOps \u00b7 cluster and monitoring",
+      "type": "row",
+      "collapsed": false,
+      "panels": [],
+      "gridPos": {
+        "x": 0,
+        "y": 47,
+        "w": 24,
+        "h": 1
+      }
+    },
+    {
+      "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+      },
+      "fieldConfig": {
+        "defaults": {
+          "color": {
+            "mode": "thresholds"
+          },
           "mappings": [],
+          "noValue": "\u2014",
+          "unit": "percent",
           "thresholds": {
             "mode": "absolute",
             "steps": [
@@ -524,20 +1386,36 @@
               },
               {
                 "color": "yellow",
-                "value": 1
+                "value": 70
               },
               {
                 "color": "red",
-                "value": 5
+                "value": 85
               }
             ]
-          }
+          },
+          "min": 0,
+          "max": 100
         },
         "overrides": []
       },
+      "gridPos": {
+        "x": 0,
+        "y": 48,
+        "w": 8,
+        "h": 6
+      },
+      "id": 117,
       "options": {
-        "showHeader": true,
-        "sortBy": []
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "",
+          "values": false
+        },
+        "showThresholdLabels": false,
+        "showThresholdMarkers": true
       },
       "targets": [
         {
@@ -546,12 +1424,173 @@
             "uid": "prometheus"
           },
           "editorMode": "code",
-          "expr": "topk(20,sum by (cluster,namespace,pod,container) (increase(kube_pod_container_status_restarts_total{cluster=~\"$cluster\",namespace=~\"$namespace\"}[1h])))",
-          "instant": true,
+          "expr": "100 * (1 - sum by (cluster) (rate(node_cpu_seconds_total{cluster!=\"\", mode=\"idle\"}[5m])) / sum by (cluster) (rate(node_cpu_seconds_total{cluster!=\"\"}[5m])))",
+          "legendFormat": "{{cluster}}",
           "range": false,
+          "instant": true,
           "refId": "A"
         }
-      ]
+      ],
+      "title": "CPU used by cluster",
+      "type": "gauge",
+      "description": "Cluster-wide node metric. Missing values are unknown; open the fleet or scrape health dashboard to investigate."
+    },
+    {
+      "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+      },
+      "fieldConfig": {
+        "defaults": {
+          "color": {
+            "mode": "thresholds"
+          },
+          "mappings": [],
+          "noValue": "\u2014",
+          "unit": "percent",
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "green",
+                "value": null
+              },
+              {
+                "color": "yellow",
+                "value": 75
+              },
+              {
+                "color": "red",
+                "value": 90
+              }
+            ]
+          },
+          "min": 0,
+          "max": 100
+        },
+        "overrides": []
+      },
+      "gridPos": {
+        "x": 8,
+        "y": 48,
+        "w": 8,
+        "h": 6
+      },
+      "id": 118,
+      "options": {
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "",
+          "values": false
+        },
+        "showThresholdLabels": false,
+        "showThresholdMarkers": true
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prometheus"
+          },
+          "editorMode": "code",
+          "expr": "100 * (1 - sum by (cluster) (node_memory_MemAvailable_bytes{cluster!=\"\"}) / sum by (cluster) (node_memory_MemTotal_bytes{cluster!=\"\"}))",
+          "legendFormat": "{{cluster}}",
+          "range": false,
+          "instant": true,
+          "refId": "A"
+        }
+      ],
+      "title": "Memory used by cluster",
+      "type": "gauge",
+      "description": "Cluster-wide node metric. Missing values are unknown; open the fleet or scrape health dashboard to investigate."
+    },
+    {
+      "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+      },
+      "fieldConfig": {
+        "defaults": {
+          "color": {
+            "mode": "thresholds"
+          },
+          "mappings": [],
+          "noValue": "\u2014",
+          "unit": "percent",
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "green",
+                "value": null
+              },
+              {
+                "color": "yellow",
+                "value": 75
+              },
+              {
+                "color": "red",
+                "value": 90
+              }
+            ]
+          },
+          "min": 0,
+          "max": 100
+        },
+        "overrides": []
+      },
+      "gridPos": {
+        "x": 16,
+        "y": 48,
+        "w": 8,
+        "h": 6
+      },
+      "id": 119,
+      "options": {
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "",
+          "values": false
+        },
+        "showThresholdLabels": false,
+        "showThresholdMarkers": true
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prometheus"
+          },
+          "editorMode": "code",
+          "expr": "100 * (1 - sum by (cluster) (node_filesystem_avail_bytes{cluster!=\"\", mountpoint=\"/\", fstype!~\"tmpfs|overlay|squashfs\"}) / sum by (cluster) (node_filesystem_size_bytes{cluster!=\"\", mountpoint=\"/\", fstype!~\"tmpfs|overlay|squashfs\"}))",
+          "legendFormat": "{{cluster}}",
+          "range": false,
+          "instant": true,
+          "refId": "A"
+        }
+      ],
+      "title": "Root filesystem used by cluster",
+      "type": "gauge",
+      "description": "Cluster-wide node metric. Missing values are unknown; open the fleet or scrape health dashboard to investigate."
+    },
+    {
+      "id": 121,
+      "title": "DevOps drill-down",
+      "type": "text",
+      "gridPos": {
+        "x": 0,
+        "y": 54,
+        "w": 24,
+        "h": 3
+      },
+      "options": {
+        "mode": "markdown",
+        "content": "[Fleet overview](/d/kubernetes-fleet-overview/kubernetes-fleet-overview) \u00b7 [Cluster drill-down](/d/kubernetes-cluster-detail/kubernetes-cluster-drill-down) \u00b7 [Monitoring scrape health](/d/monitoring-scrape-health/monitoring-scrape-health) \u00b7 [CI pipeline health](/d/ci-pipeline-health/ci-pipeline-health)  \nMetrics are scraped once per minute. CPU and memory are infrastructure signals, not application availability or latency."
+      }
     }
   ],
   "refresh": "1m",
@@ -561,63 +1600,14 @@
     "kubernetes"
   ],
   "templating": {
-    "list": [
-      {
-        "name": "cluster",
-        "label": "Cluster",
-        "type": "query",
-        "datasource": {
-          "type": "prometheus",
-          "uid": "prometheus"
-        },
-        "definition": "label_values(kube_deployment_status_replicas_available, cluster)",
-        "query": "label_values(kube_deployment_status_replicas_available, cluster)",
-        "refresh": 1,
-        "sort": 1,
-        "multi": true,
-        "includeAll": true,
-        "allValue": ".*",
-        "current": {
-          "selected": true,
-          "text": "All",
-          "value": "$__all"
-        },
-        "options": [],
-        "hide": 0,
-        "skipUrlSync": false
-      },
-      {
-        "name": "namespace",
-        "label": "Namespace",
-        "type": "query",
-        "datasource": {
-          "type": "prometheus",
-          "uid": "prometheus"
-        },
-        "definition": "label_values(kube_deployment_status_replicas_available{cluster=~\"$cluster\"}, namespace)",
-        "query": "label_values(kube_deployment_status_replicas_available{cluster=~\"$cluster\"}, namespace)",
-        "refresh": 1,
-        "sort": 1,
-        "multi": true,
-        "includeAll": true,
-        "allValue": ".*",
-        "current": {
-          "selected": true,
-          "text": "All",
-          "value": "$__all"
-        },
-        "options": [],
-        "hide": 0,
-        "skipUrlSync": false
-      }
-    ]
+    "list": []
   },
   "time": {
-    "from": "now-3d",
+    "from": "now-6h",
     "to": "now"
   },
   "timezone": "browser",
-  "title": "Disease Prediction Runtime",
+  "title": "Application Overview",
   "uid": "disease-prediction-runtime",
   "version": 1
 }
