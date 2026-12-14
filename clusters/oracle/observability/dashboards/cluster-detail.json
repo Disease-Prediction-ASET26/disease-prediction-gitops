@@ -2289,7 +2289,7 @@
     ]
   },
   "time": {
-    "from": "now-6h",
+    "from": "now-3d",
     "to": "now"
   },
   "timezone": "browser",
