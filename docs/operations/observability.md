@@ -556,6 +556,37 @@ To stop the pilot, revert the development deployments' tracing configuration
 through GitOps. Keep the public trace-header filters in place. Existing traces
 expire under Tempo's retention policy.
 
+### Recover a stale Tailscale trace target
+
+If the Tempo query or trace-ingest Service appeared after Oracle's egress proxy
+started, the proxy may keep a missing or stale target even after the Service is
+ready. This affects the deployed Tailscale 1.104.4 proxy; see
+[Tailscale issue 21426](https://github.com/tailscale/tailscale/issues/21426).
+First confirm that the Proxmox tailnet Services are advertised and the
+Tailscale policy permits the Oracle egress proxy to reach them.
+
+As a temporary recovery, add an extra key to the operator-managed ConfigMap from
+the workstation. This requests a mounted-file refresh without restarting the
+proxy pod. The refresh reconciles every target on the shared egress proxy.
+Do not change its `binaryData` keys:
+
+```bash
+kubectl --context oracle-k3s -n tailscale patch configmap egress-proxies-egress-config \
+  --type merge --patch "{\"data\":{\"observability-resync\":\"$(date +%s)\"}}"
+```
+
+Wait for the mounted ConfigMap to refresh. Check the proxy logs and verify both
+Tempo queries and trace export with a synthetic trace. Also check the other
+services that use this egress proxy. Then remove only the temporary key:
+
+```bash
+kubectl --context oracle-k3s -n tailscale patch configmap egress-proxies-egress-config \
+  --type merge --patch '{"data":{"observability-resync":null}}'
+```
+
+The upstream issue is closed; check that a future proxy release includes the
+fix before removing this recovery guidance.
+
 ### Configure email alerts
 
 Alertmanager uses the existing OCI operations sender. A separate local Vault
