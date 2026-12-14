@@ -155,6 +155,10 @@ application request latency. PVC panels show claim phase and requested
 capacity; per-PVC used/free space is not available consistently for both
 clusters.
 
+The Proxmox kubelet ServiceMonitor assigns `job=k3s-server` and a
+`metrics_path` label so the `KubeletDown` alert evaluates the K3s kubelet
+target. Check both labels if that alert fires while the target appears healthy.
+
 ## Log and pipeline data
 
 Alloy reads container logs only from the app namespaces. Oracle Alloy reads
