@@ -269,6 +269,7 @@ proxy groups and services that need those endpoints.
     "tag:oracle-k3s-ingress": ["tag:k8s-operator"],
     "tag:oracle-metrics": ["tag:k8s-operator"],
     "tag:proxmox-logs": ["tag:k8s-operator"],
+    "tag:proxmox-traces": ["tag:k8s-operator"],
     "tag:proxmox-postgres": ["tag:k8s-operator"],
     "tag:proxmox-ai-dev": ["tag:k8s-operator"],
     "tag:proxmox-ai-prod": ["tag:k8s-operator"],
@@ -291,6 +292,7 @@ Proxmox service entries:
       "tag:proxmox-ai-prod": ["tag:k8s-proxmox"],
       "tag:proxmox-metrics": ["tag:k8s-proxmox"],
       "tag:proxmox-logs": ["tag:k8s-proxmox"],
+      "tag:proxmox-traces": ["tag:k8s-proxmox"],
       "tag:oracle-metrics": ["tag:oracle-k3s-ingress"]
     }
   }
@@ -336,6 +338,11 @@ remote writes; keep these destinations limited to their ProxyGroup tags:
       "src": ["tag:oracle-k3s-egress"],
       "dst": ["tag:proxmox-logs"],
       "ip": ["tcp:3100"]
+    },
+    {
+      "src": ["tag:oracle-k3s-egress"],
+      "dst": ["tag:proxmox-traces"],
+      "ip": ["tcp:3200", "tcp:4318"]
     },
     {
       "src": ["tag:proxmox-metrics-egress"],

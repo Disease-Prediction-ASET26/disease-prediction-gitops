@@ -31,6 +31,13 @@ spec:
         releaseName: proxmox-alloy
         valueFiles:
           - $values/clusters/proxmox/observability/alloy-values.yaml
+    - repoURL: https://grafana-community.github.io/helm-charts
+      chart: tempo
+      targetRevision: 3.2.2
+      helm:
+        releaseName: proxmox-tempo
+        valueFiles:
+          - $values/clusters/proxmox/observability/tempo-values.yaml
     - repoURL: https://github.com/Disease-Prediction-ASET26/disease-prediction-gitops.git
       targetRevision: main
       ref: values

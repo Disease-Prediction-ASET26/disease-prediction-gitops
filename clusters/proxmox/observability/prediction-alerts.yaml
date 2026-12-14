@@ -1,0 +1,29 @@
+apiVersion: monitoring.coreos.com/v1
+kind: PrometheusRule
+metadata:
+  name: prediction-telemetry
+  namespace: monitoring
+  labels:
+    release: monitoring
+spec:
+  groups:
+    - name: prediction-telemetry
+      rules:
+        - alert: BackendServerErrors
+          expr: sum(increase(http_server_requests_seconds_count{job="oracle-backend",namespace="disease-prediction-prod",status=~"5.."}[15m])) >= 5
+          for: 5m
+          labels:
+            severity: warning
+            cluster: oracle
+          annotations:
+            summary: Production backend is returning server errors
+            description: At least five backend HTTP 5xx responses occurred in the last 15 minutes.
+        - alert: AiServerErrors
+          expr: sum(increase(prediction_http_requests_total{namespace="disease-prediction-prod",status="5xx"}[15m])) >= 5
+          for: 5m
+          labels:
+            severity: warning
+            cluster: proxmox
+          annotations:
+            summary: Production AI service is returning server errors
+            description: At least five AI HTTP 5xx responses occurred in the last 15 minutes.

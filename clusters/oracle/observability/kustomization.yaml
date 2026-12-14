@@ -3,10 +3,12 @@ kind: Kustomization
 resources:
   - grafana-oidc-ca.yaml
   - prometheus-agent.yaml
+  - backend-metrics-rbac.yaml
   - tailscale-services.yaml
   - github-actions-exporter.yaml
   - github-actions-webhook-secret.yaml
   - github-actions-exporter-networkpolicy.yaml
+  - trace-networkpolicy.yaml
 configMapGenerator:
   - name: oracle-prometheus-agent
     namespace: monitoring
@@ -35,6 +37,15 @@ configMapGenerator:
   - name: grafana-dashboard-app-runtime
     files:
       - dashboards/app-runtime.json
+    options:
+      disableNameSuffixHash: true
+      labels:
+        grafana_dashboard_managed: "1"
+      annotations:
+        grafana_folder: Operations
+  - name: grafana-dashboard-prediction-telemetry
+    files:
+      - dashboards/prediction-telemetry.json
     options:
       disableNameSuffixHash: true
       labels:

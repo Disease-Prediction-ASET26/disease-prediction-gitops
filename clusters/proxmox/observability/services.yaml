@@ -1,6 +1,50 @@
 apiVersion: v1
 kind: Service
 metadata:
+  name: proxmox-tempo-tailnet
+  namespace: monitoring
+  annotations:
+    tailscale.com/hostname: proxmox-tempo
+    tailscale.com/proxy-class: tailscale-proxies
+    tailscale.com/proxy-group: ingress-proxies
+    tailscale.com/tags: tag:proxmox-traces
+spec:
+  type: LoadBalancer
+  loadBalancerClass: tailscale
+  ports:
+    - name: query
+      port: 3200
+      protocol: TCP
+      targetPort: 3200
+  selector:
+    app.kubernetes.io/name: tempo
+    app.kubernetes.io/instance: proxmox-tempo
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: proxmox-trace-ingest-tailnet
+  namespace: monitoring
+  annotations:
+    tailscale.com/hostname: proxmox-trace-ingest
+    tailscale.com/proxy-class: tailscale-proxies
+    tailscale.com/proxy-group: ingress-proxies
+    tailscale.com/tags: tag:proxmox-traces
+spec:
+  type: LoadBalancer
+  loadBalancerClass: tailscale
+  ports:
+    - name: otlp-http
+      port: 4318
+      protocol: TCP
+      targetPort: 4318
+  selector:
+    app.kubernetes.io/name: alloy
+    app.kubernetes.io/instance: proxmox-alloy
+---
+apiVersion: v1
+kind: Service
+metadata:
   name: prometheus-tailnet
   namespace: monitoring
   annotations:
