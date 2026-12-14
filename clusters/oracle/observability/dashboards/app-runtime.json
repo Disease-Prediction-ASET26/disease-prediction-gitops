@@ -542,7 +542,10 @@
           "color": {
             "mode": "palette-classic"
           },
-          "mappings": []
+          "mappings": [],
+          "custom": {
+            "minWidth": 70
+          }
         },
         "overrides": []
       },
@@ -608,7 +611,10 @@
           "color": {
             "mode": "palette-classic"
           },
-          "mappings": []
+          "mappings": [],
+          "custom": {
+            "minWidth": 70
+          }
         },
         "overrides": []
       },
