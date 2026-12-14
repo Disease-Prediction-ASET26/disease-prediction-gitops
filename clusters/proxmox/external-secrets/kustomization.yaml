@@ -5,3 +5,4 @@ resources:
   - disease-prediction
   - disease-prediction-dev
   - disease-prediction-prod
+  - monitoring

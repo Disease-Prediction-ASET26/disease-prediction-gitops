@@ -30,6 +30,7 @@ repository.
 
 - [Dashboards](#dashboards)
 - [Log and pipeline data](#log-and-pipeline-data)
+- [Prepare the alert email secret](#prepare-the-alert-email-secret)
 - [Resource sizing](#resource-sizing)
 - [Prepare and sync](#prepare-and-sync)
 - [Verify Oracle monitoring](#verify-oracle-monitoring)
@@ -263,6 +264,39 @@ Prometheus metric retention. See the [log retention guide](log-retention.md).
 
 The local Grafana admin Secret is for recovery only. Do not commit it or use
 it as the public login.
+
+## Prepare the alert email secret
+
+The monitoring ExternalSecret prepares an Alertmanager configuration without
+activating an email receiver. It reads a dedicated local Vault entry with
+`smtp_smarthost` as `host:port`, `sender`, `username`, `password`, and
+`recipients`. Set `recipients` to a comma-separated mailbox list. Keep the
+values out of Git, command output, and logs. ESO refreshes the generated Secret
+every hour. SMTP fields are a copy of the existing operations sender, so update
+them here when that sender rotates.
+
+For a new cluster, configure the local Vault Kubernetes authentication using
+the [Vault guide](proxmox-data-services.md#initialize-vault-and-configure-access).
+Then, from the GitOps repository root on the workstation, use the guide's
+`vault_in_pod` helper and Proxmox context:
+
+```bash
+kubectl --context proxmox-k3s cp clusters/proxmox/vault/policies/proxmox-monitoring-read.hcl \
+  vault-system/vault-0:/tmp/proxmox-monitoring-read.hcl
+vault_in_pod policy write proxmox-monitoring-read /tmp/proxmox-monitoring-read.hcl
+vault_in_pod write auth/kubernetes/role/proxmox-monitoring \
+  bound_service_account_names=vault-secret-reader \
+  bound_service_account_namespaces=monitoring \
+  audience=vault policies=proxmox-monitoring-read ttl=1h
+kubectl --context proxmox-k3s -n vault-system exec vault-0 -- \
+  rm /tmp/proxmox-monitoring-read.hcl
+```
+
+Use the private Vault UI from the Vault guide to create or edit the fields at
+`secret/proxmox/monitoring/alertmanager`. Copy the SMTP fields securely. After
+`local-vault-stores` syncs, wait for the monitoring `SecretStore` and
+`ExternalSecret` to become Ready without printing Secret values. Only then
+activate the generated configuration in the monitoring Application.
 
 ## Resource sizing
 
