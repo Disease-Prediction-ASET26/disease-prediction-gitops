@@ -282,11 +282,10 @@ variables when the context works without overrides. Do not disable TLS checks.
 
 Run the following on the operator machine only when the merge can proceed
 immediately after the script completes. It stops if either claim or
-NetworkPolicy already exists,
-or if a command fails. The script copies each snapshot through the Kubernetes
-API without printing it or writing it to the operator machine. It checks the
-source collector, claim, node, Job network policies, and copy. It rejects a
-positions file older than 30 seconds. A second matching NetworkPolicy that
+NetworkPolicy already exists or any command fails. The script copies each
+snapshot through the Kubernetes API without printing it or saving it locally.
+It checks the source collector, claim, node, Job policies, and copy. It rejects
+a positions file older than 30 seconds. A second matching NetworkPolicy that
 allows traffic blocks the copy.
 
 ```bash
