@@ -34,10 +34,21 @@ kubelet:
   serviceMonitor:
     cAdvisorInterval: 60s
     relabelings:
+      # Match the KubeletDown rule's expected K3s scrape labels.
+      - action: replace
+        targetLabel: job
+        replacement: k3s-server
+      - action: replace
+        sourceLabels:
+          - __metrics_path__
+        targetLabel: metrics_path
       - action: replace
         targetLabel: cluster
         replacement: proxmox
     cAdvisorRelabelings:
+      - action: replace
+        targetLabel: job
+        replacement: k3s-server
       - action: replace
         sourceLabels:
           - __metrics_path__
