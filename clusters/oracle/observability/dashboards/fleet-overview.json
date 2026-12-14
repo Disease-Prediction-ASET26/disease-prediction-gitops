@@ -8,6 +8,15 @@
   "id": null,
   "links": [
     {
+      "title": "Application overview",
+      "type": "link",
+      "url": "/d/disease-prediction-runtime/application-overview",
+      "targetBlank": false,
+      "includeVars": false,
+      "keepTime": false,
+      "icon": "external link"
+    },
+    {
       "asDropdown": false,
       "icon": "external link",
       "includeVars": true,
@@ -19,6 +28,15 @@
       "title": "Cluster drill-down",
       "type": "link",
       "url": "/d/kubernetes-cluster-detail/kubernetes-cluster-detail"
+    },
+    {
+      "title": "Monitoring scrape health",
+      "type": "link",
+      "url": "/d/monitoring-scrape-health/monitoring-scrape-health",
+      "targetBlank": false,
+      "includeVars": false,
+      "keepTime": false,
+      "icon": "external link"
     }
   ],
   "panels": [
@@ -1641,5 +1659,5 @@
   "title": "Kubernetes Fleet Overview",
   "uid": "kubernetes-fleet-overview",
   "version": 1,
-  "description": "Cross-cluster summary for first response. Open Cluster Drill-down for node, namespace, pod, network, and storage detail."
+  "description": "Cross-cluster summary for first response. Open Cluster Drill-down for node, namespace, pod, network, and storage detail. Missing metrics do not mean healthy."
 }

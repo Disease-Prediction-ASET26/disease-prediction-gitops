@@ -8,6 +8,15 @@
   "id": null,
   "links": [
     {
+      "title": "Application overview",
+      "type": "link",
+      "url": "/d/disease-prediction-runtime/application-overview",
+      "targetBlank": false,
+      "includeVars": false,
+      "keepTime": false,
+      "icon": "external link"
+    },
+    {
       "asDropdown": false,
       "icon": "external link",
       "includeVars": false,
@@ -19,6 +28,15 @@
       "title": "Fleet overview",
       "type": "link",
       "url": "/d/kubernetes-fleet-overview/kubernetes-fleet-overview"
+    },
+    {
+      "title": "Monitoring scrape health",
+      "type": "link",
+      "url": "/d/monitoring-scrape-health/monitoring-scrape-health",
+      "targetBlank": false,
+      "includeVars": false,
+      "keepTime": false,
+      "icon": "external link"
     }
   ],
   "panels": [

@@ -7,13 +7,32 @@
   "fiscalYearStartMonth": 0,
   "graphTooltip": 1,
   "id": null,
-  "links": [],
+  "links": [
+    {
+      "title": "Application overview",
+      "type": "link",
+      "url": "/d/disease-prediction-runtime/application-overview",
+      "targetBlank": false,
+      "includeVars": false,
+      "keepTime": false,
+      "icon": "external link"
+    },
+    {
+      "title": "Kubernetes fleet overview",
+      "type": "link",
+      "url": "/d/kubernetes-fleet-overview/kubernetes-fleet-overview",
+      "targetBlank": false,
+      "includeVars": false,
+      "keepTime": false,
+      "icon": "external link"
+    }
+  ],
   "panels": [
     {
       "id": 1,
       "title": "Targets down",
       "type": "stat",
-      "description": "Targets that are currently unreachable.",
+      "description": "Targets currently reporting an unreachable scrape. No data means Prometheus has no visible up series and must not be interpreted as zero failures.",
       "datasource": {
         "type": "prometheus",
         "uid": "prometheus"
@@ -31,7 +50,7 @@
             "mode": "palette-classic"
           },
           "mappings": [],
-          "noValue": "\u2014"
+          "noValue": "Unknown"
         },
         "overrides": []
       },
@@ -56,7 +75,7 @@
             "uid": "prometheus"
           },
           "editorMode": "code",
-          "expr": "sum(up == 0) or vector(0)",
+          "expr": "sum(up == bool 0)",
           "instant": true,
           "range": false,
           "refId": "A"
@@ -67,7 +86,7 @@
       "id": 2,
       "title": "Targets reporting",
       "type": "stat",
-      "description": "Targets currently present in Prometheus service discovery.",
+      "description": "Targets currently present in Prometheus service discovery. No data means no up series are visible.",
       "datasource": {
         "type": "prometheus",
         "uid": "prometheus"
@@ -85,7 +104,7 @@
             "mode": "palette-classic"
           },
           "mappings": [],
-          "noValue": "\u2014"
+          "noValue": "Unknown"
         },
         "overrides": []
       },
@@ -110,7 +129,7 @@
             "uid": "prometheus"
           },
           "editorMode": "code",
-          "expr": "count(up) or vector(0)",
+          "expr": "count(up)",
           "instant": true,
           "range": false,
           "refId": "A"
@@ -175,7 +194,7 @@
       "id": 7,
       "title": "Loki target healthy",
       "type": "stat",
-      "description": "The Proxmox Loki ServiceMonitor is up when this value is one.",
+      "description": "One means all visible Loki ServiceMonitor targets are up; zero means a target is down or no Loki target is visible.",
       "datasource": {
         "type": "prometheus",
         "uid": "prometheus"

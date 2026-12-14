@@ -7,13 +7,32 @@
   "fiscalYearStartMonth": 0,
   "graphTooltip": 1,
   "id": null,
-  "links": [],
+  "links": [
+    {
+      "title": "Application overview",
+      "type": "link",
+      "url": "/d/disease-prediction-runtime/application-overview",
+      "targetBlank": false,
+      "includeVars": false,
+      "keepTime": false,
+      "icon": "external link"
+    },
+    {
+      "title": "Monitoring scrape health",
+      "type": "link",
+      "url": "/d/monitoring-scrape-health/monitoring-scrape-health",
+      "targetBlank": false,
+      "includeVars": false,
+      "keepTime": false,
+      "icon": "external link"
+    }
+  ],
   "panels": [
     {
       "id": 1,
       "title": "Error-like log lines (1h)",
       "type": "stat",
-      "description": "Matching lines in the selected time window. A zero means no lines matched the error terms; use Log lines received to confirm logs are arriving.",
+      "description": "Count of collected lines matching common error terms in the last hour. Zero requires at least one collected log line; no data means no matching stream or unavailable data. Log drops can hide errors.",
       "datasource": {
         "type": "loki",
         "uid": "loki"
@@ -47,7 +66,8 @@
                 "value": 5
               }
             ]
-          }
+          },
+          "noValue": "No logs / unknown"
         },
         "overrides": []
       },
@@ -72,7 +92,7 @@
             "uid": "loki"
           },
           "editorMode": "code",
-          "expr": "sum(count_over_time({cluster=~\"$cluster\",namespace=~\"$namespace\",app=~\"$app\"} |~ \"(?i)(error|exception|fatal|critical|traceback|panic)\" [1h])) or vector(0)",
+          "expr": "sum(count_over_time({cluster=~\"$cluster\",namespace=~\"$namespace\",app=~\"$app\"} |~ \"(?i)(error|exception|fatal|critical|traceback|panic)\" [1h])) or (sum(count_over_time({cluster=~\"$cluster\",namespace=~\"$namespace\",app=~\"$app\"}[1h])) * 0)",
           "instant": true,
           "range": false,
           "refId": "A"
@@ -83,7 +103,7 @@
       "id": 2,
       "title": "HTTP 5xx log lines (1h)",
       "type": "stat",
-      "description": "Counts selected log lines containing a status=5xx field. This only covers access records that include that field.",
+      "description": "Count of collected lines containing status=5xx in the last hour. Only matching access-log formats are covered. Zero requires at least one collected line; log drops can hide errors.",
       "datasource": {
         "type": "loki",
         "uid": "loki"
@@ -117,7 +137,8 @@
                 "value": 5
               }
             ]
-          }
+          },
+          "noValue": "No logs / unknown"
         },
         "overrides": []
       },
@@ -142,7 +163,7 @@
             "uid": "loki"
           },
           "editorMode": "code",
-          "expr": "sum(count_over_time({cluster=~\"$cluster\",namespace=~\"$namespace\",app=~\"$app\"} |~ \"status=5[0-9][0-9]\" [1h])) or vector(0)",
+          "expr": "sum(count_over_time({cluster=~\"$cluster\",namespace=~\"$namespace\",app=~\"$app\"} |~ \"status=5[0-9][0-9]\" [1h])) or (sum(count_over_time({cluster=~\"$cluster\",namespace=~\"$namespace\",app=~\"$app\"}[1h])) * 0)",
           "instant": true,
           "range": false,
           "refId": "A"
@@ -429,7 +450,7 @@
       "id": 7,
       "title": "Alloy dropped lines (1h)",
       "type": "stat",
-      "description": "Log lines dropped because they exceeded the 64 KiB limit or per-app rate limit. No data means the selected cluster has no visible Alloy drop metric.",
+      "description": "Estimated Alloy processing-stage drops in the last hour across each selected cluster, including lines above 8 KB and rate-limit drops. This is not filtered by namespace or app and does not include every downstream delivery failure. Missing metrics are unknown.",
       "datasource": {
         "type": "prometheus",
         "uid": "prometheus"
@@ -463,7 +484,8 @@
                 "value": 100
               }
             ]
-          }
+          },
+          "noValue": "Unknown"
         },
         "overrides": []
       },
@@ -499,7 +521,7 @@
       "id": 8,
       "title": "Log lines received (1h)",
       "type": "stat",
-      "description": "All log lines from the selected apps in the last hour. No data means there are no matching log streams.",
+      "description": "Collected lines from the selected apps in the last hour. No data may mean an idle app, no matching streams, or unavailable logs; it does not prove a collector failure.",
       "datasource": {
         "type": "loki",
         "uid": "loki"
@@ -525,7 +547,8 @@
                 "value": null
               }
             ]
-          }
+          },
+          "noValue": "No logs / unknown"
         },
         "overrides": []
       },
@@ -642,7 +665,7 @@
     ]
   },
   "time": {
-    "from": "now-3d",
+    "from": "now-1h",
     "to": "now"
   },
   "timezone": "browser",

@@ -83,9 +83,29 @@ prunes obsolete chart resources after managed resources are healthy; its
 The Grafana PVC has `Prune=false`, so dashboard and monitoring configuration
 cleanup does not remove Grafana state. The sidecar places dashboards into
 one **Operations** folder using each ConfigMap's `grafana_folder` annotation.
-All six managed dashboards default to the past three days. Prometheus retains
-metrics for up to seven days, subject to its size limit. Loki retains logs for
-24 hours, so log panels cannot fill the whole default range.
+**Application Overview** defaults to six hours. **Application Logs and
+Errors** defaults to one hour. The other dashboards default to three days.
+Prometheus retains metrics for up to seven days, subject to its size limit.
+Loki retains logs for 24 hours.
+
+Start with **Application Overview** to compare development and production.
+Each side shows deployment capacity, observed error-like log lines, available
+and desired replicas, and running image tags. Development combines the Oracle
+frontend and backend with the Proxmox AI service; production does the same
+using the production namespaces. The status is **Unknown** if the expected
+deployment metrics or either kube-state-metrics scrape is missing. **Available**
+means the three deployments meet their nonzero desired replica counts; it does
+not prove that users can complete a request. Running image tags and image digest
+prefixes come from running containers. During a rollout, multiple images can
+appear for one service. An image tag is not an AI model version.
+
+Follow the environment links to application logs or use the dashboard links
+for cluster, scrape, and continuous integration (CI) details. The workload
+section shows CPU, memory, waiting containers, pending pods, one-hour restarts,
+and the last out-of-memory termination reason. A last termination reason may
+remain after recovery. The DevOps section summarizes node resources. A missing
+series or table row can mean missing data; check **Monitoring Scrape Health**
+before treating it as healthy.
 
 The two Kubernetes dashboards have separate jobs. **Kubernetes Fleet Overview**
 owns cross-cluster health counts, aggregate CPU/memory/storage, and the first
@@ -95,13 +115,14 @@ usage, network, PVC, and workload details. Duplicate readiness and scrape
 summary panels were removed from the drill-down dashboard. It links back to
 the fleet summary.
 
-The **Disease Prediction Runtime** dashboard shows unavailable replicas,
-pending or failed pods, restarts, OOM terminations, CPU, and pod memory for the
-frontend, backend, and AI namespaces. These are Kubernetes runtime signals;
-application request latency and business error rates are not currently
-exported. The **Disease Prediction Log Triage** dashboard filters logs by
-cluster, namespace, and app and shows error-like lines and sanitized HTTP 5xx
-access records.
+These are Kubernetes runtime signals; application request latency and business
+error rates are not currently exported. **Application Logs and Errors** filters
+logs by cluster, namespace, and app and shows error-like lines and sanitized
+HTTP 5xx access records. A zero in its one-hour counts means no matches among
+collected lines, not necessarily zero errors. Missing streams or unavailable
+data do not produce a zero. Log rate limits and delivery failures can also
+remove lines. The dropped-line panel reports Alloy processing-stage drops per
+cluster, not per environment or application.
 
 The **CI Pipeline Health** dashboard shows workflow duration percentiles,
 job queue wait, average successful job duration, workflow and job failures,
@@ -112,7 +133,9 @@ and outcome for the selected time range. Open a repository in the table to
 find its GitHub Actions run log and failure reason. Counts are estimates from
 Prometheus counter increases. The duration and outcome graphs that previously
 used a 24-hour window now use a rolling window equal to the selected time range;
-the p95 history graphs retain their one-hour window.
+the p95 history graphs retain their one-hour window. All charts honor the
+repository and workflow selectors. A missing failure series can mean no matching
+failures or unavailable exporter data.
 
 Grafana keeps folders in its persistent database after dashboards move. The
 dashboard sidecar can also retain empty directories from the previous layout.

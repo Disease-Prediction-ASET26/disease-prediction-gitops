@@ -9,6 +9,15 @@
   "id": null,
   "links": [
     {
+      "title": "Application overview",
+      "type": "link",
+      "url": "/d/disease-prediction-runtime/application-overview",
+      "targetBlank": false,
+      "includeVars": false,
+      "keepTime": false,
+      "icon": "external link"
+    },
+    {
       "asDropdown": false,
       "icon": "external link",
       "includeVars": true,
@@ -27,7 +36,7 @@
       "id": 1,
       "title": "Failed workflow runs",
       "type": "stat",
-      "description": "Workflow run failures received through GitHub webhook events.",
+      "description": "Workflow run failures received through GitHub webhook events. No data can mean no matching failure series or unavailable exporter metrics.",
       "datasource": {
         "type": "prometheus",
         "uid": "prometheus"
@@ -61,7 +70,8 @@
                 "value": 5
               }
             ]
-          }
+          },
+          "noValue": "No failures / no data"
         },
         "overrides": []
       },
@@ -86,7 +96,7 @@
             "uid": "prometheus"
           },
           "editorMode": "code",
-          "expr": "sum(increase(workflow_status_count{repo=~\"$repo\",workflow_name=~\"$workflow\",conclusion=\"failure\"}[$__range])) or vector(0)",
+          "expr": "sum(increase(workflow_status_count{repo=~\"$repo\",workflow_name=~\"$workflow\",conclusion=\"failure\"}[$__range]))",
           "instant": true,
           "range": false,
           "refId": "A"
@@ -97,7 +107,7 @@
       "id": 2,
       "title": "Failed jobs",
       "type": "stat",
-      "description": "Job failures grouped by selected repo and workflow.",
+      "description": "Job failures grouped by selected repo and workflow. No data can mean no matching failure series or unavailable exporter metrics.",
       "datasource": {
         "type": "prometheus",
         "uid": "prometheus"
@@ -131,7 +141,8 @@
                 "value": 5
               }
             ]
-          }
+          },
+          "noValue": "No failures / no data"
         },
         "overrides": []
       },
@@ -156,7 +167,7 @@
             "uid": "prometheus"
           },
           "editorMode": "code",
-          "expr": "sum(increase(workflow_job_status_count{repo=~\"$repo\",workflow_name=~\"$workflow\",conclusion=\"failure\"}[$__range])) or vector(0)",
+          "expr": "sum(increase(workflow_job_status_count{repo=~\"$repo\",workflow_name=~\"$workflow\",conclusion=\"failure\"}[$__range]))",
           "instant": true,
           "range": false,
           "refId": "A"
@@ -368,7 +379,7 @@
             "uid": "prometheus"
           },
           "editorMode": "code",
-          "expr": "histogram_quantile(0.95,sum by (le,workflow_name) (rate(workflow_execution_time_seconds_bucket{repo=~\"$repo\"}[1h])))",
+          "expr": "histogram_quantile(0.95,sum by (le,workflow_name) (rate(workflow_execution_time_seconds_bucket{repo=~\"$repo\",workflow_name=~\"$workflow\"}[1h])))",
           "instant": false,
           "range": true,
           "refId": "A"
@@ -440,7 +451,7 @@
             "uid": "prometheus"
           },
           "editorMode": "code",
-          "expr": "histogram_quantile(0.95,sum by (le,workflow_name,job_name) (rate(workflow_job_duration_seconds_bucket{repo=~\"$repo\",state=\"queued\"}[1h])))",
+          "expr": "histogram_quantile(0.95,sum by (le,workflow_name,job_name) (rate(workflow_job_duration_seconds_bucket{repo=~\"$repo\",workflow_name=~\"$workflow\",state=\"queued\"}[1h])))",
           "instant": false,
           "range": true,
           "refId": "A"
@@ -512,7 +523,7 @@
             "uid": "prometheus"
           },
           "editorMode": "code",
-          "expr": "sum by (workflow_name,job_name) (increase(workflow_job_duration_seconds_total{repo=~\"$repo\",conclusion=\"success\"}[$__range])) / clamp_min(sum by (workflow_name,job_name) (increase(workflow_job_status_count{repo=~\"$repo\",conclusion=\"success\"}[$__range])),1)",
+          "expr": "sum by (workflow_name,job_name) (increase(workflow_job_duration_seconds_total{repo=~\"$repo\",workflow_name=~\"$workflow\",conclusion=\"success\"}[$__range])) / clamp_min(sum by (workflow_name,job_name) (increase(workflow_job_status_count{repo=~\"$repo\",workflow_name=~\"$workflow\",conclusion=\"success\"}[$__range])),1)",
           "instant": false,
           "range": true,
           "refId": "A"
