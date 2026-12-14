@@ -3,6 +3,7 @@ kind: Kustomization
 resources:
   - grafana-oidc-ca.yaml
   - prometheus-agent.yaml
+  - alloy-positions-pvc.yaml
   - backend-metrics-rbac.yaml
   - tailscale-services.yaml
   - github-actions-exporter.yaml

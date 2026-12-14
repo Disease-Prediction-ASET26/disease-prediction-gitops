@@ -103,7 +103,7 @@
       "id": 2,
       "title": "HTTP 5xx log lines (1h)",
       "type": "stat",
-      "description": "Count of collected lines containing status=5xx in the last hour. Only matching access-log formats are covered. Zero requires at least one collected line; log drops can hide errors.",
+      "description": "Count of collected lines with status=5xx or a matching HTTP 5xx access record in the last hour. Zero requires at least one collected line; log drops can hide errors.",
       "datasource": {
         "type": "loki",
         "uid": "loki"
@@ -163,7 +163,7 @@
             "uid": "loki"
           },
           "editorMode": "code",
-          "expr": "sum(count_over_time({cluster=~\"$cluster\",namespace=~\"$namespace\",app=~\"$app\"} |~ \"status=5[0-9][0-9]\" [1h])) or (sum(count_over_time({cluster=~\"$cluster\",namespace=~\"$namespace\",app=~\"$app\"}[1h])) * 0)",
+          "expr": "sum(count_over_time({cluster=~\"$cluster\",namespace=~\"$namespace\",app=~\"$app\"} |~ \"(status=5[0-9][0-9]|HTTP/[0-9.]+. 5[0-9][0-9])\" [1h])) or (sum(count_over_time({cluster=~\"$cluster\",namespace=~\"$namespace\",app=~\"$app\"}[1h])) * 0)",
           "instant": true,
           "range": false,
           "refId": "A"
@@ -373,7 +373,7 @@
             "uid": "loki"
           },
           "editorMode": "code",
-          "expr": "sum by (app) (count_over_time({cluster=~\"$cluster\",namespace=~\"$namespace\",app=~\"$app\"} |~ \"status=5[0-9][0-9]\" [$__interval]))",
+          "expr": "sum by (app) (count_over_time({cluster=~\"$cluster\",namespace=~\"$namespace\",app=~\"$app\"} |~ \"(status=5[0-9][0-9]|HTTP/[0-9.]+. 5[0-9][0-9])\" [$__interval]))",
           "instant": false,
           "range": true,
           "refId": "A"
@@ -450,7 +450,7 @@
       "id": 7,
       "title": "Alloy dropped lines (1h)",
       "type": "stat",
-      "description": "Estimated Alloy processing-stage drops in the last hour across each selected cluster, including lines above 8 KB and rate-limit drops. This is not filtered by namespace or app and does not include every downstream delivery failure. Missing metrics are unknown.",
+      "description": "Estimated Alloy processing-stage drops in the last hour across each selected cluster, excluding successful frontend probes. This is not filtered by namespace or app and does not include every downstream delivery failure. Missing metrics are unknown.",
       "datasource": {
         "type": "prometheus",
         "uid": "prometheus"
@@ -510,7 +510,7 @@
             "uid": "prometheus"
           },
           "editorMode": "code",
-          "expr": "sum by (cluster) (increase(loki_process_dropped_lines_total{cluster=~\"$cluster\"}[1h]))",
+          "expr": "sum by (cluster) (increase(loki_process_dropped_lines_total{cluster=~\"$cluster\",reason!=\"frontend_successful_probe\"}[1h]))",
           "instant": true,
           "range": false,
           "refId": "A"

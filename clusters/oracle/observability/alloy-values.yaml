@@ -11,11 +11,13 @@ controller:
   type: deployment
   replicas: 1
   revisionHistoryLimit: 1
+  updateStrategy:
+    type: Recreate
   volumes:
     extra:
       - name: storage
-        emptyDir:
-          sizeLimit: 256Mi
+        persistentVolumeClaim:
+          claimName: oracle-alloy-positions
 
 podSecurityContext:
   runAsNonRoot: true
@@ -190,67 +192,112 @@ alloy:
           drop_counter_reason = "line_too_large"
         }
 
-        // Frontend Nginx access logs contain client IPs, user agents, and
-        // request paths. Keep only the method and response status.
-        stage.replace {
-          expression = `^\S+ - \S+ \[[^]]+\] "(?P<method>\S+) \S+ \S+" (?P<status>[0-9]{3}) \S+ "[^"]*"$`
-          replace    = `{{ .method }} [path redacted] status={{ .status }}`
+        // Successful kubelet probes do not need the shared frontend budget.
+        // Keep failed probes and match only the two deployed access formats.
+        stage.match {
+          selector = `{app="frontend",container="frontend"}`
+          stage.drop {
+            expression = `^\S+ - \S+ \[[^]]+\] "GET /(?:index[.]html)? HTTP/1[.]1" 200 [0-9]+ (?:"kube-probe/[0-9]+[.][0-9]+"|"-" "kube-probe/[0-9]+[.][0-9]+" "-")$`
+            drop_counter_reason = "frontend_successful_probe"
+          }
         }
 
-        // Nginx error logs can include client addresses and dynamic paths.
-        stage.replace {
-          expression = `client: [^,]+,`
-          replace    = "client: [redacted],"
-        }
-        stage.replace {
-          expression = `request: "(?P<method>\S+) [^ ]+ (?P<protocol>[^"]+)"`
-          replace    = `request: "{{ .method }} [path redacted] {{ .protocol }}"`
-        }
-        stage.replace {
-          expression = `upstream: "[^"]+"`
-          replace    = `upstream: "[redacted]"`
-        }
-        stage.replace {
-          expression = `(?P<operation>open|stat)\(\) "[^"]+"`
-          replace    = `{{ .operation }}() "[path redacted]"`
+        // Treat every line with the Nginx access prefix as an access record.
+        // Only a known method and numeric status are emitted. Unknown request
+        // formats fail closed to a fixed message. Nginx errors keep only
+        // their severity; all other frontend lines also fail closed.
+        stage.match {
+          selector = `{app="frontend",container="frontend"}`
+          stage.regex {
+            expression = `^(?P<nginx_access>[^ ]+ - .* \[[^]]+\])`
+          }
+          stage.regex {
+            expression = `^[^ ]+ - .* \[[^]]+\] "(?P<safe_method>GET|POST|PUT|PATCH|DELETE|HEAD|OPTIONS|CONNECT|TRACE|OTHER) [^"]+ HTTP/[0-9.]+" (?P<safe_status>[1-5][0-9][0-9])(?: |$)`
+          }
+          stage.regex {
+            expression = `\[(?P<nginx_error_level>emerg|alert|crit|error|warn|notice|info|debug)\]`
+          }
+          // Helm renders Alloy's Go template delimiters in this ConfigMap.
+          stage.template {
+            source   = "safe_frontend_line"
+            template = `{{ "{{" }} if .nginx_access {{ "}}" }}{{ "{{" }} if and .safe_method .safe_status {{ "}}" }}{{ "{{" }} .safe_method {{ "}}" }} [path redacted] status={{ "{{" }} .safe_status {{ "}}" }}{{ "{{" }} else {{ "}}" }}[unrecognized frontend access record]{{ "{{" }} end {{ "}}" }}{{ "{{" }} else if .nginx_error_level {{ "}}" }}nginx [{{ "{{" }} .nginx_error_level {{ "}}" }}] [details redacted]{{ "{{" }} else {{ "}}" }}[unrecognized frontend log record]{{ "{{" }} end {{ "}}" }}`
+          }
+          stage.output {
+            source = "safe_frontend_line"
+          }
         }
 
-        // Keep Uvicorn access logs useful without retaining client addresses
-        // or request paths. Request bodies are never collected by this source.
+        // Nginx errors can include client addresses and filesystem paths.
         stage.replace {
-          expression = `^(?P<level>[A-Z]+):\s+\S+ - "(?P<method>\S+) \S+ (?P<protocol>[^"]+)" (?P<status>[0-9]{3})(?: .*)?$`
-          replace    = `{{ .level }}: [client redacted] "{{ .method }} [path redacted] {{ .protocol }}" status={{ .status }}`
+          expression = `client: ([^,]+),`
+          replace    = `[redacted]`
+        }
+        // A request in an Nginx error can contain any method or malformed
+        // quoting. Discard its entire tail, including later upstream details.
+        stage.replace {
+          expression = `request: (.*)$`
+          replace    = `[request redacted]`
+        }
+        stage.replace {
+          expression = `upstream: "([^"]+)"`
+          replace    = `[redacted]`
+        }
+        stage.replace {
+          expression = `(?:open|stat)\(\) "([^"]+)"`
+          replace    = `[path redacted]`
         }
 
-        // Remove common identifiers and sensitive values if an application
-        // includes them in an otherwise useful error message.
+        // Each replacement captures only the private value. Alloy replaces
+        // capture groups, and Helm evaluates template expressions in this file.
         stage.replace {
-          expression = `(?i)(?P<key>"?(?:text|symptoms|confirmed_symptoms|denied_symptoms|source_text|authorization|access_token|refresh_token|token|password|secret|email|patient_id|user_id)"?\s*:\s*")(?:\\.|[^"\\])*`
-          replace    = `{{ .key }}[redacted]`
+          expression = `"[A-Z]+ ([^ ]+) HTTP/[^"]+"`
+          replace    = `[path redacted]`
         }
         stage.replace {
-          expression = `(?i)[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}`
+          expression = `(?i)"?(?:text|free_text|symptoms?|confirmed_symptoms|denied_symptoms|source_text|authorization|access_token|refresh_token|token|password|secret|email|patient_id|user_id|query)"?\s*[:=]\s*"((?:\\.|[^"\\])*)"`
+          replace    = `[redacted]`
+        }
+        stage.replace {
+          expression = `(?i)"?(?:symptoms?|confirmed_symptoms|denied_symptoms)"?\s*[:=]\s*(\[[^]]*\])`
+          replace    = `[redacted]`
+        }
+        stage.replace {
+          expression = `(?i)(?:text|free_text|symptoms?|confirmed_symptoms|denied_symptoms|source_text|authorization|access_token|refresh_token|token|password|secret|email|patient_id|user_id|query)\s*[:=]\s*([^,\s"']+)`
+          replace    = `[redacted]`
+        }
+        stage.replace {
+          expression = `(?i)bearer\s+([A-Za-z0-9._~+/-]+=*)`
+          replace    = `[redacted]`
+        }
+        stage.replace {
+          expression = `(?i)(https?://[^\s"'<>]+)`
+          replace    = `[url redacted]`
+        }
+        stage.replace {
+          expression = `(\?[^\s"']+)`
+          replace    = `[query redacted]`
+        }
+        stage.replace {
+          expression = `(?i)([A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,})`
           replace    = `[email redacted]`
         }
         stage.replace {
-          expression = `(?i)(?P<auth>bearer\s+)[A-Za-z0-9._~+/-]+=*`
-          replace    = `{{ .auth }}[redacted]`
-        }
-        stage.replace {
-          expression = `(?i)(?P<key>password|token|secret)\s*[=:]\s*[^,\s]+`
-          replace    = `{{ .key }}=[redacted]`
-        }
-        stage.replace {
-          expression = `[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}`
+          expression = `([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12})`
           replace    = `[id redacted]`
         }
         stage.replace {
-          expression = `(?:[0-9]{1,3}\.){3}[0-9]{1,3}`
+          expression = `((?:[0-9]{1,3}\.){3}[0-9]{1,3})`
           replace    = `[ip redacted]`
         }
         stage.replace {
-          expression = `(?i)(?:[0-9a-f]{1,4}:){2,}[0-9a-f:]*`
+          expression = `(?i)((?:[0-9a-f]{1,4}:){2,}[0-9a-f:]*:[0-9a-f:]*|::[0-9a-f:]+)`
           replace    = `[ip redacted]`
+        }
+
+        // A replacement can expand a line beyond the original size limit.
+        stage.drop {
+          longer_than         = "8KB"
+          drop_counter_reason = "line_too_large_after_redaction"
         }
 
         stage.static_labels {
