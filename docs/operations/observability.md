@@ -30,7 +30,7 @@ repository.
 
 - [Dashboards](#dashboards)
 - [Log and pipeline data](#log-and-pipeline-data)
-- [Prepare the alert email secret](#prepare-the-alert-email-secret)
+- [Configure email alerts](#configure-email-alerts)
 - [Resource sizing](#resource-sizing)
 - [Prepare and sync](#prepare-and-sync)
 - [Verify Oracle monitoring](#verify-oracle-monitoring)
@@ -292,10 +292,10 @@ Prometheus metric retention. See the [log retention guide](log-retention.md).
 The local Grafana admin Secret is for recovery only. Do not commit it or use
 it as the public login.
 
-## Prepare the alert email secret
+## Configure email alerts
 
-The monitoring ExternalSecret prepares an Alertmanager configuration without
-activating an email receiver. It reads a dedicated local Vault entry with
+Alertmanager uses the existing OCI operations sender. The monitoring
+ExternalSecret reads a dedicated local Vault entry with
 `smtp_smarthost` as `host:port`, `sender`, `username`, `password`, and
 `recipients`. Set `recipients` to a comma-separated mailbox list. Keep the
 values out of Git, command output, and logs. ESO refreshes the generated Secret
@@ -324,6 +324,16 @@ Use the private Vault UI from the Vault guide to create or edit the fields at
 `local-vault-stores` syncs, wait for the monitoring `SecretStore` and
 `ExternalSecret` to become Ready without printing Secret values. Only then
 activate the generated configuration in the monitoring Application.
+
+Watchdog and both development-namespace alerts are discarded. Other alerts
+are grouped by cluster and severity, wait two minutes, and repeat no sooner
+than 24 hours; changed groups can send sooner. Each recipient consumes an
+email delivery quota unit. Grouping reduces mail but does not enforce an OCI
+sending quota. The sender is shared with Authelia, so confirm the live quota
+and preserve authentication mail headroom. The checked-in Alertmanager egress
+policy permits the current OCI SMTP IP on TCP/587. Resolve the hostname and
+update that `/32` if the provider changes it. Verify a controlled email and
+authentication mail after setup or rotation.
 
 ## Resource sizing
 
@@ -560,8 +570,9 @@ Services with `loadBalancerClass: tailscale` expose the Kubernetes exporters
 through Oracle's ingress ProxyGroup. Check their status with
 `up{job=~"oracle-kube-state-metrics|oracle-node-exporter"}`; both should be
 `1`. Check `up{job="loki",cluster="proxmox"}` for Loki's scrape target.
-Default alerts load into Proxmox Alertmanager, but no notification receiver is
-configured. CI dashboards show workflow and job outcomes; use the
+Proxmox Alertmanager sends grouped email using the Vault-managed receiver
+described above. Verify delivery before relying on alerts for incidents. CI
+dashboards show workflow and job outcomes; use the
 repository's GitHub Actions page for the individual run log and failure reason.
 
 ## Update or remove
