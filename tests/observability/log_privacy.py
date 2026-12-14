@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
 """Test the rendered log pipeline with synthetic records and the pinned Alloy image.
 
-Run from the repository root with Helm, kubectl, Python 3 and Docker. No cluster
-or Loki instance is used. A local echo receiver handles only synthetic data.
+Run from the repository root with Helm, Python 3 and Docker. No cluster or
+Loki instance is used. A local echo receiver handles only synthetic data.
 """
 
 import json
@@ -41,9 +41,23 @@ def rendered_config(cluster):
     manifest = command("helm", "template", f"{cluster}-alloy", "grafana/alloy", "--version",
                        "1.16.0", "-n", "monitoring", "-f", str(values_path), "-s",
                        "templates/configmap.yaml").stdout
-    resource = json.loads(command("kubectl", "create", "--dry-run=client", "-f", "-", "-o",
-                                  "json", input=manifest).stdout)
-    return resource["data"]["config.alloy"], "grafana/alloy@" + digest.group(1)
+    # Helm emits this ConfigMap field as a YAML literal scalar. Extract its
+    # exact rendered bytes without requiring Kubernetes API discovery.
+    marker = "\ndata:\n  config.alloy: |-\n"
+    if manifest.count(marker) != 1:
+        raise RuntimeError(f"{cluster}: rendered ConfigMap format changed; review this test")
+    lines = []
+    for line in manifest.split(marker, 1)[1].splitlines(keepends=True):
+        if line.startswith("    "):
+            lines.append(line[4:])
+        elif not line.strip():
+            lines.append("\n")
+        else:
+            break
+    config = "".join(lines).rstrip("\n")  # YAML |- strips trailing line breaks.
+    if not config:
+        raise RuntimeError(f"{cluster}: rendered ConfigMap is empty")
+    return config, "grafana/alloy@" + digest.group(1)
 
 
 def test_cases(cluster):

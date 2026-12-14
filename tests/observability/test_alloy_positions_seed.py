@@ -4,8 +4,8 @@
 import contextlib
 import importlib.util
 import io
-import json
 from pathlib import Path
+import re
 import subprocess
 import tempfile
 import unittest
@@ -121,13 +121,23 @@ class SeedTest(unittest.TestCase):
 
 class SeedJobTest(unittest.TestCase):
     def test_pinned_job_runs_unprivileged_without_network(self):
-        manifest = subprocess.run(
-            ["kubectl", "create", "--dry-run=client", "-f",
-             str(FILE.parent / "oracle-job.yaml"), "-o", "json"],
-            capture_output=True, check=True,
-        )
-        container = json.loads(manifest.stdout)["spec"]["template"]["spec"]["containers"][0]
-        image = container["image"]
+        manifest = (FILE.parent / "oracle-job.yaml").read_text()
+        image_matches = re.findall(r"(?m)^          image: (\S+)$", manifest)
+        marker = "          args:\n            - |\n"
+        if len(image_matches) != 1 or manifest.count(marker) != 1:
+            raise RuntimeError("Seed Job format changed; review this test")
+        image = image_matches[0]
+        lines = []
+        for line in manifest.split(marker, 1)[1].splitlines(keepends=True):
+            if line.startswith("              "):
+                lines.append(line[14:])
+            elif not line.strip():
+                lines.append("\n")
+            else:
+                break
+        job_script = "".join(lines)
+        if not job_script:
+            raise RuntimeError("Seed Job command is empty")
         name = "alloy-seed-fixture-" + uuid.uuid4().hex[:8]
         with tempfile.TemporaryDirectory(prefix="alloy-seed-fixture-") as temp:
             directory = Path(temp)
@@ -139,7 +149,7 @@ class SeedJobTest(unittest.TestCase):
                     "--read-only", "--cap-drop", "ALL", "--security-opt", "no-new-privileges",
                     "--user", "65534:65534", "--memory=32m", "--tmpfs",
                     "/state:rw,size=1m,uid=65534,gid=65534", "-v", volume,
-                    "--entrypoint", "sh", image, "-c", container["args"][0],
+                    "--entrypoint", "sh", image, "-c", job_script,
                 ], check=True, stdout=subprocess.DEVNULL)
                 write = ["docker", "exec", "-i", name, "sh", "-c", seed.STAGE_COMMAND]
                 subprocess.run(write, input=SNAPSHOT, capture_output=True, check=True)

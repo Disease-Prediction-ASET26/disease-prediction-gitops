@@ -519,8 +519,8 @@ python3 tests/observability/test_github_exporter.py
 
 From the GitOps repository root, run the isolated collector privacy regression
 tests after changing Alloy or its configuration. They use synthetic data and do
-not touch the clusters. The log test requires Helm, kubectl, Python 3, and
-Docker; the trace test requires Python 3 and Docker. Both use the pinned Alloy
+not touch the clusters. The log test requires Helm, Python 3, and Docker; the
+trace test requires Python 3 and Docker. Both use the pinned Alloy
 image. Add the Grafana Helm repository before running the log test:
 
 ```bash
