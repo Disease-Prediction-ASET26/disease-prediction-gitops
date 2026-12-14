@@ -1,0 +1,32 @@
+apiVersion: monitoring.coreos.com/v1
+kind: ServiceMonitor
+metadata:
+  name: proxmox-tempo
+  namespace: monitoring
+  labels:
+    release: monitoring
+spec:
+  jobLabel: app.kubernetes.io/name
+  namespaceSelector:
+    matchNames: [monitoring]
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: tempo
+      app.kubernetes.io/instance: proxmox-tempo
+    matchExpressions:
+      - key: prometheus.io/service-monitor
+        operator: NotIn
+        values: ["false"]
+  endpoints:
+    - port: tempo-prom-metrics
+      path: /metrics
+      interval: 60s
+      scrapeTimeout: 10s
+      relabelings:
+        - action: replace
+          targetLabel: cluster
+          replacement: proxmox
+      metricRelabelings:
+        - action: keep
+          sourceLabels: [__name__]
+          regex: 'tempo_live_store_(ready|blocks_completed_total|failed_completions_total|local_failed_flushes_total|live_trace_bytes|live_traces)|tempo_receiver_(accepted_spans|refused_spans)|tempo_distributor_spans_received_total|tempodb_backend_bytes_total|tempodb_compaction_(blocks_total|errors_total|outstanding_blocks)|tempodb_retention_(deleted_total|errors_total|marked_for_deletion_total)'
