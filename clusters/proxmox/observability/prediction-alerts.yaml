@@ -22,9 +22,17 @@ spec:
             description: Check the exporter, Oracle Prometheus Agent and remote write. A scrape above the 5000-sample limit is rejected in full.
         - alert: AlloyTraceExportFailing
           expr: |
-            sum by (cluster) (
-              increase({__name__=~"otelcol_exporter_(enqueue_failed_spans|send_failed_spans)_total",job=~"oracle-alloy|proxmox-alloy",component_id="otelcol.exporter.otlphttp.tempo"}[5m])
-            ) > 0
+            (
+              sum by (cluster) (
+                increase(otelcol_exporter_enqueue_failed_spans_total{job=~"oracle-alloy|proxmox-alloy",component_id="otelcol.exporter.otlphttp.tempo"}[5m])
+              ) > 0
+            )
+            or
+            (
+              sum by (cluster) (
+                increase(otelcol_exporter_send_failed_spans_total{job=~"oracle-alloy|proxmox-alloy",component_id="otelcol.exporter.otlphttp.tempo"}[5m])
+              ) > 0
+            )
           for: 10m
           labels:
             severity: warning
@@ -33,9 +41,17 @@ spec:
             description: Trace send attempts or queue insertions have failed repeatedly. Check Alloy, Tempo, and the private network path.
         - alert: AlloyTraceReceiverFailing
           expr: |
-            sum by (cluster) (
-              increase({__name__=~"otelcol_receiver_(failed_spans|refused_spans)_total",job=~"oracle-alloy|proxmox-alloy",component_id="otelcol.receiver.otlp.traces"}[5m])
-            ) > 0
+            (
+              sum by (cluster) (
+                increase(otelcol_receiver_failed_spans_total{job=~"oracle-alloy|proxmox-alloy",component_id="otelcol.receiver.otlp.traces"}[5m])
+              ) > 0
+            )
+            or
+            (
+              sum by (cluster) (
+                increase(otelcol_receiver_refused_spans_total{job=~"oracle-alloy|proxmox-alloy",component_id="otelcol.receiver.otlp.traces"}[5m])
+              ) > 0
+            )
           for: 10m
           labels:
             severity: warning

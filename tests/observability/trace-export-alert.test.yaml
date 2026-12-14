@@ -65,6 +65,24 @@ tests:
               summary: Alloy trace exports are failing repeatedly
               description: Trace send attempts or queue insertions have failed repeatedly. Check Alloy, Tempo, and the private network path.
 
+  - name: Both exporter counters can share labels without a duplicate series error
+    interval: 1m
+    input_series:
+      - series: 'otelcol_exporter_enqueue_failed_spans_total{job="oracle-alloy",cluster="oracle",component_id="otelcol.exporter.otlphttp.tempo"}'
+        values: '0+1x30'
+      - series: 'otelcol_exporter_send_failed_spans_total{job="oracle-alloy",cluster="oracle",component_id="otelcol.exporter.otlphttp.tempo"}'
+        values: '0+2x30'
+    alert_rule_test:
+      - eval_time: 12m
+        alertname: AlloyTraceExportFailing
+        exp_alerts:
+          - exp_labels:
+              cluster: oracle
+              severity: warning
+            exp_annotations:
+              summary: Alloy trace exports are failing repeatedly
+              description: Trace send attempts or queue insertions have failed repeatedly. Check Alloy, Tempo, and the private network path.
+
   - name: Continued failure after a counter reset still alerts
     interval: 1m
     input_series:
@@ -146,6 +164,24 @@ tests:
               description: Trace receipt or processing has failed or been refused repeatedly. Check Alloy memory, logs, and downstream components.
           - exp_labels:
               cluster: proxmox
+              severity: warning
+            exp_annotations:
+              summary: Alloy trace receivers are failing repeatedly
+              description: Trace receipt or processing has failed or been refused repeatedly. Check Alloy memory, logs, and downstream components.
+
+  - name: Both receiver counters can share labels without a duplicate series error
+    interval: 1m
+    input_series:
+      - series: 'otelcol_receiver_failed_spans_total{job="oracle-alloy",cluster="oracle",component_id="otelcol.receiver.otlp.traces"}'
+        values: '0+1x30'
+      - series: 'otelcol_receiver_refused_spans_total{job="oracle-alloy",cluster="oracle",component_id="otelcol.receiver.otlp.traces"}'
+        values: '0+2x30'
+    alert_rule_test:
+      - eval_time: 12m
+        alertname: AlloyTraceReceiverFailing
+        exp_alerts:
+          - exp_labels:
+              cluster: oracle
               severity: warning
             exp_annotations:
               summary: Alloy trace receivers are failing repeatedly

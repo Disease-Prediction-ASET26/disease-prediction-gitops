@@ -513,9 +513,9 @@ writes enter the Proxmox Alloy receiver before reaching Tempo, so they pass
 through its privacy filter. Instrumented applications omit request bodies,
 query values, clinical data, and exception messages from spans. Alloy applies a
 second allowlist before forwarding traces. The public development and production
-routes remove incoming trace context and baggage. Development is configured to
-enable tracing in instrumented backend and AI images; production stays disabled
-until privacy, storage, and load tests pass. Metrics remain independent of trace
+routes remove incoming trace context and baggage. Development tracing is enabled
+with the backend sampling rate set to 10%; production stays disabled until
+privacy, storage, and load tests pass. Metrics remain independent of trace
 sampling. Loki has a low log rate limit, so a trace can exist without a matching
 log line.
 
@@ -537,6 +537,9 @@ if Oracle's metrics remote-write path also fails. It does not check Grafana's
 Tempo query path, so verify that path with a synthetic trace as well. See the
 [OpenTelemetry collector telemetry guide](https://opentelemetry.io/docs/collector/internal-telemetry/)
 for the counter meanings.
+
+Each alert increases its counter families separately before combining results.
+This avoids duplicate label sets because `increase()` removes the metric name.
 
 Run the alert rule checks from the GitOps repository root. They require Python 3
 and Docker and do not touch the clusters:
@@ -655,12 +658,13 @@ custom resource uses `alertmanager-email` and no pod mounts the old
 old Secret if it is still reported as out of sync. Do not remove the
 Vault-managed Secret or Alertmanager's operator-generated Secret.
 
-Watchdog and both development-namespace alerts are discarded. Other alerts are
-grouped by cluster and severity, wait two minutes, and repeat no sooner than
-24 hours; changed groups can send sooner. Each recipient consumes an email
-delivery quota unit. Grouping reduces mail but does not
-enforce an OCI sending quota. The sender is shared with Authelia, so confirm
-the live quota and preserve authentication mail headroom. The checked-in
+Watchdog, both development-namespace alerts, and informational alerts are
+discarded. Critical alerts are grouped by cluster and severity, wait two
+minutes, and send changed-group updates every 30 minutes. Other mailed alerts
+use a two-hour update interval. Unchanged groups repeat no sooner than 24 hours.
+Each recipient consumes an email delivery quota unit. Grouping reduces mail,
+but it does not enforce OCI quota limits. The sender is shared with Authelia;
+confirm the live quota and preserve authentication mail headroom. The checked-in
 Alertmanager egress policy permits the current OCI SMTP IP on TCP/587. Resolve
 the hostname and update that `/32` if the provider changes it. Verify a
 controlled email and authentication mail after setup or rotation. The
