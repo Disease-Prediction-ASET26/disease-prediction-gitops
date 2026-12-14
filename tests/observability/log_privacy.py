@@ -69,6 +69,9 @@ def test_cases(cluster):
             "probe_prod": ("frontend", DEV_PREFIX +
                 '"GET / HTTP/1.1" 200 123 "-" "kube-probe/1.33" "-"',
                 (), "frontend_successful_probe"),
+            "probe_source": ("frontend", '- - - [14/Dec/2026:12:34:56 +0000] '
+                '"GET /index.html HTTP/1.1" 200 123 "kube-probe/1.33"',
+                (), "frontend_successful_probe"),
             "probe_failure": ("frontend", DEV_PREFIX +
                 '"GET /index.html HTTP/1.1" 503 123 "kube-probe/1.33"',
                 ("GET", "503"), None),
@@ -80,6 +83,9 @@ def test_cases(cluster):
                 '"POST /private-path-canary?query-canary HTTP/1.1" 500 123 '
                 '"alice-canary@example.invalid" "bearer-canary" "fever-canary"',
                 ("POST", "500"), None),
+            "frontend_source_access": ("frontend", '- - - [14/Dec/2026:12:34:56 +0000] '
+                '"OTHER /api/[redacted] HTTP/1.1" 502 0 "-" upstream_status=502',
+                ("OTHER", "status=502"), None),
             "frontend_malformed": ("frontend", '192.0.2.10 - patient-canary '
                 '[14/Dec/2026:12:34:56 +0000] '
                 '"GET /private-path-canary?query-canary HTTP/1.1" invalid-status',
@@ -210,7 +216,7 @@ def dashboard_5xx_patterns():
 
 def main():
     dashboard_patterns = dashboard_5xx_patterns()
-    error_cases = {"probe_failure", "frontend_access", "frontend_other", "ai_access", "ai_failed_probe", "ai_completion_error"}
+    error_cases = {"probe_failure", "frontend_access", "frontend_source_access", "frontend_other", "ai_access", "ai_failed_probe", "ai_completion_error"}
     success_cases = {"probe_with_query", "ai_completion"}
     fail_closed_cases = {"frontend_malformed", "frontend_lowercase", "frontend_custom_uppercase",
                          "frontend_custom_method", "frontend_no_protocol", "frontend_unquoted"}

@@ -226,9 +226,9 @@ these logs.
 
 Oracle Alloy discards the known successful frontend kubelet probe records before
 redaction and rate limiting. Failed probes and other requests remain. Probe
-matching uses the request path, status, and user agent in the two deployed
-frontend log formats. A client can imitate that user agent on a successful
-request to the same path.
+matching uses the request path, status, and user agent in the existing
+development and production formats and the normalized source format. A client
+can imitate that user agent on a successful request to the same path.
 
 Alloy drops lines over 8 KiB before and after redaction, then rate-limits each
 app to 0.5 lines per second with a burst of two. Development and production
@@ -262,8 +262,10 @@ Do this only for the first move from `emptyDir` to new claims. The snapshot
 reduces replay but cannot eliminate it. Alloy saves positions every 10 seconds;
 the snapshot is older than the cutover and cannot include pods discovered after
 it. Unknown-format old log lines may still expose private text. Keep the
-source collectors running until both snapshots are copied, and coordinate the
-Argo CD sync immediately afterward. Do not copy into an existing positions file.
+source collectors running until both snapshots are copied. Delete both seed
+Jobs and deny policies, then merge promptly and expect the automated Argo CD
+sync to begin the collector rollout. Do not copy into an existing positions
+file or wait for a separate manual sync after merging.
 
 From the GitOps repository root, stage the versioned claims, deny-all network
 policies, and temporary Jobs in both clusters before merging the change. The
@@ -278,8 +280,9 @@ and its certificate name before running the following Bash commands. They pass
 both options to every Oracle Kubernetes command and the seed helper. Omit both
 variables when the context works without overrides. Do not disable TLS checks.
 
-Run the following on the operator machine only when the merge and sync can
-proceed immediately. It stops if either claim or NetworkPolicy already exists,
+Run the following on the operator machine only when the merge can proceed
+immediately after the script completes. It stops if either claim or
+NetworkPolicy already exists,
 or if a command fails. The script copies each snapshot through the Kubernetes
 API without printing it or writing it to the operator machine. It checks the
 source collector, claim, node, Job network policies, and copy. It rejects a
