@@ -1,0 +1,64 @@
+rule_files:
+  - prediction-alerts.rules.yaml
+
+evaluation_interval: 1m
+
+tests:
+  - name: A healthy exporter does not alert
+    interval: 1m
+    input_series:
+      - series: 'up{job="oracle-github-actions",cluster="oracle",instance="exporter"}'
+        values: '1+0x20'
+    alert_rule_test:
+      - eval_time: 15m
+        alertname: GitHubActionsExporterScrapeFailed
+        exp_alerts: []
+
+  - name: A short failed scrape does not alert
+    interval: 1m
+    input_series:
+      - series: 'up{job="oracle-github-actions",cluster="oracle",instance="exporter"}'
+        values: '0+0x4 1+0x20'
+    alert_rule_test:
+      - eval_time: 15m
+        alertname: GitHubActionsExporterScrapeFailed
+        exp_alerts: []
+
+  - name: A failed scrape alerts and clears after recovery
+    interval: 1m
+    input_series:
+      - series: 'up{job="oracle-github-actions",cluster="oracle",instance="exporter"}'
+        values: '0+0x12 1+0x8'
+    alert_rule_test:
+      - eval_time: 9m
+        alertname: GitHubActionsExporterScrapeFailed
+        exp_alerts: []
+      - eval_time: 11m
+        alertname: GitHubActionsExporterScrapeFailed
+        exp_alerts:
+          - exp_labels:
+              cluster: oracle
+              instance: exporter
+              job: oracle-github-actions
+              severity: warning
+            exp_annotations:
+              summary: GitHub Actions exporter metrics are unavailable
+              description: Check the exporter, Oracle Prometheus Agent and remote write. A scrape above the 5000-sample limit is rejected in full.
+      - eval_time: 15m
+        alertname: GitHubActionsExporterScrapeFailed
+        exp_alerts: []
+
+  - name: A missing scrape target also alerts
+    interval: 1m
+    input_series: []
+    alert_rule_test:
+      - eval_time: 11m
+        alertname: GitHubActionsExporterScrapeFailed
+        exp_alerts:
+          - exp_labels:
+              cluster: oracle
+              job: oracle-github-actions
+              severity: warning
+            exp_annotations:
+              summary: GitHub Actions exporter metrics are unavailable
+              description: Check the exporter, Oracle Prometheus Agent and remote write. A scrape above the 5000-sample limit is rejected in full.

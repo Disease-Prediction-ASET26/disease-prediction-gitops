@@ -9,6 +9,17 @@ spec:
   groups:
     - name: prediction-telemetry
       rules:
+        - alert: GitHubActionsExporterScrapeFailed
+          expr: |
+            up{job="oracle-github-actions",cluster="oracle"} == 0
+            or absent(up{job="oracle-github-actions",cluster="oracle"})
+          for: 10m
+          labels:
+            severity: warning
+            cluster: oracle
+          annotations:
+            summary: GitHub Actions exporter metrics are unavailable
+            description: Check the exporter, Oracle Prometheus Agent and remote write. A scrape above the 5000-sample limit is rejected in full.
         - alert: AlloyTraceExportFailing
           expr: |
             sum by (cluster) (

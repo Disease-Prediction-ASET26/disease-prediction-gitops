@@ -250,12 +250,27 @@ Secrets Operator (ESO); it is not stored in Git. The exporter exposes metrics
 only inside the cluster, where the Prometheus Agent scrapes them and remote
 writes them to Proxmox. The public route accepts only `POST /gh_event`; do not
 expose the metrics port. The exporter does not need a GitHub API token for
-workflow/job metrics. Prometheus drops the exporter's organization, branch,
-and runner-group labels to limit cardinality. The exporter NetworkPolicy denies
-all outbound traffic. Select both `Workflow jobs` and `Workflow runs` in the
-organization webhook. A successful `ping` confirms the endpoint and secret, but
-does not create workflow metrics; new series appear after the next job or run
-event is delivered.
+workflow/job metrics. The Agent keeps workflow and job status and duration
+counters for all branches. To control cost, it keeps workflow-duration and
+queued-job histogram buckets only for `main`, `develop`, and runs without a
+branch. The four p95 panels in **CI and delivery** use this smaller set;
+failure counts and average job duration include all branches. The Agent keeps
+branch and runner-group labels so distinct samples cannot collapse into one
+series. It accepts workflow metrics only from the configured organization and
+removes the organization label.
+
+The exporter scrape accepts at most 5,000 samples after filtering. If the
+limit is exceeded, Prometheus rejects the entire scrape, not just the excess;
+the `GitHubActionsExporterScrapeFailed` alert also covers a missing target.
+Check exporter and Agent health, the Agent's remote write, and the sample
+count before adjusting the limit. In Prometheus, query
+`scrape_samples_post_metric_relabeling{job="oracle-github-actions"}` and
+`up{job="oracle-github-actions"}`. The limit does not cap total series over
+time, because branch and job names can change. The exporter NetworkPolicy
+denies all outbound traffic. Select both `Workflow jobs` and `Workflow runs`
+in the organization webhook. A successful `ping` confirms the endpoint and
+secret, but does not create workflow metrics; new series appear after the next
+job or run event is delivered.
 
 Both `monitoring` namespaces enforce the Baseline Pod Security Standard.
 Grafana's Oracle data-volume init container changes file ownership.
@@ -358,6 +373,7 @@ and Docker and do not touch the clusters:
 
 ```bash
 python3 tests/observability/test_trace_export_alert.py
+python3 tests/observability/test_github_exporter.py
 ```
 
 From the GitOps repository root, run the isolated collector privacy regression
