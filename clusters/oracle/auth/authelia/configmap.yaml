@@ -17,7 +17,7 @@ data:
 
     totp:
       issuer: pocket-doc.app
-      disable: true
+      disable: false
 
     webauthn:
       display_name: pocket-doc.app
