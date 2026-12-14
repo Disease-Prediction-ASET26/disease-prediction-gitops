@@ -5,6 +5,7 @@ resources:
   - hanko-backup-alert.yaml
   - prediction-alerts.yaml
   - loki-servicemonitor.yaml
+  - tempo-servicemonitor.yaml
   - ai-servicemonitor.yaml
   - loki-networkpolicy.yaml
   - alertmanager-networkpolicy.yaml

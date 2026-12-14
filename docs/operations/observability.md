@@ -313,6 +313,21 @@ quota, and storage overhead and delayed deletion can exceed this estimate.
 Monitor node disk space and Tempo memory. The single local disk is not a
 durable or highly available production trace store.
 
+Proxmox Prometheus scrapes a small set of Tempo readiness, ingestion, block,
+compaction, retention, and error metrics. In Prometheus, check
+`up{job="tempo",cluster="proxmox"}` and `tempo_live_store_ready` before
+reviewing the pilot. `sum(tempodb_backend_bytes_total{job="tempo"})` counts
+backend blocks, including blocks marked as compacted. It excludes some
+write-ahead log (WAL), cache, and filesystem overhead, so it is not total claim
+usage or a hard limit. Check node filesystem space separately.
+
+After traces have been stored for more than 24 hours, compare
+`increase(tempodb_retention_marked_for_deletion_total[24h])` and
+`increase(tempodb_retention_deleted_total[24h])` with retention and compaction
+errors. Retention and deletion run asynchronously; a short pilot or a period
+without trace blocks can show zero deletions. The metrics do not prove that
+every trace is removed exactly at 24 hours.
+
 The application exporters and Alloy use bounded queues. Cross-cluster trace
 writes enter the Proxmox Alloy receiver before reaching Tempo, so they pass
 through its privacy filter. Instrumented applications omit request bodies,
