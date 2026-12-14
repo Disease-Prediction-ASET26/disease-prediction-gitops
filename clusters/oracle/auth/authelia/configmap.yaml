@@ -69,6 +69,10 @@ data:
 
     identity_providers:
       oidc:
+        # Grafana needs these claims in the ID token for reliable role mapping.
+        claims_policies:
+          grafana:
+            id_token: ['email', 'name', 'groups', 'preferred_username']
         jwks:
           - key_id: authelia-oidc-2026
             algorithm: RS256
@@ -117,6 +121,7 @@ data:
             token_endpoint_auth_method: none
           - client_id: grafana
             client_name: Grafana
+            claims_policy: grafana
             client_secret: {{ secret "/run/secrets/core/grafana_oidc_client_secret_hash" | msquote }}
             public: false
             authorization_policy: two_factor

@@ -225,8 +225,11 @@ enforcement for its host filesystem access. It uses host networking and does
 not use the host PID namespace.
 
 Grafana uses native Authelia OIDC at `grafana.pocket-doc.app`. The `admins`
-group gets the Grafana admin role; other signed-in users are Viewers. Local
-password login is disabled. Its public route is managed by a separate
+group gets the Grafana admin role; other signed-in users are Viewers. Authelia
+includes group claims in Grafana's ID token so Grafana can map these roles.
+After changing group membership, sync the user secret, restart Authelia, and
+sign out and back in to Grafana to refresh the role. Local password login is
+disabled. Its public route is managed by a separate
 Application. Argo CD automatically syncs and self-heals both the monitoring
 stack and its public route. The root Application's sync waves order child
 Application creation but do not wait for child health, so during a fresh
