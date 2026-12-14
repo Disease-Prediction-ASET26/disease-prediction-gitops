@@ -80,8 +80,8 @@
       "gridPos": {
         "x": 0,
         "y": 1,
-        "w": 6,
-        "h": 4
+        "w": 12,
+        "h": 3
       },
       "fieldConfig": {
         "defaults": {
@@ -161,73 +161,6 @@
       ]
     },
     {
-      "id": 108,
-      "title": "Dev \u00b7 log errors (1h)",
-      "type": "stat",
-      "description": "Count of collected lines matching error, exception, fatal, critical, traceback, or panic. A zero requires at least one collected line; missing series are unknown. This is not a request error rate and may be incomplete when log lines are dropped.",
-      "datasource": {
-        "type": "loki",
-        "uid": "loki"
-      },
-      "gridPos": {
-        "x": 6,
-        "y": 1,
-        "w": 6,
-        "h": 4
-      },
-      "fieldConfig": {
-        "defaults": {
-          "unit": "short",
-          "noValue": "No logs / unknown",
-          "color": {
-            "mode": "thresholds"
-          },
-          "mappings": [],
-          "thresholds": {
-            "mode": "absolute",
-            "steps": [
-              {
-                "color": "blue",
-                "value": null
-              },
-              {
-                "color": "yellow",
-                "value": 1
-              }
-            ]
-          }
-        },
-        "overrides": []
-      },
-      "options": {
-        "reduceOptions": {
-          "calcs": [
-            "lastNotNull"
-          ],
-          "fields": "",
-          "values": false
-        },
-        "orientation": "auto",
-        "textMode": "auto",
-        "colorMode": "value",
-        "graphMode": "none",
-        "justifyMode": "auto"
-      },
-      "targets": [
-        {
-          "datasource": {
-            "type": "loki",
-            "uid": "loki"
-          },
-          "editorMode": "code",
-          "expr": "sum(count_over_time({cluster=\"oracle\",namespace=\"disease-prediction\",app=~\"frontend|backend\"} |~ \"(?i)(error|exception|fatal|critical|traceback|panic)\" [1h]) or count_over_time({cluster=\"proxmox\",namespace=\"disease-prediction-dev\",app=\"ai\"} |~ \"(?i)(error|exception|fatal|critical|traceback|panic)\" [1h])) or (sum(count_over_time({cluster=\"oracle\",namespace=\"disease-prediction\",app=~\"frontend|backend\"}[1h]) or count_over_time({cluster=\"proxmox\",namespace=\"disease-prediction-dev\",app=\"ai\"}[1h])) * 0)",
-          "instant": true,
-          "range": false,
-          "refId": "A"
-        }
-      ]
-    },
-    {
       "id": 102,
       "title": "Prod \u00b7 deployments",
       "type": "stat",
@@ -239,8 +172,8 @@
       "gridPos": {
         "x": 12,
         "y": 1,
-        "w": 6,
-        "h": 4
+        "w": 12,
+        "h": 3
       },
       "fieldConfig": {
         "defaults": {
@@ -320,6 +253,140 @@
       ]
     },
     {
+      "id": 108,
+      "title": "Dev \u00b7 log errors (1h)",
+      "type": "stat",
+      "description": "Count of collected lines matching error, exception, fatal, critical, traceback, or panic. A zero requires at least one collected line; missing series are unknown. This is not a request error rate and may be incomplete when log lines are dropped.",
+      "datasource": {
+        "type": "loki",
+        "uid": "loki"
+      },
+      "gridPos": {
+        "x": 0,
+        "y": 4,
+        "w": 6,
+        "h": 3
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "noValue": "No logs / unknown",
+          "color": {
+            "mode": "thresholds"
+          },
+          "mappings": [],
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "blue",
+                "value": null
+              },
+              {
+                "color": "yellow",
+                "value": 1
+              }
+            ]
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "",
+          "values": false
+        },
+        "orientation": "auto",
+        "textMode": "auto",
+        "colorMode": "value",
+        "graphMode": "none",
+        "justifyMode": "auto"
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "loki",
+            "uid": "loki"
+          },
+          "editorMode": "code",
+          "expr": "sum(count_over_time({cluster=\"oracle\",namespace=\"disease-prediction\",app=~\"frontend|backend\"} |~ \"(?i)(error|exception|fatal|critical|traceback|panic)\" [1h]) or count_over_time({cluster=\"proxmox\",namespace=\"disease-prediction-dev\",app=\"ai\"} |~ \"(?i)(error|exception|fatal|critical|traceback|panic)\" [1h])) or (sum(count_over_time({cluster=\"oracle\",namespace=\"disease-prediction\",app=~\"frontend|backend\"}[1h]) or count_over_time({cluster=\"proxmox\",namespace=\"disease-prediction-dev\",app=\"ai\"}[1h])) * 0)",
+          "instant": true,
+          "range": false,
+          "refId": "A"
+        }
+      ]
+    },
+    {
+      "id": 124,
+      "title": "Dev \u00b7 warnings (1h)",
+      "type": "stat",
+      "description": "Count of collected log lines containing warn or warning, case-insensitively. A zero requires at least one collected line. Missing streams are unknown; dropped lines can hide warnings. This is not a request warning rate.",
+      "datasource": {
+        "type": "loki",
+        "uid": "loki"
+      },
+      "gridPos": {
+        "x": 6,
+        "y": 4,
+        "w": 6,
+        "h": 3
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "noValue": "No logs / unknown",
+          "color": {
+            "mode": "thresholds"
+          },
+          "mappings": [],
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "blue",
+                "value": null
+              },
+              {
+                "color": "yellow",
+                "value": 1
+              }
+            ]
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "",
+          "values": false
+        },
+        "orientation": "auto",
+        "textMode": "auto",
+        "colorMode": "value",
+        "graphMode": "none",
+        "justifyMode": "auto"
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "loki",
+            "uid": "loki"
+          },
+          "editorMode": "code",
+          "expr": "sum(count_over_time({cluster=\"oracle\",namespace=\"disease-prediction\",app=~\"frontend|backend\"} |~ \"(?i)(^|[^a-z])(warn|warning)([^a-z]|$)\" [1h]) or count_over_time({cluster=\"proxmox\",namespace=\"disease-prediction-dev\",app=\"ai\"} |~ \"(?i)(^|[^a-z])(warn|warning)([^a-z]|$)\" [1h])) or (sum(count_over_time({cluster=\"oracle\",namespace=\"disease-prediction\",app=~\"frontend|backend\"}[1h]) or count_over_time({cluster=\"proxmox\",namespace=\"disease-prediction-dev\",app=\"ai\"}[1h])) * 0)",
+          "instant": true,
+          "range": false,
+          "refId": "A"
+        }
+      ]
+    },
+    {
       "id": 109,
       "title": "Prod \u00b7 log errors (1h)",
       "type": "stat",
@@ -329,10 +396,10 @@
         "uid": "loki"
       },
       "gridPos": {
-        "x": 18,
-        "y": 1,
+        "x": 12,
+        "y": 4,
         "w": 6,
-        "h": 4
+        "h": 3
       },
       "fieldConfig": {
         "defaults": {
@@ -387,6 +454,73 @@
       ]
     },
     {
+      "id": 125,
+      "title": "Prod \u00b7 warnings (1h)",
+      "type": "stat",
+      "description": "Count of collected log lines containing warn or warning, case-insensitively. A zero requires at least one collected line. Missing streams are unknown; dropped lines can hide warnings. This is not a request warning rate.",
+      "datasource": {
+        "type": "loki",
+        "uid": "loki"
+      },
+      "gridPos": {
+        "x": 18,
+        "y": 4,
+        "w": 6,
+        "h": 3
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "noValue": "No logs / unknown",
+          "color": {
+            "mode": "thresholds"
+          },
+          "mappings": [],
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "blue",
+                "value": null
+              },
+              {
+                "color": "yellow",
+                "value": 1
+              }
+            ]
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "",
+          "values": false
+        },
+        "orientation": "auto",
+        "textMode": "auto",
+        "colorMode": "value",
+        "graphMode": "none",
+        "justifyMode": "auto"
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "loki",
+            "uid": "loki"
+          },
+          "editorMode": "code",
+          "expr": "sum(count_over_time({cluster=\"oracle\",namespace=\"disease-prediction-prod\",app=~\"frontend|backend\"} |~ \"(?i)(^|[^a-z])(warn|warning)([^a-z]|$)\" [1h]) or count_over_time({cluster=\"proxmox\",namespace=\"disease-prediction-prod\",app=\"ai\"} |~ \"(?i)(^|[^a-z])(warn|warning)([^a-z]|$)\" [1h])) or (sum(count_over_time({cluster=\"oracle\",namespace=\"disease-prediction-prod\",app=~\"frontend|backend\"}[1h]) or count_over_time({cluster=\"proxmox\",namespace=\"disease-prediction-prod\",app=\"ai\"}[1h])) * 0)",
+          "instant": true,
+          "range": false,
+          "refId": "A"
+        }
+      ]
+    },
+    {
       "id": 103,
       "title": "Dev \u00b7 replica capacity",
       "type": "table",
@@ -397,9 +531,9 @@
       },
       "gridPos": {
         "x": 0,
-        "y": 5,
+        "y": 7,
         "w": 12,
-        "h": 5
+        "h": 6
       },
       "fieldConfig": {
         "defaults": {
@@ -410,44 +544,7 @@
           },
           "mappings": []
         },
-        "overrides": [
-          {
-            "matcher": {
-              "id": "byName",
-              "options": "Service"
-            },
-            "properties": [
-              {
-                "id": "custom.width",
-                "value": 85
-              }
-            ]
-          },
-          {
-            "matcher": {
-              "id": "byName",
-              "options": "Available"
-            },
-            "properties": [
-              {
-                "id": "custom.width",
-                "value": 80
-              }
-            ]
-          },
-          {
-            "matcher": {
-              "id": "byName",
-              "options": "Desired"
-            },
-            "properties": [
-              {
-                "id": "custom.width",
-                "value": 80
-              }
-            ]
-          }
-        ]
+        "overrides": []
       },
       "options": {
         "showHeader": true,
@@ -500,9 +597,9 @@
       },
       "gridPos": {
         "x": 12,
-        "y": 5,
+        "y": 7,
         "w": 12,
-        "h": 5
+        "h": 6
       },
       "fieldConfig": {
         "defaults": {
@@ -513,44 +610,7 @@
           },
           "mappings": []
         },
-        "overrides": [
-          {
-            "matcher": {
-              "id": "byName",
-              "options": "Service"
-            },
-            "properties": [
-              {
-                "id": "custom.width",
-                "value": 85
-              }
-            ]
-          },
-          {
-            "matcher": {
-              "id": "byName",
-              "options": "Available"
-            },
-            "properties": [
-              {
-                "id": "custom.width",
-                "value": 80
-              }
-            ]
-          },
-          {
-            "matcher": {
-              "id": "byName",
-              "options": "Desired"
-            },
-            "properties": [
-              {
-                "id": "custom.width",
-                "value": 80
-              }
-            ]
-          }
-        ]
+        "overrides": []
       },
       "options": {
         "showHeader": true,
@@ -603,7 +663,7 @@
       },
       "gridPos": {
         "x": 0,
-        "y": 10,
+        "y": 13,
         "w": 12,
         "h": 9
       },
@@ -700,7 +760,7 @@
       },
       "gridPos": {
         "x": 12,
-        "y": 10,
+        "y": 13,
         "w": 12,
         "h": 9
       },
@@ -788,13 +848,13 @@
     },
     {
       "id": 107,
-      "title": "Logs \u00b7 collection and links",
+      "title": "Application logs",
       "type": "row",
       "collapsed": false,
       "panels": [],
       "gridPos": {
         "x": 0,
-        "y": 19,
+        "y": 22,
         "w": 24,
         "h": 1
       }
@@ -810,7 +870,7 @@
       },
       "gridPos": {
         "x": 0,
-        "y": 20,
+        "y": 23,
         "w": 8,
         "h": 4
       },
@@ -873,18 +933,176 @@
     },
     {
       "id": 110,
-      "title": "Open application logs",
+      "title": "Reading these logs",
       "type": "text",
       "gridPos": {
         "x": 8,
-        "y": 20,
+        "y": 23,
         "w": 16,
         "h": 4
       },
       "options": {
         "mode": "markdown",
-        "content": "**Development:** [Frontend and backend logs](/d/disease-prediction-log-triage/application-logs-and-errors?var-cluster=oracle&var-namespace=disease-prediction) \u00b7 [AI logs](/d/disease-prediction-log-triage/application-logs-and-errors?var-cluster=proxmox&var-namespace=disease-prediction-dev)  \n**Production:** [Frontend and backend logs](/d/disease-prediction-log-triage/application-logs-and-errors?var-cluster=oracle&var-namespace=disease-prediction-prod) \u00b7 [AI logs](/d/disease-prediction-log-triage/application-logs-and-errors?var-cluster=proxmox&var-namespace=disease-prediction-prod)  \nLogs are retained for 24 hours and may be dropped during bursts."
+        "content": "Use **Log service** and **Log text** above to filter both streams. Counts above always cover all three services in the last hour. Logs are retained for 24 hours and may be dropped during bursts; no matching lines can also mean missing data."
       }
+    },
+    {
+      "id": 126,
+      "title": "Dev \u00b7 application logs",
+      "type": "logs",
+      "description": "Collected frontend, backend, and AI logs for dev. Use the Log service and Log text filters above. The selected dashboard time range applies; Loki retains up to 24 hours. An empty panel can also indicate missing logs.",
+      "datasource": {
+        "type": "loki",
+        "uid": "loki"
+      },
+      "gridPos": {
+        "x": 0,
+        "y": 27,
+        "w": 12,
+        "h": 12
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "color": {
+            "mode": "palette-classic"
+          },
+          "mappings": [],
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "green",
+                "value": null
+              },
+              {
+                "color": "yellow",
+                "value": 1
+              },
+              {
+                "color": "red",
+                "value": 5
+              }
+            ]
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "showTime": true,
+        "showLabels": true,
+        "wrapLogMessage": true,
+        "prettifyLogMessage": false,
+        "enableLogDetails": true,
+        "dedupStrategy": "none",
+        "sortOrder": "Descending",
+        " \u0c87": null
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "loki",
+            "uid": "loki"
+          },
+          "editorMode": "code",
+          "expr": "{cluster=\"oracle\",namespace=\"disease-prediction\",app=~\"frontend|backend\",app=~\"${log_service:raw}\"} |~ \"${log_text:raw}\"",
+          "instant": false,
+          "range": true,
+          "refId": "A",
+          "maxLines": 250
+        },
+        {
+          "datasource": {
+            "type": "loki",
+            "uid": "loki"
+          },
+          "editorMode": "code",
+          "expr": "{cluster=\"proxmox\",namespace=\"disease-prediction-dev\",app=\"ai\",app=~\"${log_service:raw}\"} |~ \"${log_text:raw}\"",
+          "instant": false,
+          "range": true,
+          "refId": "B",
+          "maxLines": 250
+        }
+      ]
+    },
+    {
+      "id": 127,
+      "title": "Prod \u00b7 application logs",
+      "type": "logs",
+      "description": "Collected frontend, backend, and AI logs for prod. Use the Log service and Log text filters above. The selected dashboard time range applies; Loki retains up to 24 hours. An empty panel can also indicate missing logs.",
+      "datasource": {
+        "type": "loki",
+        "uid": "loki"
+      },
+      "gridPos": {
+        "x": 12,
+        "y": 27,
+        "w": 12,
+        "h": 12
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "color": {
+            "mode": "palette-classic"
+          },
+          "mappings": [],
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "green",
+                "value": null
+              },
+              {
+                "color": "yellow",
+                "value": 1
+              },
+              {
+                "color": "red",
+                "value": 5
+              }
+            ]
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "showTime": true,
+        "showLabels": true,
+        "wrapLogMessage": true,
+        "prettifyLogMessage": false,
+        "enableLogDetails": true,
+        "dedupStrategy": "none",
+        "sortOrder": "Descending",
+        " \u0c87": null
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "loki",
+            "uid": "loki"
+          },
+          "editorMode": "code",
+          "expr": "{cluster=\"oracle\",namespace=\"disease-prediction-prod\",app=~\"frontend|backend\",app=~\"${log_service:raw}\"} |~ \"${log_text:raw}\"",
+          "instant": false,
+          "range": true,
+          "refId": "A",
+          "maxLines": 250
+        },
+        {
+          "datasource": {
+            "type": "loki",
+            "uid": "loki"
+          },
+          "editorMode": "code",
+          "expr": "{cluster=\"proxmox\",namespace=\"disease-prediction-prod\",app=\"ai\",app=~\"${log_service:raw}\"} |~ \"${log_text:raw}\"",
+          "instant": false,
+          "range": true,
+          "refId": "B",
+          "maxLines": 250
+        }
+      ]
     },
     {
       "id": 111,
@@ -894,7 +1112,7 @@
       "panels": [],
       "gridPos": {
         "x": 0,
-        "y": 24,
+        "y": 39,
         "w": 24,
         "h": 1
       }
@@ -910,7 +1128,7 @@
       },
       "gridPos": {
         "x": 0,
-        "y": 25,
+        "y": 40,
         "w": 12,
         "h": 8
       },
@@ -983,7 +1201,7 @@
       },
       "gridPos": {
         "x": 12,
-        "y": 25,
+        "y": 40,
         "w": 12,
         "h": 8
       },
@@ -1066,7 +1284,7 @@
       },
       "gridPos": {
         "x": 0,
-        "y": 33,
+        "y": 48,
         "w": 12,
         "h": 7
       },
@@ -1142,7 +1360,7 @@
       },
       "gridPos": {
         "x": 12,
-        "y": 33,
+        "y": 48,
         "w": 12,
         "h": 7
       },
@@ -1212,7 +1430,7 @@
       },
       "gridPos": {
         "x": 0,
-        "y": 40,
+        "y": 55,
         "w": 12,
         "h": 7
       },
@@ -1286,7 +1504,7 @@
       },
       "gridPos": {
         "x": 12,
-        "y": 40,
+        "y": 55,
         "w": 12,
         "h": 7
       },
@@ -1359,7 +1577,7 @@
       "panels": [],
       "gridPos": {
         "x": 0,
-        "y": 47,
+        "y": 62,
         "w": 24,
         "h": 1
       }
@@ -1401,7 +1619,7 @@
       },
       "gridPos": {
         "x": 0,
-        "y": 48,
+        "y": 63,
         "w": 8,
         "h": 6
       },
@@ -1472,7 +1690,7 @@
       },
       "gridPos": {
         "x": 8,
-        "y": 48,
+        "y": 63,
         "w": 8,
         "h": 6
       },
@@ -1543,7 +1761,7 @@
       },
       "gridPos": {
         "x": 16,
-        "y": 48,
+        "y": 63,
         "w": 8,
         "h": 6
       },
@@ -1583,7 +1801,7 @@
       "type": "text",
       "gridPos": {
         "x": 0,
-        "y": 54,
+        "y": 69,
         "w": 24,
         "h": 3
       },
@@ -1600,7 +1818,82 @@
     "kubernetes"
   ],
   "templating": {
-    "list": []
+    "list": [
+      {
+        "name": "log_service",
+        "label": "Log service",
+        "type": "custom",
+        "query": "All : .*, Frontend : frontend, Backend : backend, AI : ai",
+        "current": {
+          "selected": true,
+          "text": "All",
+          "value": ".*"
+        },
+        "options": [
+          {
+            "selected": true,
+            "text": "All",
+            "value": ".*"
+          },
+          {
+            "selected": false,
+            "text": "Frontend",
+            "value": "frontend"
+          },
+          {
+            "selected": false,
+            "text": "Backend",
+            "value": "backend"
+          },
+          {
+            "selected": false,
+            "text": "AI",
+            "value": "ai"
+          }
+        ],
+        "hide": 0,
+        "includeAll": false,
+        "multi": false,
+        "skipUrlSync": false
+      },
+      {
+        "name": "log_text",
+        "label": "Log text",
+        "type": "custom",
+        "query": "All : ^, Warning-like : (?i)(^|[^a-z])(warn|warning)([^a-z]|$), Error-like : (?i)(error|exception|fatal|critical|traceback|panic), Warning or error : (?i)(warn|error|exception|fatal|critical|traceback|panic)",
+        "current": {
+          "selected": true,
+          "text": "All",
+          "value": "^"
+        },
+        "options": [
+          {
+            "selected": true,
+            "text": "All",
+            "value": "^"
+          },
+          {
+            "selected": false,
+            "text": "Warning-like",
+            "value": "(?i)(^|[^a-z])(warn|warning)([^a-z]|$)"
+          },
+          {
+            "selected": false,
+            "text": "Error-like",
+            "value": "(?i)(error|exception|fatal|critical|traceback|panic)"
+          },
+          {
+            "selected": false,
+            "text": "Warning or error",
+            "value": "(?i)(warn|error|exception|fatal|critical|traceback|panic)"
+          }
+        ],
+        "hide": 0,
+        "includeAll": false,
+        "multi": false,
+        "skipUrlSync": false
+      }
+    ]
   },
   "time": {
     "from": "now-6h",
