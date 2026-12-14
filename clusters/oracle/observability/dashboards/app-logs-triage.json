@@ -312,7 +312,7 @@
       "id": 5,
       "title": "HTTP 5xx logs by app",
       "type": "timeseries",
-      "description": "Counts matching sanitized access records; backend-specific HTTP metrics are not currently exposed.",
+      "description": "Counts matching sanitized access records. Separate backend HTTP metrics are available in development only.",
       "datasource": {
         "type": "loki",
         "uid": "loki"
