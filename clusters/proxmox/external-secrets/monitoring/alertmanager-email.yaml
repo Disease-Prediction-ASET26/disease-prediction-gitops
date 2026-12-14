@@ -38,13 +38,18 @@ spec:
             receiver: email
             group_by: [cluster, severity]
             group_wait: 2m
-            group_interval: 30m
+            group_interval: 2h
             repeat_interval: 24h
             routes:
               - receiver: discard
                 matchers: ['alertname="Watchdog"']
               - receiver: discard
                 matchers: ['namespace=~"disease-prediction|disease-prediction-dev"']
+              - receiver: discard
+                matchers: ['severity="info"']
+              - receiver: email
+                matchers: ['severity="critical"']
+                group_interval: 30m
           receivers:
             - name: discard
             - name: email

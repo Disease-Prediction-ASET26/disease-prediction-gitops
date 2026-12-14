@@ -49,10 +49,8 @@ spec:
               value: "9091"
             - name: TRACING_ENABLED
               value: "true"
-            # Temporary: capture one controlled development assessment.
-            # Remove immediately afterward to restore the 10% default.
             - name: TRACING_SAMPLE_RATE
-              value: "1.0"
+              value: "0.1"
             - name: DEPLOYMENT_ENVIRONMENT
               value: development
             - name: TRACING_ENDPOINT
