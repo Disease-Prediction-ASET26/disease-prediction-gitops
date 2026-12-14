@@ -336,6 +336,25 @@ backend blocks, including blocks marked as compacted. It excludes some
 write-ahead log (WAL), cache, and filesystem overhead, so it is not total claim
 usage or a hard limit. Check node filesystem space separately.
 
+To measure the allocated space in the Tempo volume, run the read-only Job from
+the GitOps repository root. It runs on Tempo's node as the same non-root user.
+It prints one number: bytes allocated to files in the volume, rounded to KiB.
+The scan is not an atomic snapshot and does not include deleted files that are
+still open. A permission or scan error fails the Job instead of reporting a
+partial size.
+
+```bash
+kubectl --context proxmox-k3s apply -f tests/observability/tempo-storage-check/networkpolicy.yaml
+kubectl --context proxmox-k3s create -f tests/observability/tempo-storage-check/job.yaml
+kubectl --context proxmox-k3s -n monitoring wait --for=condition=complete job/tempo-storage-check --timeout=150s
+kubectl --context proxmox-k3s -n monitoring logs job/tempo-storage-check
+kubectl --context proxmox-k3s delete -k tests/observability/tempo-storage-check --ignore-not-found
+```
+
+If the Job fails or the wait times out, inspect its status and logs. Delete the
+Job and NetworkPolicy with the last command before trying again. The Job also
+expires 10 minutes after it finishes; the NetworkPolicy requires cleanup.
+
 After traces have been stored for more than 24 hours, compare
 `increase(tempodb_retention_marked_for_deletion_total[24h])` and
 `increase(tempodb_retention_deleted_total[24h])` with retention and compaction
