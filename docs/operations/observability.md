@@ -97,9 +97,9 @@ Prometheus retains metrics for up to seven days, subject to its size limit.
 Loki retains logs for 24 hours.
 
 Start with **Application Overview** to compare development and production.
-Each side shows deployment capacity, observed error-like log lines, available
-and desired replicas, and running image tags. Development combines the Oracle
-frontend and backend with the Proxmox AI service; production does the same
+Each side shows deployment capacity, observed error-like and warning-like log
+lines, available and desired replicas, and running image tags. Development
+combines the Oracle frontend and backend with the Proxmox AI service; production does the same
 using the production namespaces. The status is **Unknown** if the expected
 deployment metrics or either kube-state-metrics scrape is missing. **Available**
 means the three deployments meet their nonzero desired replica counts; it does
@@ -107,9 +107,13 @@ not prove that users can complete a request. Running image tags and image digest
 prefixes come from running containers. During a rollout, multiple images can
 appear for one service. An image tag is not an AI model version.
 
-Follow the environment links to application logs or use the dashboard links
-for cluster, scrape, and continuous integration (CI) details. The workload
-section shows CPU, memory, waiting containers, pending pods, one-hour restarts,
+View development and production application logs in the overview. Use the
+**Log service** and **Log text** filters to narrow both streams; the one-hour
+counts above always include all services. Warning-like and error-like counts
+match text in collected lines, not structured severity or a request rate.
+Use the dashboard links for cluster, scrape, and continuous integration (CI)
+details. The workload section shows CPU, memory, waiting containers, pending
+pods, one-hour restarts,
 and the last out-of-memory termination reason. A last termination reason may
 remain after recovery. The DevOps section summarizes node resources. A missing
 series or table row can mean missing data; check **Monitoring Scrape Health**
