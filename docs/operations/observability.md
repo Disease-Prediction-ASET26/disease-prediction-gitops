@@ -135,7 +135,8 @@ HTTP 5xx access records. A zero in its one-hour counts means no matches among
 collected lines, not necessarily zero errors. Missing streams or unavailable
 data do not produce a zero. Log rate limits and delivery failures can also
 remove lines. The dropped-line panel reports Alloy processing-stage drops per
-cluster, not per environment or application.
+cluster, not per environment or application. It excludes deliberately
+discarded successful frontend probes.
 
 The **CI Pipeline Health** dashboard shows workflow duration percentiles,
 job queue wait, average successful job duration, workflow and job failures,
@@ -203,25 +204,144 @@ avoids privileged host log mounts. Alloy uses the `cluster`, `namespace`,
 `app`, and `container` labels; it drops pod names and UIDs to keep Loki label
 cardinality bounded.
 
-Before writing logs, Alloy removes client IPs, access-log request paths,
-upstream URLs, common UUIDs, email addresses, and common JSON fields used for
-free text, credentials, and identifiers. The frontend also redacts invitation
-paths in Nginx before Alloy receives its logs. Do not add request or response
-bodies to application logs. These filters cover known formats and common
-fields; review any new application log format before sending it to Loki.
-Grafana currently gives every signed-in Authelia user the Viewer role, so
-everyone with Grafana access can read these logs. Keep clinical and account
-data out of logs.
+Before writing logs, Alloy redacts client IPs and request paths in the known
+frontend and Uvicorn access formats. Frontend access records with a known
+prefix but an unrecognized request format become a fixed placeholder. Frontend
+error lines with a recognized Nginx severity retain only that severity; this
+also removes paths that appear before the request field. Other frontend lines
+become a fixed placeholder. This hides startup and other unrecognized details.
+Alloy also filters common URLs, query strings, UUIDs, email addresses, bearer tokens, and
+named fields used for free text and identifiers. Recognized frontend access
+records retain only supported methods and status codes. Backend and AI records
+can retain trace IDs for linking.
+The frontend also redacts invitation paths in Nginx before Alloy receives logs.
 
-Alloy drops individual lines over 8 KB and rate-limits each app to 0.5 lines
-per second with a burst of two. Oracle collects two app labels, so its raw log
-stream is capped at 8 KB/s with a 32 KB burst. Proxmox AI adds at most 4 KB/s
-and a 16 KB burst. Together, the source limits cap ingestion at 12 KB/s with
-a 48 KB burst. Loki also limits ingestion to 20 KB/s with a 60 KB burst, and
-rejects lines over 8 KiB. Alloy does not retry Loki HTTP 429 responses and
-tries other failed writes at most once. This can drop logs during a spike or
-Loki outage. The `Alloy dropped lines (1h)` panel in the app log dashboard
-shows this count; Alloy's internal metrics are scraped once per minute.
+Pattern filters cannot guarantee removal of arbitrary unstructured clinical
+text, including text in backend audit failures and exception messages. Do not
+log request or response bodies or clinical data. Review new log formats
+before sending them to Loki. Fixing filters does not clean records already in Loki;
+they remain until its retention removes them. Grafana currently gives every
+signed-in Authelia user the Viewer role, so anyone with Grafana access can read
+these logs.
+
+Oracle Alloy discards the known successful frontend kubelet probe records before
+redaction and rate limiting. Failed probes and other requests remain. Probe
+matching uses the request path, status, and user agent in the existing
+development and production formats and the normalized source format. A client
+can imitate that user agent on a successful request to the same path.
+
+Alloy drops lines over 8 KiB before and after redaction, then rate-limits each
+app to 0.5 lines per second with a burst of two. Development and production
+share each app's limit. With one Alloy per cluster, the three app limits bound
+log-line payloads to 12,288 bytes per second and a 49,152-byte burst. Loki's
+configured limit is 20,971.52 bytes per second and a 62,914-byte burst. These
+figures exclude protocol overhead and other producers. Loki rejects lines over
+8 KiB. Alloy does not retry Loki HTTP 429 responses and tries other failed
+writes at most once. Logs can still be lost during a spike or Loki outage. The
+`Alloy dropped lines (1h)` panel excludes intentional successful-probe drops;
+Alloy's internal metrics are scraped once per minute.
+
+Each Alloy stores source positions on its own 128 MiB local-path claim. This
+helps it resume after pod replacement without rereading all available pod logs;
+the upstream Kubernetes source has also [reported replay despite saved
+positions](https://github.com/grafana/alloy/issues/876).
+The first rollout from `emptyDir` needs a positions snapshot. Without one it can
+replay old logs; the rate limit may discard some during that replay, and
+unknown-format old logs can still contain private text. Each collector uses
+`Recreate`, so its restart briefly interrupts log collection and trace intake.
+Check collector readiness and drop counters after rollout.
+Kubernetes log rotation can remove lines while a collector is down, and saved
+positions do not confirm Loki received a line. Node or claim loss also loses
+the positions. Local-path claim sizes do not enforce a hard disk quota; monitor
+node disk space. Keep the claim when moving or rolling back a collector if its
+positions are still needed.
+
+### Seed positions before the first rollout
+
+Do this only for the first move from `emptyDir` to new claims. The snapshot
+reduces replay but cannot eliminate it. Alloy saves positions every 10 seconds;
+the snapshot is older than the cutover and cannot include pods discovered after
+it. Unknown-format old log lines may still expose private text. Keep the
+source collectors running until both snapshots are copied. Delete both seed
+Jobs and deny policies, then merge promptly and expect the automated Argo CD
+sync to begin the collector rollout. Do not copy into an existing positions
+file or wait for a separate manual sync after merging.
+
+From the GitOps repository root, stage the versioned claims, deny-all network
+policies, and temporary Jobs in both clusters before merging the change. The
+claims use `WaitForFirstConsumer`, so the Jobs bind them on the collector nodes.
+Each Job uses the already pinned Alloy image, requests 5m CPU and 16 MiB memory,
+has no service account token, and mounts only its positions claim and a small
+memory volume. The NetworkPolicy denies Job ingress and egress.
+
+If the Oracle kubeconfig context needs an API endpoint override, export
+`ORACLE_API_SERVER` and `ORACLE_API_TLS_NAME` with the reachable HTTPS endpoint
+and its certificate name before running the following Bash commands. They pass
+both options to every Oracle Kubernetes command and the seed helper. Omit both
+variables when the context works without overrides. Do not disable TLS checks.
+
+Run the following on the operator machine only when the merge can proceed
+immediately after the script completes. It stops if either claim or
+NetworkPolicy already exists or any command fails. The script copies each
+snapshot through the Kubernetes API without printing it or saving it locally.
+It checks the source collector, claim, node, Job policies, and copy. It rejects
+a positions file older than 30 seconds. A second matching NetworkPolicy that
+allows traffic blocks the copy.
+
+```bash
+bash <<'BASH'
+set -eu
+cluster_args() {
+  kube_args=(--context "$1-k3s")
+  seed_args=()
+  if [ "$1" = oracle ] && [ -n "${ORACLE_API_SERVER:-}" ]; then
+    : "${ORACLE_API_TLS_NAME:?Set the Oracle API certificate name}"
+    kube_args+=(--server "$ORACLE_API_SERVER" --tls-server-name "$ORACLE_API_TLS_NAME")
+    seed_args+=(--server "$ORACLE_API_SERVER" --tls-server-name "$ORACLE_API_TLS_NAME")
+  fi
+}
+for cluster in oracle proxmox; do
+  cluster_args "$cluster"
+  existing_claim=$(kubectl "${kube_args[@]}" -n monitoring get pvc "$cluster-alloy-positions" --ignore-not-found -o name)
+  existing_policy=$(kubectl "${kube_args[@]}" -n monitoring get networkpolicy alloy-positions-seed --ignore-not-found -o name)
+  if [ -n "$existing_claim" ] || [ -n "$existing_policy" ]; then
+    printf '%s\n' "Existing claim or seed policy in $cluster; stop and review." >&2
+    exit 1
+  fi
+done
+for cluster in oracle proxmox; do
+  cluster_args "$cluster"
+  kubectl "${kube_args[@]}" apply -f tests/observability/alloy-positions-seed/networkpolicy.yaml
+  kubectl "${kube_args[@]}" apply -f "clusters/$cluster/observability/alloy-positions-pvc.yaml"
+  kubectl "${kube_args[@]}" create -f "tests/observability/alloy-positions-seed/$cluster-job.yaml"
+  kubectl "${kube_args[@]}" -n monitoring wait --for=condition=Ready \
+    pod -l "batch.kubernetes.io/job-name=$cluster-alloy-positions-seed" --timeout=120s
+done
+for cluster in oracle proxmox; do
+  cluster_args "$cluster"
+  python3 tests/observability/alloy-positions-seed/seed.py "$cluster" "${seed_args[@]}"
+done
+for cluster in oracle proxmox; do
+  cluster_args "$cluster"
+  kubectl "${kube_args[@]}" -n monitoring wait --for=condition=complete \
+    "job/$cluster-alloy-positions-seed" --timeout=60s
+  kubectl "${kube_args[@]}" -n monitoring delete job "$cluster-alloy-positions-seed"
+  kubectl "${kube_args[@]}" delete -f tests/observability/alloy-positions-seed/networkpolicy.yaml
+done
+BASH
+```
+
+Do not merge if either copy or Job fails. Complete the merge within two minutes
+of the first copy; if that is not possible, stop and plan a fresh snapshot
+instead. This time limit bounds only the cutover delay; it does not bound old
+log age for an absent cursor or guarantee zero replay.
+
+After the merge, wait for both Alloy deployments and check log drops, memory,
+and trace receiver and exporter failures before assessing the pilot. If a copy
+fails, do not roll out. Delete the temporary Job and policy, preserve the claim,
+and inspect the failure without printing the positions file. A partial seed
+file or an existing positions file blocks another copy and requires review. Jobs
+expire 10 minutes after completion; the NetworkPolicy requires explicit cleanup.
 
 At its maximum sustained rate, Oracle's raw application logs would use about
 21 GB over a 30-day month, before compression. If every failed write needed
@@ -377,9 +497,13 @@ Tempo. Tempo's trace-to-logs link searches backend and AI logs by trace ID.
 Run a synthetic prediction after deployment to check these links; a Helm
 render does not prove that the private network path or data links work.
 
-Both Alloy scrape jobs retain the trace export send-failure and queue-rejection
-counters for their Tempo exporter. The `AlloyTraceExportFailing` warning fires
-per cluster when failures continue for at least 10 minutes. Failed sends can be
+Both Alloy scrape jobs retain the trace receiver failure and refusal counters
+and the trace export send-failure and queue-rejection counters for their Tempo
+exporter. The `AlloyTraceReceiverFailing` warning fires per cluster when receipt
+failures or refusals continue for at least 10 minutes. A refusal can occur when
+the memory limiter cannot accept data. Inspect the counters and Alloy memory;
+these counters can overlap, so do not sum them as unique lost spans. The
+`AlloyTraceExportFailing` warning fires per cluster when failures continue for at least 10 minutes. Failed sends can be
 retried; queue rejections mean spans were not queued. The alert needs sampled
 trace traffic and available metrics. It cannot detect an Oracle export failure
 if Oracle's metrics remote-write path also fails. It does not check Grafana's
@@ -392,14 +516,20 @@ and Docker and do not touch the clusters:
 
 ```bash
 python3 tests/observability/test_trace_export_alert.py
+python3 tests/observability/test_alloy_scrape.py
 python3 tests/observability/test_github_exporter.py
 ```
 
 From the GitOps repository root, run the isolated collector privacy regression
-test after changing Alloy or its configuration. It requires Python 3 and Docker
-and does not touch the clusters:
+tests after changing Alloy or its configuration. They use synthetic data and do
+not touch the clusters. The log test requires Helm, Python 3, and Docker; the
+trace test requires Python 3 and Docker. Both use the pinned Alloy
+image. Add the Grafana Helm repository before running the log test:
 
 ```bash
+helm repo add grafana https://grafana.github.io/helm-charts
+python3 tests/observability/log_privacy.py
+python3 tests/observability/test_alloy_positions_seed.py
 python3 tests/observability/trace_privacy.py
 ```
 
@@ -482,9 +612,16 @@ use. Neither setting lowers a running process's current memory.
 
 The Proxmox Loki pod requests 100m CPU and 384 MiB memory, with limits of
 500m CPU and 768 MiB. Each Alloy deployment requests 25m CPU and 96 MiB memory,
-with limits of 150m CPU and 256 MiB and a 256 MiB temporary scratch volume.
-The Tempo pilot adds a 100m CPU and 512 MiB request on Proxmox. These are
-trial values; measure the pilot before assuming they are sufficient.
+with limits of 150m CPU and 256 MiB and a 128 MiB positions claim per cluster.
+After a collector rollout, check working-set memory against that limit and
+check for failed or refused spans before assessing the pilot. Oracle's Alloy
+working set reached about 198 MiB before this change. Query
+`container_memory_working_set_bytes{namespace="monitoring",container="alloy"}`
+and `increase(otelcol_receiver_refused_spans_total[15m])` in Prometheus; also
+check `otelcol_receiver_failed_spans_total`. Missing series do not prove zero
+failures. The Tempo pilot adds a 100m CPU and 512 MiB request on Proxmox. These
+are trial values; measure the pilot before assuming they are sufficient.
+
 The GitHub Actions exporter requests 10m CPU and 32 MiB memory, with limits of
 100m CPU and 128 MiB. These additions use one replica each and no host log
 mounts.

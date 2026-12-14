@@ -99,3 +99,99 @@ tests:
       - eval_time: 26m
         alertname: AlloyTraceExportFailing
         exp_alerts: []
+
+  - name: Healthy receivers and no traffic do not alert
+    interval: 1m
+    input_series:
+      - series: 'otelcol_receiver_failed_spans_total{job="oracle-alloy",cluster="oracle",component_id="otelcol.receiver.otlp.traces"}'
+        values: '0+0x30'
+      - series: 'otelcol_receiver_refused_spans_total{job="proxmox-alloy",cluster="proxmox",component_id="otelcol.receiver.otlp.traces"}'
+        values: '0+0x30'
+    alert_rule_test:
+      - eval_time: 20m
+        alertname: AlloyTraceReceiverFailing
+        exp_alerts: []
+
+  - name: Brief failures and unrelated receivers do not alert
+    interval: 1m
+    input_series:
+      - series: 'otelcol_receiver_failed_spans_total{job="oracle-alloy",cluster="oracle",component_id="otelcol.receiver.otlp.traces"}'
+        values: '0 1 1+0x28'
+      - series: 'otelcol_receiver_refused_spans_total{job="proxmox-alloy",cluster="proxmox",component_id="another-receiver"}'
+        values: '0+2x30'
+    alert_rule_test:
+      - eval_time: 20m
+        alertname: AlloyTraceReceiverFailing
+        exp_alerts: []
+
+  - name: Sustained failures and refusals alert per cluster
+    interval: 1m
+    input_series:
+      - series: 'otelcol_receiver_failed_spans_total{job="oracle-alloy",cluster="oracle",component_id="otelcol.receiver.otlp.traces"}'
+        values: '0+1x30'
+      - series: 'otelcol_receiver_refused_spans_total{job="proxmox-alloy",cluster="proxmox",component_id="otelcol.receiver.otlp.traces"}'
+        values: '0+2x30'
+    alert_rule_test:
+      - eval_time: 10m
+        alertname: AlloyTraceReceiverFailing
+        exp_alerts: []
+      - eval_time: 12m
+        alertname: AlloyTraceReceiverFailing
+        exp_alerts:
+          - exp_labels:
+              cluster: oracle
+              severity: warning
+            exp_annotations:
+              summary: Alloy trace receivers are failing repeatedly
+              description: Trace receipt or processing has failed or been refused repeatedly. Check Alloy memory, logs, and downstream components.
+          - exp_labels:
+              cluster: proxmox
+              severity: warning
+            exp_annotations:
+              summary: Alloy trace receivers are failing repeatedly
+              description: Trace receipt or processing has failed or been refused repeatedly. Check Alloy memory, logs, and downstream components.
+
+  - name: Receiver alert clears when failures stop
+    interval: 1m
+    input_series:
+      - series: 'otelcol_receiver_refused_spans_total{job="oracle-alloy",cluster="oracle",component_id="otelcol.receiver.otlp.traces"}'
+        values: '0+1x20 20+0x20'
+    alert_rule_test:
+      - eval_time: 22m
+        alertname: AlloyTraceReceiverFailing
+        exp_alerts:
+          - exp_labels:
+              cluster: oracle
+              severity: warning
+            exp_annotations:
+              summary: Alloy trace receivers are failing repeatedly
+              description: Trace receipt or processing has failed or been refused repeatedly. Check Alloy memory, logs, and downstream components.
+      - eval_time: 26m
+        alertname: AlloyTraceReceiverFailing
+        exp_alerts: []
+
+  - name: No receiver series does not alert
+    interval: 1m
+    input_series:
+      - series: 'up{job="oracle-alloy",cluster="oracle"}'
+        values: '1+0x30'
+    alert_rule_test:
+      - eval_time: 20m
+        alertname: AlloyTraceReceiverFailing
+        exp_alerts: []
+
+  - name: Receiver counter reset does not hide continuing failures
+    interval: 1m
+    input_series:
+      - series: 'otelcol_receiver_failed_spans_total{job="oracle-alloy",cluster="oracle",component_id="otelcol.receiver.otlp.traces"}'
+        values: '0+1x10 0+1x20'
+    alert_rule_test:
+      - eval_time: 20m
+        alertname: AlloyTraceReceiverFailing
+        exp_alerts:
+          - exp_labels:
+              cluster: oracle
+              severity: warning
+            exp_annotations:
+              summary: Alloy trace receivers are failing repeatedly
+              description: Trace receipt or processing has failed or been refused repeatedly. Check Alloy memory, logs, and downstream components.

@@ -28,6 +28,13 @@ jobs:
         run: |
           docker pull quay.io/prometheus/prometheus:v3.15.1
           python3 tests/observability/test_github_exporter.py
+          python3 tests/observability/test_trace_export_alert.py
+          python3 tests/observability/test_alloy_scrape.py
+      - name: Test rendered Alloy log privacy
+        run: |
+          helm repo add grafana https://grafana.github.io/helm-charts
+          python3 tests/observability/log_privacy.py
+          python3 tests/observability/test_alloy_positions_seed.py
       - name: Install pinned Ansible Core
         run: |
           python3 -m venv "${RUNNER_TEMP}/ansible-venv"
