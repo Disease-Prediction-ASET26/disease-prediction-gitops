@@ -194,6 +194,9 @@ alloy:
           drop_counter_reason = "line_too_large"
         }
 
+        // Remove optional console colors before strict line matching.
+        stage.decolorize {}
+
         // Remove the client and reason phrase in Uvicorn access records.
         // Preserve the request method and status for triage.
         stage.match {
@@ -255,9 +258,9 @@ alloy:
           replace    = `[ip redacted]`
         }
 
-        // A replacement can expand a line beyond the original size limit.
+        // Keep the emitted line small enough for Loki's shared byte budget.
         stage.drop {
-          longer_than         = "8KB"
+          longer_than         = "3KB"
           drop_counter_reason = "line_too_large_after_redaction"
         }
 
@@ -272,14 +275,17 @@ alloy:
           values = ["cluster", "namespace", "app", "container"]
         }
 
-        // Separate production from development so development traffic cannot
-        // consume production's log budget. With three app names across both
-        // clusters, the 8 KB line cap and configured rates stay below Loki's
-        // 20 KiB/s ingestion limit, including one line of burst per app/env.
+        // Match only the sanitized Uvicorn error/access or safe request-complete
+        // formats. Request failures are logged at INFO by the app, so include
+        // its fixed-route 5xx records. Unknown formats stay in the normal
+        // bucket. The two class rates sum to the existing environment budget.
+        // Each class has one burst token; the 3 KiB output cap keeps the
+        // combined worst-case burst below Loki's shared ingestion burst.
         stage.match {
-          selector = `{namespace="disease-prediction-prod"}`
+          selector = `{namespace="disease-prediction-prod"} |~ "^ERROR: ASGI operation failed type=(ArithmeticError|AssertionError|AttributeError|ConnectionError|Exception|ExceptionGroup|FileNotFoundError|ImportError|KeyError|LookupError|ModuleNotFoundError|NotImplementedError|OSError|PermissionError|RuntimeError|TimeoutError|TypeError|ValueError|UnexpectedError) location=(external|[A-Za-z0-9_./-]+:[0-9]+)$|^INFO: +request completed method=(GET|POST|PUT|PATCH|DELETE|HEAD|OPTIONS) route=/(predict|predict/followup|map-symptoms|red-flags/check) status=5[0-9]{2} error=(true|false)( |$)|^INFO: .* 5[0-9]{2} \\[details redacted\\]$"`
+          pipeline_name = "production_priority_logs"
           stage.limit {
-            rate                = 0.6
+            rate                = 0.4
             burst               = 1
             drop                = true
             by_label_name       = "app"
@@ -287,9 +293,32 @@ alloy:
           }
         }
         stage.match {
-          selector = `{namespace="disease-prediction-dev"}`
+          selector = `{namespace="disease-prediction-prod"} !~ "^ERROR: ASGI operation failed type=(ArithmeticError|AssertionError|AttributeError|ConnectionError|Exception|ExceptionGroup|FileNotFoundError|ImportError|KeyError|LookupError|ModuleNotFoundError|NotImplementedError|OSError|PermissionError|RuntimeError|TimeoutError|TypeError|ValueError|UnexpectedError) location=(external|[A-Za-z0-9_./-]+:[0-9]+)$|^INFO: +request completed method=(GET|POST|PUT|PATCH|DELETE|HEAD|OPTIONS) route=/(predict|predict/followup|map-symptoms|red-flags/check) status=5[0-9]{2} error=(true|false)( |$)|^INFO: .* 5[0-9]{2} \\[details redacted\\]$"`
+          pipeline_name = "production_normal_logs"
           stage.limit {
-            rate                = 0.1
+            rate                = 0.2
+            burst               = 1
+            drop                = true
+            by_label_name       = "app"
+            max_distinct_labels = 3
+          }
+        }
+        stage.match {
+          selector = `{namespace="disease-prediction-dev"} |~ "^ERROR: ASGI operation failed type=(ArithmeticError|AssertionError|AttributeError|ConnectionError|Exception|ExceptionGroup|FileNotFoundError|ImportError|KeyError|LookupError|ModuleNotFoundError|NotImplementedError|OSError|PermissionError|RuntimeError|TimeoutError|TypeError|ValueError|UnexpectedError) location=(external|[A-Za-z0-9_./-]+:[0-9]+)$|^INFO: +request completed method=(GET|POST|PUT|PATCH|DELETE|HEAD|OPTIONS) route=/(predict|predict/followup|map-symptoms|red-flags/check) status=5[0-9]{2} error=(true|false)( |$)|^INFO: .* 5[0-9]{2} \\[details redacted\\]$"`
+          pipeline_name = "development_priority_logs"
+          stage.limit {
+            rate                = 0.07
+            burst               = 1
+            drop                = true
+            by_label_name       = "app"
+            max_distinct_labels = 3
+          }
+        }
+        stage.match {
+          selector = `{namespace="disease-prediction-dev"} !~ "^ERROR: ASGI operation failed type=(ArithmeticError|AssertionError|AttributeError|ConnectionError|Exception|ExceptionGroup|FileNotFoundError|ImportError|KeyError|LookupError|ModuleNotFoundError|NotImplementedError|OSError|PermissionError|RuntimeError|TimeoutError|TypeError|ValueError|UnexpectedError) location=(external|[A-Za-z0-9_./-]+:[0-9]+)$|^INFO: +request completed method=(GET|POST|PUT|PATCH|DELETE|HEAD|OPTIONS) route=/(predict|predict/followup|map-symptoms|red-flags/check) status=5[0-9]{2} error=(true|false)( |$)|^INFO: .* 5[0-9]{2} \\[details redacted\\]$"`
+          pipeline_name = "development_normal_logs"
+          stage.limit {
+            rate                = 0.03
             burst               = 1
             drop                = true
             by_label_name       = "app"
