@@ -66,8 +66,8 @@
     },
     {
       "id": 6,
-      "title": "Frontend request p95",
-      "description": "Nginx request duration from sanitized access logs. Upstream duration helps separate proxy time from time waiting on the upstream service. Paths are redacted; missing upstream timing means no numeric upstream duration was recorded.",
+      "title": "Sampled frontend request p95 by route",
+      "description": "Rate-limited Nginx access-log sample, grouped by the fixed route template and namespace. This is diagnostic only, not an SLO measurement. Upstream duration helps separate proxy time from time waiting on the upstream service; missing upstream timing means no numeric upstream duration was recorded.",
       "type": "timeseries",
       "datasource": {"type": "loki", "uid": "loki"},
       "gridPos": {"x": 0, "y": 26, "w": 24, "h": 8},
@@ -75,14 +75,14 @@
       "targets": [
         {
           "refId": "A",
-          "expr": "quantile_over_time(0.95, {cluster=\"oracle\",namespace=~\"disease-prediction|disease-prediction-prod\",app=\"frontend\"} | regexp \"request_time_s=(?P<request_time_s>[0-9]+(?:\\\\.[0-9]+)?)\" | unwrap request_time_s [5m]) by (namespace)",
-          "legendFormat": "request {{namespace}}",
+          "expr": "quantile_over_time(0.95, {cluster=\"oracle\",namespace=~\"disease-prediction|disease-prediction-prod\",app=\"frontend\"} | route != \"\" | regexp \"request_time_s=(?P<request_time_s>[0-9]+(?:\\\\.[0-9]+)?)\" | unwrap request_time_s [5m]) by (namespace, route)",
+          "legendFormat": "request {{namespace}} {{route}}",
           "queryType": "range"
         },
         {
           "refId": "B",
-          "expr": "quantile_over_time(0.95, {cluster=\"oracle\",namespace=~\"disease-prediction|disease-prediction-prod\",app=\"frontend\"} |= \"upstream_time_s=\" | regexp \"upstream_time_s=(?P<upstream_time_s>[0-9]+(?:\\\\.[0-9]+)?)\" | unwrap upstream_time_s [5m]) by (namespace)",
-          "legendFormat": "upstream {{namespace}}",
+          "expr": "quantile_over_time(0.95, {cluster=\"oracle\",namespace=~\"disease-prediction|disease-prediction-prod\",app=\"frontend\"} |= \"upstream_time_s=\" | route != \"\" | regexp \"upstream_time_s=(?P<upstream_time_s>[0-9]+(?:\\\\.[0-9]+)?)\" | unwrap upstream_time_s [5m]) by (namespace, route)",
+          "legendFormat": "upstream {{namespace}} {{route}}",
           "queryType": "range"
         }
       ]

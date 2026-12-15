@@ -21,6 +21,12 @@ CANARIES = (
     "192.0.2.10", "2001:db8::1", "private-path-canary", "query-canary",
     "bearer-canary", "patient-canary", "fever-canary", "ache-canary", "method-canary",
     "alice-canary@example.invalid", "550e8400-e29b-41d4-a716-446655440000",
+    "name-value-canary", "username-value-canary", "patient-name-canary",
+    "first-name-canary", "last-name-canary", "full-name-canary",
+    "given-name-canary", "family-name-canary", "phone-value-canary",
+    "phone-number-canary", "address-value-canary", "street-address-canary",
+    "dob-value-canary", "date-of-birth-canary", "birthdate-canary",
+    "raw-json-subject-canary", "raw-logfmt-subject-canary",
 )
 TRACE_ID = "0123456789abcdef0123456789abcdef"
 SPAN_ID = "0123456789abcdef"
@@ -29,7 +35,8 @@ PROBE = '"GET /index.html HTTP/1.1" 200 123 "kube-probe/1.33"'
 SPRING_BOOT_PREFIX = (
     "2026-12-15T12:34:56.789Z {level} 123 --- "
     "[disease-prediction-be] [http-nio-8080-exec-1] "
-    f"[trace_id={TRACE_ID} span_id={SPAN_ID}] "
+    f"[trace_id={TRACE_ID} span_id={SPAN_ID} "
+    "actor_id=usr_0123456789abcdef0123456789abcdef] "
     "com.diseaseprediction.service.AssessmentService : "
 )
 
@@ -192,11 +199,28 @@ def test_cases(cluster):
             # thread, then the configured correlation field from
             # disease-prediction-be/src/main/resources/application.properties.
             "spring_boot_warn": ("backend", SPRING_BOOT_PREFIX.format(level=" WARN") +
-                'assessment failed text="fever-canary" email="alice-canary@example.invalid"',
-                ("WARN", TRACE_ID, SPAN_ID, "assessment failed"), None),
+                'assessment failed text="fever-canary" email="alice-canary@example.invalid" '
+                'user_id="550e8400-e29b-41d4-a716-446655440000"',
+                ("WARN", TRACE_ID, SPAN_ID,
+                 "actor_id=usr_0123456789abcdef0123456789abcdef]", "assessment failed"), None),
             "spring_boot_error": ("backend", SPRING_BOOT_PREFIX.format(level="ERROR") +
                 'prediction failed text="fever-canary" patient_id=patient-canary',
                 ("ERROR", TRACE_ID, SPAN_ID, "prediction failed"), None),
+            "backend_request_completion_4xx": (
+                "backend", SPRING_BOOT_PREFIX.format(level=" INFO") +
+                "Request completed method=GET route=/api/assessments/{assessmentId} "
+                "status=404 duration_ms=17",
+                ("Request completed", "method=GET", "route=/api/assessments/{assessmentId}",
+                 "status=404", "duration_ms=17", TRACE_ID, SPAN_ID,
+                 "actor_id=usr_0123456789abcdef0123456789abcdef]"), None),
+            "backend_request_completion_5xx": (
+                "backend", SPRING_BOOT_PREFIX.format(level="ERROR") +
+                "Request completed method=POST "
+                "route=/api/assessments/{assessmentId}/report/send status=503 duration_ms=91",
+                ("Request completed", "method=POST",
+                 "route=/api/assessments/{assessmentId}/report/send", "status=503",
+                 "duration_ms=91", TRACE_ID, SPAN_ID,
+                 "actor_id=usr_0123456789abcdef0123456789abcdef]"), None),
             "frontend_error": ("frontend", '2026/12/14 [error] open() "/private-path-canary" '
                 'failed, client: 192.0.2.10, request: "GET /private-path-canary?query-canary '
                 'HTTP/1.1", upstream: "http://example.invalid/private-path-canary"',
@@ -270,6 +294,36 @@ def extra_cases(cluster):
     app = "backend" if cluster == "oracle" else "ai"
     raw_boundary = 'text="' + ("x" * (8192 - len('text=""'))) + '"'
     return {
+        "personal_fields_json": (
+            app,
+            '{"route":"/api/me","method":"GET","status":200,'
+            '"name":"name-value-canary","userName":"username-value-canary",'
+            '"patientName":"patient-name-canary","firstName":"first-name-canary",'
+            '"lastName":"last-name-canary","fullName":"full-name-canary",'
+            '"given_name":"given-name-canary","family_name":"family-name-canary",'
+            '"phoneNumber":"phone-number-canary","address":"address-value-canary",'
+            '"streetAddress":"street-address-canary","dob":"dob-value-canary",'
+            '"dateOfBirth":"date-of-birth-canary","birthdate":"birthdate-canary",'
+            '"actor_id":"raw-json-subject-canary"}',
+            ('"route":"/api/me"', '"method":"GET"', '"status":200',
+             '"actor_id":"[redacted]"'), None,
+        ),
+        "personal_fields_logfmt": (
+            app,
+            'Request completed method=GET route=/api/assessments/{assessmentId} '
+            'status=200 name="name-value-canary" username="username-value-canary" '
+            'patient_name="patient-name-canary" first_name=first-name-canary '
+            'last_name=last-name-canary full_name=full-name-canary '
+            'given_name="given-name-canary" family_name="family-name-canary" '
+            'phone=phone-value-canary phone_number=phone-number-canary '
+            'address="address-value-canary" street_address="street-address-canary" '
+            'address_line_1=address-value-canary dob=dob-value-canary '
+            'date_of_birth=date-of-birth-canary birth_date=birthdate-canary '
+            'actor_id=raw-logfmt-subject-canary service.name=disease-prediction-ai',
+            ('Request completed', 'method=GET',
+             'route=/api/assessments/{assessmentId}', 'status=200',
+             'actor_id=[redacted]', 'service.name=disease-prediction-ai'), None,
+        ),
         "size_pre_redaction_boundary": (app, raw_boundary, ("text=", "[redacted]"), None),
         "size_exceeded": (app, "x" * 8193, (), "line_too_large"),
         "size_post_redaction_boundary": (app, "x" * 3072, ("x" * 32,), None),
@@ -333,6 +387,8 @@ def expected_log_levels(cluster):
         return {
             "spring_boot_warn": "WARN",
             "spring_boot_error": "ERROR",
+            "backend_request_completion_4xx": "INFO",
+            "backend_request_completion_5xx": "ERROR",
             "frontend_access": "error",
             "frontend_access_success": "info",
             "frontend_report_route": "info",
@@ -365,9 +421,10 @@ def unclassified_log_level_cases(cluster):
             "frontend_missing_prefix", "frontend_broken_timestamp", "frontend_body",
             "frontend_credential", "probe_other_app", "size_pre_redaction_boundary",
             "size_post_redaction_boundary", "frontend_unrecognized_dynamic_route",
-            "probe_with_query",
+            "probe_with_query", "personal_fields_json", "personal_fields_logfmt",
         }
-    return {"size_pre_redaction_boundary", "size_post_redaction_boundary", "size_expanded"}
+    return {"size_pre_redaction_boundary", "size_post_redaction_boundary", "size_expanded",
+            "personal_fields_json", "personal_fields_logfmt"}
 
 
 def expected_frontend_routes():
@@ -412,6 +469,13 @@ def priority_flood_cases(cluster):
                 SPRING_BOOT_PREFIX.format(level="ERROR") +
                 'prediction failed text="fever-canary" patient_id=patient-canary',
                 "ERROR",
+            ),
+            "backend_request_completion_5xx_priority": (
+                "backend", "disease-prediction-prod", spring_info,
+                SPRING_BOOT_PREFIX.format(level="ERROR") +
+                "Request completed method=POST "
+                "route=/api/assessments/{assessmentId}/report/send status=503 duration_ms=91",
+                "status=503",
             ),
             "frontend_5xx_priority": (
                 "frontend", "disease-prediction-prod",
@@ -555,8 +619,10 @@ def main():
     test_loki_level_discovery()
     error_cases = {"probe_failure", "frontend_access", "frontend_source_access",
                    "frontend_source_access_invalid_timings", "frontend_other",
-                   "ai_access", "ai_failed_probe", "ai_completion_error"}
-    success_cases = {"frontend_access_success", "frontend_report_route", "ai_completion"}
+                   "backend_request_completion_5xx", "ai_access", "ai_failed_probe",
+                   "ai_completion_error"}
+    success_cases = {"frontend_access_success", "frontend_report_route",
+                     "backend_request_completion_4xx", "ai_completion"}
     fail_closed_cases = {"frontend_malformed", "frontend_lowercase", "frontend_custom_uppercase",
                          "frontend_custom_method", "frontend_no_protocol", "frontend_unquoted",
                          "frontend_unrecognized_dynamic_route", "probe_with_query"}
@@ -642,6 +708,11 @@ def main():
                         errors.append(f"{case}: expected one output, got {len(lines)}")
                         continue
                     line = lines[0]
+                    if case == "personal_fields_json":
+                        try:
+                            json.loads(line)
+                        except json.JSONDecodeError as error:
+                            errors.append(f"{case}: redacted JSON record became invalid: {error}")
                     if any(canary in line for canary in CANARIES):
                         errors.append(f"{case}: sensitive canary survived")
                     if case in fail_closed_cases and line != "[unrecognized frontend access record]":

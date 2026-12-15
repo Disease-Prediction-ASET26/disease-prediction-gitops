@@ -107,12 +107,14 @@ alloy:
         trace_statements {
           context = "span"
           statements = [
-            `keep_keys(attributes, ["http.method", "http.request.method", "http.status_code", "http.response.status_code", "http.route"])`,
+            `keep_keys(attributes, ["http.method", "http.request.method", "http.status_code", "http.response.status_code", "http.route", "enduser.pseudo.id", "exception.type"])`,
             `delete_key(attributes, "http.method") where attributes["http.method"] != nil and not IsMatch(attributes["http.method"], "^(GET|POST|PUT|PATCH|DELETE|HEAD|OPTIONS)$")`,
             `delete_key(attributes, "http.request.method") where attributes["http.request.method"] != nil and not IsMatch(attributes["http.request.method"], "^(GET|POST|PUT|PATCH|DELETE|HEAD|OPTIONS|OTHER)$")`,
             `delete_key(attributes, "http.status_code") where attributes["http.status_code"] != nil and not IsMatch(attributes["http.status_code"], "^[1-5][0-9][0-9]$")`,
             `delete_key(attributes, "http.response.status_code") where attributes["http.response.status_code"] != nil and not IsMatch(attributes["http.response.status_code"], "^[1-5][0-9][0-9]$")`,
             `delete_key(attributes, "http.route") where attributes["http.route"] != nil and not IsMatch(attributes["http.route"], "^(/predict|/predict/followup|/map-symptoms|/red-flags/check|/diseases/[{]name[}]|/api/me|/api/me/consents|/api/invitations/lookup|/api/me/invitation|/api/doctor/reports|/api/doctor/reports/[{]reportId[}]|/api/doctor/reports/[{]reportId[}]/review|/api/admin/invitations|/api/admin/invitations/[{]invitationId[}]/resend|/api/admin/invitations/[{]invitationId[}]/revoke|/api/admin/users|/api/admin/users/[{]userId[}]/deactivate|/api/admin/users/[{]userId[}]/reactivate|/api/admin/doctors/[{]userId[}]/verify|/api/admin/audit-events|/api/admin/overview|/api/assessments|/api/assessments/followup|/api/assessments/[{]assessmentId[}]/report/send|/api/assessments/[{]assessmentId[}]|unmatched)$")`,
+            `delete_key(attributes, "enduser.pseudo.id") where attributes["enduser.pseudo.id"] != nil and not IsMatch(attributes["enduser.pseudo.id"], "^usr_[0-9a-f]{32}$")`,
+            `delete_key(attributes, "exception.type") where attributes["exception.type"] != nil and not IsMatch(attributes["exception.type"], "^[A-Za-z_$][A-Za-z0-9_$.]{0,127}$")`,
             `set(status.message, "")`,
             `set(trace_state, "")`,
             `set(links, nil)`,
@@ -202,7 +204,7 @@ alloy:
         stage.match {
           selector = `{app="frontend",container="frontend"}`
           stage.drop {
-            expression = `^(?:\S+ - \S+|- - -) \[[^]]+\] "GET /(?:index[.]html)? HTTP/1[.]1" 200 [0-9]+ (?:"kube-probe/[0-9]+[.][0-9]+"|"-" "kube-probe/[0-9]+[.][0-9]+" "-")$`
+            expression = `^(?:\S+ - \S+|- - -) \[[^]]+\] "GET /(?:index[.]html)? HTTP/1[.]1" 200 [0-9]+(?: request_time_s=[0-9]+(?:[.][0-9]+)?)? (?:"kube-probe/[0-9]+[.][0-9]+"|"-" "kube-probe/[0-9]+[.][0-9]+" "-")(?: upstream_status=[1-5][0-9][0-9])?(?: upstream_time_s=[0-9]+(?:[.][0-9]+)?)?$`
             drop_counter_reason = "frontend_successful_probe"
           }
         }
@@ -221,6 +223,9 @@ alloy:
             expression = `^[^ ]+ - .* \[[^]]+\] "(?P<safe_method>GET|POST|PUT|PATCH|DELETE|HEAD|OPTIONS|CONNECT|TRACE|OTHER) [^"]+ HTTP/[0-9.]+" (?P<safe_status>[1-5][0-9][0-9])(?: |$)`
           }
           stage.regex {
+            expression = `^[^ ]+ - .* \[[^]]+\] "(?:GET|POST|PUT|PATCH|DELETE|HEAD|OPTIONS|CONNECT|TRACE|OTHER) (?P<safe_frontend_route>/assessment/emergency|/assessment/result|/doctor/assessments/:reportId|/doctor/assessments|/doctor/schedule|/doctor/profile|/admin/invitations|/admin/doctors|/admin/users|/admin/model|/admin/audit|/invite/accept|/invite/:token|/api/assessments/:assessmentId/report/send|/api/assessments/followup|/api/assessments/:assessmentId|/api/assessments|/api/invitations/lookup|/api/me/invitation|/api/me/consents|/api/me|/api/doctor/reports/:reportId/review|/api/doctor/reports/:reportId|/api/doctor/reports|/api/admin/invitations/:invitationId/resend|/api/admin/invitations/:invitationId/revoke|/api/admin/invitations|/api/admin/users/:userId/deactivate|/api/admin/users/:userId/reactivate|/api/admin/users|/api/admin/doctors/:userId/verify|/api/admin/doctors|/api/admin/audit-events|/api/admin/overview|/assessment|/reports/:assessmentId|/reports|/appointments|/account|/onboarding|/login|/index[.]html|/|/unmatched) HTTP/[0-9.]+" [1-5][0-9][0-9](?: |$)`
+          }
+          stage.regex {
             expression = `^[^ ]+ - .* \[[^]]+\] "(?:GET|POST|PUT|PATCH|DELETE|HEAD|OPTIONS|CONNECT|TRACE|OTHER) [^"]+ HTTP/[0-9.]+" [1-5][0-9][0-9] [0-9]+ request_time_s=(?P<safe_request_time>[0-9]+(?:[.][0-9]+)?)(?: "[^"]*"(?: upstream_status=(?P<safe_upstream_status>[1-5][0-9][0-9]))?(?: upstream_time_s=(?P<safe_upstream_time>[0-9]+(?:[.][0-9]+)?))?)?$`
           }
           stage.regex {
@@ -229,10 +234,15 @@ alloy:
           // Helm renders Alloy's Go template delimiters in this ConfigMap.
           stage.template {
             source   = "safe_frontend_line"
-            template = `{{ "{{" }} if .nginx_access {{ "}}" }}{{ "{{" }} if and .safe_method .safe_status {{ "}}" }}{{ "{{" }} .safe_method {{ "}}" }} [path redacted] status={{ "{{" }} .safe_status {{ "}}" }}{{ "{{" }} if .safe_request_time {{ "}}" }} request_time_s={{ "{{" }} .safe_request_time {{ "}}" }}{{ "{{" }} end {{ "}}" }}{{ "{{" }} if .safe_upstream_status {{ "}}" }} upstream_status={{ "{{" }} .safe_upstream_status {{ "}}" }}{{ "{{" }} end {{ "}}" }}{{ "{{" }} if .safe_upstream_time {{ "}}" }} upstream_time_s={{ "{{" }} .safe_upstream_time {{ "}}" }}{{ "{{" }} end {{ "}}" }}{{ "{{" }} else {{ "}}" }}[unrecognized frontend access record]{{ "{{" }} end {{ "}}" }}{{ "{{" }} else if .nginx_error_level {{ "}}" }}nginx [{{ "{{" }} .nginx_error_level {{ "}}" }}] [details redacted]{{ "{{" }} else {{ "}}" }}[unrecognized frontend log record]{{ "{{" }} end {{ "}}" }}`
+            template = `{{ "{{" }} if .nginx_access {{ "}}" }}{{ "{{" }} if and .safe_method .safe_status .safe_frontend_route {{ "}}" }}{{ "{{" }} .safe_method {{ "}}" }} route={{ "{{" }} .safe_frontend_route {{ "}}" }} status={{ "{{" }} .safe_status {{ "}}" }}{{ "{{" }} if .safe_request_time {{ "}}" }} request_time_s={{ "{{" }} .safe_request_time {{ "}}" }}{{ "{{" }} end {{ "}}" }}{{ "{{" }} if .safe_upstream_status {{ "}}" }} upstream_status={{ "{{" }} .safe_upstream_status {{ "}}" }}{{ "{{" }} end {{ "}}" }}{{ "{{" }} if .safe_upstream_time {{ "}}" }} upstream_time_s={{ "{{" }} .safe_upstream_time {{ "}}" }}{{ "{{" }} end {{ "}}" }}{{ "{{" }} else {{ "}}" }}[unrecognized frontend access record]{{ "{{" }} end {{ "}}" }}{{ "{{" }} else if .nginx_error_level {{ "}}" }}nginx [{{ "{{" }} .nginx_error_level {{ "}}" }}] [details redacted]{{ "{{" }} else {{ "}}" }}[unrecognized frontend log record]{{ "{{" }} end {{ "}}" }}`
           }
           stage.output {
             source = "safe_frontend_line"
+          }
+          stage.structured_metadata {
+            values = {
+              route = "safe_frontend_route",
+            }
           }
         }
 
@@ -263,16 +273,32 @@ alloy:
           replace    = `[path redacted]`
         }
         stage.replace {
-          expression = `(?i)"?(?:text|free_text|symptoms?|confirmed_symptoms|denied_symptoms|source_text|authorization|access_token|refresh_token|token|password|secret|email|patient_id|user_id|query)"?\s*[:=]\s*"((?:\\.|[^"\\])*)"`
+          expression = `(?i)(?:^|[^A-Za-z0-9_.-])"?(?:text|free_text|symptoms?|confirmed_symptoms|denied_symptoms|source_text|authorization|access_token|refresh_token|token|password|secret|email|patient_id|user_id|query|name|user[_-]?name|patient[_-]?name|first[_-]?name|last[_-]?name|full[_-]?name|given[_-]?name|family[_-]?name|display[_-]?name|preferred[_-]?user[_-]?name|phone|phone[_-]?number|mobile|telephone|tel|address|home[_-]?address|street[_-]?address|postal[_-]?address|billing[_-]?address|shipping[_-]?address|address[_-]?(?:line[_-]?)?[12]|dob|date[_-]?of[_-]?birth|birth[_-]?date)"?\s*[:=]\s*"((?:\\.|[^"\\])*)"`
           replace    = `[redacted]`
         }
         stage.replace {
-          expression = `(?i)"?(?:symptoms?|confirmed_symptoms|denied_symptoms)"?\s*[:=]\s*(\[[^]]*\])`
+          expression = `(?i)(?:^|[^A-Za-z0-9_.-])"?(?:symptoms?|confirmed_symptoms|denied_symptoms)"?\s*[:=]\s*(\[[^]]*\])`
           replace    = `[redacted]`
         }
         stage.replace {
-          expression = `(?i)(?:text|free_text|symptoms?|confirmed_symptoms|denied_symptoms|source_text|authorization|access_token|refresh_token|token|password|secret|email|patient_id|user_id|query)\s*[:=]\s*([^,\s"']+)`
+          expression = `(?i)(?:^|[^A-Za-z0-9_.-])"?(?:text|free_text|symptoms?|confirmed_symptoms|denied_symptoms|source_text|authorization|access_token|refresh_token|token|password|secret|email|patient_id|user_id|query|name|user[_-]?name|patient[_-]?name|first[_-]?name|last[_-]?name|full[_-]?name|given[_-]?name|family[_-]?name|display[_-]?name|preferred[_-]?user[_-]?name|phone|phone[_-]?number|mobile|telephone|tel|address|home[_-]?address|street[_-]?address|postal[_-]?address|billing[_-]?address|shipping[_-]?address|address[_-]?(?:line[_-]?)?[12]|dob|date[_-]?of[_-]?birth|birth[_-]?date)"?\s*[:=]\s*([^,\s"']+)`
           replace    = `[redacted]`
+        }
+        // Preserve only the backend's keyed actor pseudonym. The extracted
+        // value is written back in a fixed form; malformed or raw subjects are
+        // replaced before they can reach Loki.
+        stage.regex {
+          expression = `(?i)"?actor_id"?\s*[:=]\s*"?(?P<safe_actor_id>usr_[0-9a-f]{32})"?`
+        }
+        stage.regex {
+          expression = `^(?P<raw_log_line>.*)$`
+        }
+        stage.template {
+          source   = "safe_actor_line"
+          template = `{{ "{{" }} regexReplaceAll "(?i)(\"?actor_id\"?\\s*[:=]\\s*)(['\"]?)([^,}\\s\\]'\"]+)(['\"]?)" .raw_log_line (printf "${1}${2}%s${4}" (default "[redacted]" .safe_actor_id)) {{ "}}" }}`
+        }
+        stage.output {
+          source = "safe_actor_line"
         }
         stage.replace {
           expression = `(?i)bearer\s+([A-Za-z0-9._~+/-]+=*)`
@@ -325,14 +351,14 @@ alloy:
           }
         }
         stage.match {
-          selector = `{app="frontend"} |~ "^(GET|POST|PUT|PATCH|DELETE|HEAD|OPTIONS|CONNECT|TRACE|OTHER) \\[path redacted\\] status=5[0-9][0-9]( |$)"`
+          selector = `{app="frontend"} |~ "^(GET|POST|PUT|PATCH|DELETE|HEAD|OPTIONS|CONNECT|TRACE|OTHER) route=/[^ ]+ status=5[0-9][0-9]( |$)"`
           stage.template {
             source   = "level"
             template = `error`
           }
         }
         stage.match {
-          selector = `{app="frontend"} |~ "^(GET|POST|PUT|PATCH|DELETE|HEAD|OPTIONS|CONNECT|TRACE|OTHER) \\[path redacted\\] status=[1-4][0-9][0-9]( |$)"`
+          selector = `{app="frontend"} |~ "^(GET|POST|PUT|PATCH|DELETE|HEAD|OPTIONS|CONNECT|TRACE|OTHER) route=/[^ ]+ status=[1-4][0-9][0-9]( |$)"`
           stage.template {
             source   = "level"
             template = `info`

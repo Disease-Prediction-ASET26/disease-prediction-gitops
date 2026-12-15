@@ -206,19 +206,24 @@ avoids privileged host log mounts. Alloy uses the `cluster`, `namespace`,
 `app`, and `container` labels; it drops pod names and UIDs to keep Loki label
 cardinality bounded.
 
-Before writing logs, Alloy redacts client IPs and request paths in the known
-frontend and Uvicorn access formats. Frontend access records with a known
-prefix but an unrecognized request format become a fixed placeholder. Frontend
-error lines with a recognized Nginx severity retain only that severity; this
-also removes paths that appear before the request field. Other frontend lines
-become a fixed placeholder. This hides startup and other unrecognized details.
-Alloy also filters common URLs, query strings, UUIDs, email addresses, bearer tokens, and
-named fields used for free text and identifiers. Recognized frontend access
-records retain only supported methods, status codes, and numeric Nginx request
-and upstream durations. Durations remain line fields, not Loki labels. The
-prediction telemetry dashboard shows their 5-minute p95 by namespace; request
-paths remain redacted. Backend and AI records can retain trace IDs for linking.
-The frontend also redacts invitation paths in Nginx before Alloy receives logs.
+Before writing logs, frontend Nginx maps request URIs to reviewed route
+templates, such as `/reports/:assessmentId`; it replaces unknown paths with
+`/unmatched`. Dynamic IDs, invitation tokens, query values, request bodies,
+headers, and client addresses are not written. Alloy accepts only the same
+finite route list and stores `route` as structured metadata, never as a Loki
+label. A malformed or unrecognized access record becomes a fixed placeholder.
+Frontend error lines with a recognized Nginx severity retain only that
+severity; other frontend lines also become fixed placeholders. Alloy filters
+common URLs, query strings, UUIDs, email addresses, bearer tokens, and named
+fields used for free text, names, phone numbers, addresses, birth dates, and
+raw identifiers. A request log may retain `actor_id` only in the backend's
+`usr_` plus 32 lowercase hexadecimal pseudonym form. Recognized access records
+retain supported methods, status codes, and numeric Nginx request and upstream
+durations. Durations and route templates remain line fields or structured
+metadata, not indexed labels. The frontend latency panel groups its rate-limited
+log sample by route and namespace; use backend request metrics for API latency
+and do not treat the frontend panel as an SLO measurement. Backend and AI
+records can retain trace IDs for linking.
 
 For recognized formats, Alloy adds a finite `level` value as Loki structured
 metadata, not an indexed label. It preserves backend levels and Nginx severity;
@@ -227,11 +232,11 @@ The AI pipeline preserves its fixed `INFO` and `ERROR` prefixes and marks 5xx
 records as `error`. Unrecognized formats get no guessed level. Loki explicitly
 allows structured metadata and level discovery.
 
-Pattern filters cannot guarantee removal of arbitrary unstructured clinical
-text, including text in backend audit failures and exception messages. Do not
-log request or response bodies or clinical data. Review new log formats
-before sending them to Loki. Fixing filters does not clean records already in Loki;
-they remain until its retention removes them. Grafana currently gives every
+Pattern filters cannot guarantee removal of names or clinical data written as
+unstructured prose, including text in backend audit failures and exception
+messages. Do not log request or response bodies or clinical data. Review new
+log formats before sending them to Loki. Fixing filters does not clean records
+already in Loki; they remain until retention removes them. Grafana currently gives every
 signed-in Authelia user the Viewer role, so anyone with Grafana access can read
 these logs.
 
@@ -556,6 +561,13 @@ limit, so a trace can exist without a matching log line.
 
 Grafana links Prometheus exemplars to Tempo and links trace IDs in logs to
 Tempo. Tempo's trace-to-logs link searches backend and AI logs by trace ID.
+Authenticated backend requests add a keyed pseudonymous actor value to server
+spans and request-scoped log correlation. It is derived from the Hanko subject
+with `DATA_ENCRYPTION_KEY`; raw subjects, names, email, and tokens are not
+exported. The pseudonym is not added to metric labels or resource attributes.
+It lets operators link sampled logs and traces for the same account while the
+key remains unchanged. Treat it as linkable personal data; traces expire after
+24 hours and Grafana access remains restricted.
 Use the development environment for synthetic end-to-end checks; do not create
 test assessments in production. Submit an invented-symptom assessment through
 an existing verified development account, then confirm the sampled trace has

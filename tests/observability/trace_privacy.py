@@ -182,9 +182,10 @@ def main():
                                            "attributes": [attribute("private", CANARY)]}],
                                 "attributes": [attribute("http.method", "POST"),
                                                attribute("http.request.method", "POST"),
-                                               attribute("http.status_code", "200"),
-                                               attribute("http.response.status_code", 204),
+                                               attribute("http.status_code", "500" if case == "be_production" else "200"),
+                                               attribute("http.response.status_code", 500 if case == "be_production" else 204),
                                                attribute("http.route", route),
+                                               attribute("exception.type", "IllegalStateException" if case == "be_production" else CANARY),
                                                attribute("url.full", CANARY),
                                                attribute("user.id", RAW_USER_ID)] + (
                                     [attribute("enduser.pseudo.id", ACTOR_PSEUDONYM)]
@@ -267,7 +268,7 @@ def main():
                         "http.response.status_code", "http.route",
                     }
                     if case == "be_production":
-                        expected_span_keys.add("enduser.pseudo.id")
+                        expected_span_keys.update({"enduser.pseudo.id", "exception.type"})
                     span_key_sets = sorted(
                         sorted(attribute_keys(span.get("attributes", []))) for span in spans
                     )
@@ -280,10 +281,12 @@ def main():
                     expected_attributes = {
                         "http.method": {"stringValue": "POST"},
                         "http.request.method": {"stringValue": "POST"},
-                        "http.status_code": {"stringValue": "200"},
-                        "http.response.status_code": {"intValue": "204"},
+                        "http.status_code": {"stringValue": "500" if case == "be_production" else "200"},
+                        "http.response.status_code": {"intValue": "500" if case == "be_production" else "204"},
                         "http.route": {"stringValue": route},
                     }
+                    if case == "be_production":
+                        expected_attributes["exception.type"] = {"stringValue": "IllegalStateException"}
                     for key, expected_value in expected_attributes.items():
                         if list(find_attributes(trace_data, key)) != [expected_value]:
                             raise RuntimeError(
