@@ -264,6 +264,43 @@ alloy:
           drop_counter_reason = "line_too_large_after_redaction"
         }
 
+        // Keep a finite log level as structured metadata, never as an indexed
+        // Loki label. Extract only from the app's fixed level prefix and
+        // reviewed 5xx record formats; other lines remain unclassified.
+        stage.match {
+          selector = `{app="ai"} |~ "^ERROR:"`
+          stage.template {
+            source   = "level"
+            template = `error`
+          }
+        }
+        stage.match {
+          selector = `{app="ai"} |~ "^INFO:"`
+          stage.template {
+            source   = "level"
+            template = `info`
+          }
+        }
+        stage.match {
+          selector = `{app="ai"} |~ "^INFO: .* status=5[0-9][0-9]( |$)"`
+          stage.template {
+            source   = "level"
+            template = `error`
+          }
+        }
+        stage.match {
+          selector = `{app="ai"} |~ "^INFO: .* 5[0-9][0-9] \\[details redacted\\]$"`
+          stage.template {
+            source   = "level"
+            template = `error`
+          }
+        }
+        stage.structured_metadata {
+          values = {
+            level = "level",
+          }
+        }
+
         stage.static_labels {
           values = {
             cluster = "proxmox",

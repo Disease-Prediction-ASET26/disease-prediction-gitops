@@ -309,6 +309,41 @@ alloy:
           drop_counter_reason = "line_too_large_after_redaction"
         }
 
+        // Keep a finite log level as structured metadata, never as an indexed
+        // Loki label. Extract only from reviewed safe formats; all other lines
+        // remain unclassified rather than guessing from message content.
+        stage.match {
+          selector = `{app="backend"}`
+          stage.regex {
+            expression = `^[0-9]{4}-[0-9]{2}-[0-9]{2}T[^ ]+ +(?P<level>TRACE|DEBUG|INFO|WARN|ERROR|FATAL|CRITICAL) +[0-9]+ --- \[[^]]+\] \[[^]]+\]`
+          }
+        }
+        stage.match {
+          selector = `{app="frontend"} |~ "^nginx \\[(emerg|alert|crit|error|warn|notice|info|debug)\\] \\[details redacted\\]$"`
+          stage.regex {
+            expression = `^nginx \[(?P<level>emerg|alert|crit|error|warn|notice|info|debug)\] \[details redacted\]$`
+          }
+        }
+        stage.match {
+          selector = `{app="frontend"} |~ "^(GET|POST|PUT|PATCH|DELETE|HEAD|OPTIONS|CONNECT|TRACE|OTHER) \\[path redacted\\] status=5[0-9][0-9]( |$)"`
+          stage.template {
+            source   = "level"
+            template = `error`
+          }
+        }
+        stage.match {
+          selector = `{app="frontend"} |~ "^(GET|POST|PUT|PATCH|DELETE|HEAD|OPTIONS|CONNECT|TRACE|OTHER) \\[path redacted\\] status=[1-4][0-9][0-9]( |$)"`
+          stage.template {
+            source   = "level"
+            template = `info`
+          }
+        }
+        stage.structured_metadata {
+          values = {
+            level = "level",
+          }
+        }
+
         stage.static_labels {
           values = {
             cluster = "oracle",

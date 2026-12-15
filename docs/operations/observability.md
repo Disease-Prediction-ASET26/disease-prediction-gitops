@@ -220,6 +220,13 @@ prediction telemetry dashboard shows their 5-minute p95 by namespace; request
 paths remain redacted. Backend and AI records can retain trace IDs for linking.
 The frontend also redacts invitation paths in Nginx before Alloy receives logs.
 
+For recognized formats, Alloy adds a finite `level` value as Loki structured
+metadata, not an indexed label. It preserves backend levels and Nginx severity;
+sanitized access records map 5xx to `error` and other valid statuses to `info`.
+The AI pipeline preserves its fixed `INFO` and `ERROR` prefixes and marks 5xx
+records as `error`. Unrecognized formats get no guessed level. Loki explicitly
+allows structured metadata and level discovery.
+
 Pattern filters cannot guarantee removal of arbitrary unstructured clinical
 text, including text in backend audit failures and exception messages. Do not
 log request or response bodies or clinical data. Review new log formats
