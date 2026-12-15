@@ -35,11 +35,18 @@ spec:
             - name: http
               containerPort: 8000
               protocol: TCP
+            - name: metrics
+              containerPort: 9464
+              protocol: TCP
           env:
             - name: DISEASE_MODEL_PATH
               value: /app/models/best.joblib
             - name: LOG_LEVEL
               value: info
+            - name: METRICS_PORT
+              value: "9464"
+            - name: TRACING_ENABLED
+              value: "false"
             - name: OMP_NUM_THREADS
               value: "2"
             - name: MKL_NUM_THREADS

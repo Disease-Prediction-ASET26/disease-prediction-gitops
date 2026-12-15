@@ -76,3 +76,12 @@ spec:
           annotations:
             summary: Production AI service is returning server errors
             description: At least five AI HTTP 5xx responses occurred in the last 15 minutes.
+        - alert: ProductionAiMetricsTargetMissing
+          expr: absent(up{job="ai",namespace="disease-prediction-prod",cluster="proxmox"})
+          for: 10m
+          labels:
+            severity: warning
+            cluster: proxmox
+          annotations:
+            summary: Production AI metrics target is missing
+            description: Prometheus has not scraped the production AI metrics endpoint. Check the ServiceMonitor, service, network policy, and rollout.

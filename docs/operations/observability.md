@@ -7,8 +7,9 @@ server or Prometheus Operator. Proxmox runs Prometheus, Alertmanager, the
 operator, the Loki chart 21.6.6 (image 3.7.11), the Tempo chart 3.2.2 (image
 3.1.2), and the Alloy chart 1.16.0 (image v1.22.0), with Grafana disabled.
 Proxmox Prometheus scrapes Oracle's
-exporters and Loki over Tailscale. The Oracle Agent sends selected kubelet
-cAdvisor metrics and GitHub Actions exporter metrics to Proxmox Prometheus.
+exporters and Loki over Tailscale. It also scrapes AI metrics in development
+and production. The Oracle Agent sends selected kubelet cAdvisor metrics and
+GitHub Actions exporter metrics to Proxmox Prometheus.
 Oracle Grafana queries Prometheus, Loki, and Tempo through Tailscale egress Services.
 Oracle Alloy sends frontend and backend logs to Proxmox Loki; Proxmox Alloy
 sends AI logs to the local Loki Service. See the
@@ -566,8 +567,9 @@ python3 tests/observability/trace_privacy.py
 ### Activate the development pilot
 
 Promote the instrumented backend and AI images to development before enabling
-their tracing configuration. The AI Deployment has one replica and uses
-`Recreate`, so its rollout briefly interrupts inference. Development backend
+their tracing configuration. The development and production AI Deployments each
+have one replica and use `Recreate`, so a rollout briefly interrupts inference.
+Development backend
 metrics use the private port 9091, and AI metrics use port 9464. The default
 trace sampling rate is 10 percent; metrics do not depend on sampling.
 
@@ -671,10 +673,17 @@ controlled email and authentication mail after setup or rotation. The
 Alertmanager ingress policy permits Prometheus to scrape both Alertmanager on
 TCP/9093 and its configuration reloader on TCP/8080.
 
-The current production images do not expose the new application metrics.
-Promote instrumented images only after the development pilot passes, then add
-the production scrape ports and missing-target alerts. Error-rate alerts have
-no samples until those metrics are available.
+The production AI metrics listener uses the private Service port 9464. Its
+ServiceMonitor target is
+`up{job="ai",namespace="disease-prediction-prod",cluster="proxmox"}`.
+`ProductionAiMetricsTargetMissing` alerts if Prometheus cannot scrape it for
+10 minutes. The metrics listener does not enable trace export.
+
+The production backend remains on an image that does not expose application
+metrics. Its next rollout also runs Flyway migrations V6–V9. Take and verify
+an encrypted production database backup first because no off-node PostgreSQL
+backup target is configured. Backend error-rate alerts have no samples until
+its metrics endpoint is deployed.
 
 ## Resource sizing
 
