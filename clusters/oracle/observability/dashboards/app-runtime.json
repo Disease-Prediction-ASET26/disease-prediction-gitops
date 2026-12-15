@@ -869,7 +869,7 @@
       "id": 120,
       "title": "Logs dropped \u00b7 1h",
       "type": "stat",
-      "description": "Estimated line drops from Alloy processing in the last hour, excluding successful frontend probes, aggregated by cluster, not environment. It does not include every downstream delivery failure. Missing metrics are unknown.",
+      "description": "Estimated line drops from Alloy processing in the last hour, grouped by cluster and drop-stage reason. The rate-limit counter is not labeled by environment or app; production and development limits are separate, and error lines can still be dropped during a burst. Downstream delivery failures are separate. Missing metrics are unknown.",
       "datasource": {
         "type": "prometheus",
         "uid": "prometheus"
@@ -929,11 +929,11 @@
             "uid": "prometheus"
           },
           "editorMode": "code",
-          "expr": "sum by (cluster) (increase(loki_process_dropped_lines_total{cluster=~\"oracle|proxmox\",reason!=\"frontend_successful_probe\"}[1h]))",
+          "expr": "sum by (cluster, reason) (increase(loki_process_dropped_lines_total{cluster=~\"oracle|proxmox\",reason!=\"frontend_successful_probe\"}[1h]))",
           "instant": true,
           "range": false,
           "refId": "A",
-          "legendFormat": "{{cluster}}"
+          "legendFormat": "{{cluster}} / {{reason}}"
         }
       ]
     },

@@ -48,7 +48,13 @@ spec:
             - name: MANAGEMENT_PORT
               value: "9091"
             - name: TRACING_ENABLED
-              value: "false"
+              value: "true"
+            - name: TRACING_SAMPLE_RATE
+              value: "0.1"
+            - name: DEPLOYMENT_ENVIRONMENT
+              value: production
+            - name: TRACING_ENDPOINT
+              value: http://oracle-alloy.monitoring.svc.cluster.local:4318/v1/traces
             - name: SPRING_DATASOURCE_USERNAME
               valueFrom:
                 secretKeyRef:
