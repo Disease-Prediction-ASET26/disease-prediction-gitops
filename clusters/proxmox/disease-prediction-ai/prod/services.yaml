@@ -12,6 +12,10 @@ spec:
       port: 8000
       targetPort: http
       protocol: TCP
+    - name: metrics
+      port: 9464
+      targetPort: metrics
+      protocol: TCP
 ---
 apiVersion: v1
 kind: Service

@@ -67,6 +67,17 @@ spec:
           annotations:
             summary: Production backend is returning server errors
             description: At least five backend HTTP 5xx responses occurred in the last 15 minutes.
+        - alert: ProductionBackendMetricsUnavailable
+          expr: |
+            count(up{job="oracle-backend",namespace="disease-prediction-prod",cluster="oracle"} == 1) < 2
+            or absent(up{job="oracle-backend",namespace="disease-prediction-prod",cluster="oracle"})
+          for: 10m
+          labels:
+            severity: warning
+            cluster: oracle
+          annotations:
+            summary: Production backend metrics are unavailable
+            description: Fewer than two production backend metrics targets have been scraped successfully for 10 minutes.
         - alert: AiServerErrors
           expr: sum(increase(prediction_http_requests_total{namespace="disease-prediction-prod",status="5xx"}[15m])) >= 5
           for: 5m
@@ -76,3 +87,14 @@ spec:
           annotations:
             summary: Production AI service is returning server errors
             description: At least five AI HTTP 5xx responses occurred in the last 15 minutes.
+        - alert: ProductionAiMetricsUnavailable
+          expr: |
+            up{job="ai",namespace="disease-prediction-prod",cluster="proxmox"} == 0
+            or absent(up{job="ai",namespace="disease-prediction-prod",cluster="proxmox"})
+          for: 10m
+          labels:
+            severity: warning
+            cluster: proxmox
+          annotations:
+            summary: Production AI metrics are unavailable
+            description: Prometheus has not scraped the production AI metrics endpoint successfully for 10 minutes. Check the ServiceMonitor, service, network policy, and rollout.
