@@ -10,6 +10,8 @@ tests:
         values: '0 0 0 0 0 0 0 0 0 0 0'
       - series: 'up{job="ai",namespace="disease-prediction-prod",cluster="proxmox",pod="ai-0"}'
         values: '1 1 1 1 1 1 1 1 1 1 1'
+      - series: 'prediction_http_requests_total{namespace="disease-prediction-prod",route="/predict",method="GET",status="2xx"}'
+        values: '0 0 0 0 0 0 0 0 0 0 0'
     alert_rule_test:
       - eval_time: 10m
         alertname: ProductionBackendMetricsUnavailable
@@ -30,6 +32,8 @@ tests:
         values: '1 1 1 1 1 1 1 1 1 1 1'
       - series: 'up{job="ai",namespace="disease-prediction-prod",cluster="proxmox",pod="ai-0"}'
         values: '1 1 1 1 1 1 1 1 1 1 1'
+      - series: 'prediction_http_requests_total{namespace="disease-prediction-prod",route="/predict",method="GET",status="2xx"}'
+        values: '0 0 0 0 0 0 0 0 0 0 0'
     alert_rule_test:
       - eval_time: 10m
         alertname: ProductionBackendMetricsUnavailable
@@ -52,6 +56,8 @@ tests:
         values: '1 1 1 1 1 1 1 1 1 1 1'
       - series: 'up{job="ai",namespace="disease-prediction-prod",cluster="proxmox",pod="ai-0"}'
         values: '0 0 0 0 0 0 0 0 0 0 0'
+      - series: 'http_server_requests_seconds_count{job="oracle-backend",namespace="disease-prediction-prod",uri="/api/assessments",method="POST",status="200"}'
+        values: '0 0 0 0 0 0 0 0 0 0 0'
     alert_rule_test:
       - eval_time: 10m
         alertname: ProductionBackendMetricsUnavailable
@@ -67,7 +73,7 @@ tests:
               pod: ai-0
             exp_annotations:
               summary: Production AI metrics are unavailable
-              description: Prometheus has not scraped the production AI metrics endpoint successfully for 10 minutes. Check the ServiceMonitor, service, network policy, and rollout.
+              description: Prometheus has not scraped production AI successfully or has not received its initialized request metrics for 10 minutes. Check the ServiceMonitor, service, network policy, and rollout.
 
   - interval: 1m
     alert_rule_test:
@@ -92,4 +98,47 @@ tests:
               namespace: disease-prediction-prod
             exp_annotations:
               summary: Production AI metrics are unavailable
-              description: Prometheus has not scraped the production AI metrics endpoint successfully for 10 minutes. Check the ServiceMonitor, service, network policy, and rollout.
+              description: Prometheus has not scraped production AI successfully or has not received its initialized request metrics for 10 minutes. Check the ServiceMonitor, service, network policy, and rollout.
+
+  - interval: 1m
+    input_series:
+      - series: 'up{job="oracle-backend",namespace="disease-prediction-prod",cluster="oracle",pod="backend-0"}'
+        values: '1 1 1 1 1 1 1 1 1 1 1'
+      - series: 'up{job="oracle-backend",namespace="disease-prediction-prod",cluster="oracle",pod="backend-1"}'
+        values: '1 1 1 1 1 1 1 1 1 1 1'
+      - series: 'up{job="ai",namespace="disease-prediction-prod",cluster="proxmox",pod="ai-0"}'
+        values: '1 1 1 1 1 1 1 1 1 1 1'
+      - series: 'http_server_requests_seconds_count{job="oracle-backend",namespace="disease-prediction-prod",uri="/api/assessments",method="POST",status="200"}'
+        values: '0 0 0 0 0 0 0 0 0 0 0'
+      - series: 'prediction_http_requests_total{namespace="disease-prediction-prod",route="/predict",method="GET",status="2xx"}'
+        values: '0 0 0 0 0 0 0 0 0 0 0'
+    alert_rule_test:
+      - eval_time: 10m
+        alertname: ProductionBackendMetricsUnavailable
+        exp_alerts: []
+      - eval_time: 10m
+        alertname: ProductionAiMetricsUnavailable
+        exp_alerts: []
+
+  - interval: 1m
+    input_series:
+      - series: 'up{job="oracle-backend",namespace="disease-prediction-prod",cluster="oracle",pod="backend-0"}'
+        values: '1 1 1 1 1 1 1 1 1 1 1'
+      - series: 'up{job="oracle-backend",namespace="disease-prediction-prod",cluster="oracle",pod="backend-1"}'
+        values: '1 1 1 1 1 1 1 1 1 1 1'
+      - series: 'up{job="ai",namespace="disease-prediction-prod",cluster="proxmox",pod="ai-0"}'
+        values: '1 1 1 1 1 1 1 1 1 1 1'
+      - series: 'http_server_requests_seconds_count{job="oracle-backend",namespace="disease-prediction-prod",uri="/api/assessments",method="POST",status="200"}'
+        values: '0 0 0 0 0 0 0 0 0 0 0'
+    alert_rule_test:
+      - eval_time: 10m
+        alertname: ProductionAiMetricsUnavailable
+        exp_alerts:
+          - exp_labels:
+              severity: warning
+              cluster: proxmox
+              job: ai
+              namespace: disease-prediction-prod
+            exp_annotations:
+              summary: Production AI metrics are unavailable
+              description: Prometheus has not scraped production AI successfully or has not received its initialized request metrics for 10 minutes. Check the ServiceMonitor, service, network policy, and rollout.

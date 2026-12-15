@@ -46,6 +46,12 @@ CASES = [
     ),
     (
         "email",
+        "alertname=ProductionAiMetricsUnavailable",
+        "severity=warning",
+        "namespace=disease-prediction-prod",
+    ),
+    (
+        "email",
         "alertname=HankoBackupStale",
         "severity=warning",
         "namespace=auth-system",

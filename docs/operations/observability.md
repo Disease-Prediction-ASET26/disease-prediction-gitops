@@ -742,7 +742,8 @@ The production AI metrics listener uses the private Service port 9464. Its
 ServiceMonitor target is
 `up{job="ai",namespace="disease-prediction-prod",cluster="proxmox"}`.
 `ProductionAiMetricsUnavailable` alerts if Prometheus has no successful scrape
-of the production target for 10 minutes. Production AI exports 10% of traces to
+or receives no initialized request metrics from the production target for 10
+minutes. Production AI exports 10% of traces to
 the local Proxmox Alloy receiver on port 4318; its NetworkPolicy permits only
 cluster DNS and that receiver for egress.
 
