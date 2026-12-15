@@ -103,6 +103,22 @@ def test_recreate_strategy(cluster):
         )
 
 
+def test_loki_level_discovery():
+    values = ROOT / "clusters/proxmox/observability/loki-values.yaml"
+    manifest = command(
+        "helm", "template", "proxmox-loki", "loki", "--repo",
+        "https://grafana-community.github.io/helm-charts", "--version", "21.6.6",
+        "-n", "monitoring", "-f", str(values),
+    ).stdout
+    for setting in ("allow_structured_metadata", "discover_log_levels"):
+        if not re.search(rf"(?m)^\s+{setting}: true$", manifest):
+            raise RuntimeError(f"Loki rendered config must enable {setting}")
+    if not re.search(r"(?m)^\s+schema: v13$", manifest) or not re.search(
+        r"(?m)^\s+store: tsdb$", manifest
+    ):
+        raise RuntimeError("Loki level metadata requires its active TSDB v13 schema")
+
+
 def test_cases(cluster):
     # Each file feeds one independently instantiated copy of the exact pipeline,
     # avoiding interactions with the production per-app rate limit.
@@ -126,6 +142,9 @@ def test_cases(cluster):
                 '"POST /private-path-canary?query-canary HTTP/1.1" 500 123 '
                 '"alice-canary@example.invalid" "bearer-canary" "fever-canary"',
                 ("POST", "500"), None),
+            "frontend_access_success": ("frontend", DEV_PREFIX +
+                '"GET /normal-event HTTP/1.1" 200 123 "-" "browser" "-"',
+                ("GET", "200"), None),
             "frontend_source_access": ("frontend", '- - - [14/Dec/2026:12:34:56 +0000] '
                 '"OTHER /private-path-canary?query-canary HTTP/1.1" 502 0 '
                 'request_time_s=0.0123 "-" upstream_status=502 upstream_time_s=0.0095',
@@ -263,6 +282,70 @@ def echo_entries(log):
         if component.startswith("loki.echo."):
             entries.setdefault(component.removeprefix("loki.echo."), []).append(parts.get("entry", ""))
     return entries
+
+
+def echo_structured_metadata(log):
+    metadata = {}
+    for line in log.splitlines():
+        if 'msg="received log entry"' not in line:
+            continue
+        parts = dict(part.split("=", 1) for part in shlex.split(line) if "=" in part)
+        component = parts.get("component_id", "")
+        if component.startswith("loki.echo."):
+            value = json.loads(parts.get("structured_metadata", "{}"))
+            metadata.setdefault(component.removeprefix("loki.echo."), []).append(value)
+    return metadata
+
+
+def echo_label_sets(log):
+    labels = {}
+    for line in log.splitlines():
+        if 'msg="received log entry"' not in line:
+            continue
+        parts = dict(part.split("=", 1) for part in shlex.split(line) if "=" in part)
+        component = parts.get("component_id", "")
+        if component.startswith("loki.echo."):
+            labels.setdefault(component.removeprefix("loki.echo."), []).append(parts.get("labels", ""))
+    return labels
+
+
+def expected_log_levels(cluster):
+    if cluster == "oracle":
+        return {
+            "spring_boot_warn": "WARN",
+            "spring_boot_error": "ERROR",
+            "frontend_access": "error",
+            "frontend_access_success": "info",
+            "frontend_source_access": "error",
+            "frontend_source_access_invalid_timings": "error",
+            "frontend_other": "error",
+            "frontend_error": "error",
+            "frontend_error_custom_method": "error",
+            "frontend_error_custom_underscore": "error",
+            "frontend_error_malformed_request": "error",
+            "frontend_error_unquoted_request": "error",
+            "frontend_error_directory": "error",
+            "probe_with_query": "info",
+        }
+    return {
+        "ai_access": "error",
+        "ai_failed_probe": "error",
+        "ai_completion": "info",
+        "ai_completion_error": "error",
+        "ai_exception": "error",
+    }
+
+
+def unclassified_log_level_cases(cluster):
+    if cluster == "oracle":
+        return {
+            "unmatched_format", "backend_audit", "backend_exception",
+            "frontend_malformed", "frontend_lowercase", "frontend_custom_uppercase",
+            "frontend_custom_method", "frontend_no_protocol", "frontend_unquoted",
+            "frontend_missing_prefix", "frontend_broken_timestamp", "frontend_body",
+            "frontend_credential",
+        }
+    return {"size_pre_redaction_boundary", "size_post_redaction_boundary", "size_expanded"}
 
 
 def dashboard_5xx_patterns():
@@ -435,6 +518,7 @@ def test_priority_survives_normal_budget(cluster, pipeline, image):
 
 def main():
     dashboard_patterns = dashboard_5xx_patterns()
+    test_loki_level_discovery()
     error_cases = {"probe_failure", "frontend_access", "frontend_source_access",
                    "frontend_source_access_invalid_timings", "frontend_other",
                    "ai_access", "ai_failed_probe", "ai_completion_error"}
@@ -484,11 +568,13 @@ def main():
                         "run", "/fixtures/config.alloy", "--server.http.listen-addr=0.0.0.0:12345",
                         "--storage.path=/tmp/alloy")
                 port = command("docker", "port", name, "12345").stdout.strip().rsplit(":", 1)[1]
-                entries, metrics = {}, ""
+                entries, metadata, labels, metrics = {}, {}, {}, ""
                 for _ in range(40):
                     time.sleep(0.5)
                     result = command("docker", "logs", name, check=False)
                     entries = echo_entries(result.stdout + result.stderr)
+                    metadata = echo_structured_metadata(result.stdout + result.stderr)
+                    labels = echo_label_sets(result.stdout + result.stderr)
                     try:
                         with urllib.request.urlopen(f"http://127.0.0.1:{port}/metrics", timeout=2) as r:
                             metrics = r.read().decode()
@@ -501,8 +587,11 @@ def main():
                            for case, (_, _, _, reason) in cases.items()):
                         break
                 errors = []
+                expected_levels = expected_log_levels(cluster)
                 for case, (_, _, expected, reason) in cases.items():
                     lines = entries.get(case, [])
+                    metadata_entries = metadata.get(case, [])
+                    label_entries = labels.get(case, [])
                     if reason is not None:
                         found = re.search(rf'^loki_process_dropped_lines_total\{{[^\n]*'
                                           rf'component_id="loki.process.{case}"[^\n]*'
@@ -530,6 +619,26 @@ def main():
                         errors.append(f"{case}: dashboard 5xx filters missed the sanitized record")
                     if case in success_cases and any(pattern.search(line) for pattern in dashboard_patterns):
                         errors.append(f"{case}: dashboard 5xx filters matched a success")
+                    if any(value not in {"debug", "info", "warn", "error", "critical", "fatal",
+                                         "TRACE", "DEBUG", "INFO", "WARN", "ERROR", "FATAL", "CRITICAL"}
+                           for item in metadata_entries for value in item.values()):
+                        errors.append(f"{case}: structured metadata contains an unbounded log level")
+                    if case in expected_levels and (
+                        len(metadata_entries) != 1 or
+                        metadata_entries[0].get("level") != expected_levels[case]
+                    ):
+                        errors.append(
+                            f"{case}: expected structured level {expected_levels[case]!r}, "
+                            f"got {metadata_entries!r}"
+                        )
+                    if case in unclassified_log_level_cases(cluster) and any(
+                        item.get("level") for item in metadata_entries
+                    ):
+                        errors.append(f"{case}: unrecognized format received a guessed log level")
+                    if any(re.search(r'(?:^|[,{]\s*)level=', item) for item in label_entries):
+                        errors.append(f"{case}: log level was added as an indexed label")
+                    if any(canary in json.dumps(item) for item in metadata_entries for canary in CANARIES):
+                        errors.append(f"{case}: sensitive canary survived in structured metadata")
                 if errors:
                     raise RuntimeError(f"{cluster}: " + "; ".join(errors))
                 print(f"{cluster}: {len(cases)} rendered-pipeline privacy and drop cases passed")
