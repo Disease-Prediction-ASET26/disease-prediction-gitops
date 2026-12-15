@@ -208,9 +208,10 @@ alloy:
         }
 
         // Treat every line with the Nginx access prefix as an access record.
-        // Only a known method and numeric status are emitted. Unknown request
-        // formats fail closed to a fixed message. Nginx errors keep only
-        // their severity; all other frontend lines also fail closed.
+        // Only a known method, numeric status, and validated numeric timings
+        // are emitted. Unknown request formats fail closed to a fixed
+        // message. Nginx errors keep only their severity; all other frontend
+        // lines also fail closed.
         stage.match {
           selector = `{app="frontend",container="frontend"}`
           stage.regex {
@@ -220,12 +221,15 @@ alloy:
             expression = `^[^ ]+ - .* \[[^]]+\] "(?P<safe_method>GET|POST|PUT|PATCH|DELETE|HEAD|OPTIONS|CONNECT|TRACE|OTHER) [^"]+ HTTP/[0-9.]+" (?P<safe_status>[1-5][0-9][0-9])(?: |$)`
           }
           stage.regex {
+            expression = `^[^ ]+ - .* \[[^]]+\] "(?:GET|POST|PUT|PATCH|DELETE|HEAD|OPTIONS|CONNECT|TRACE|OTHER) [^"]+ HTTP/[0-9.]+" [1-5][0-9][0-9] [0-9]+ request_time_s=(?P<safe_request_time>[0-9]+(?:[.][0-9]+)?)(?: "[^"]*"(?: upstream_status=(?P<safe_upstream_status>[1-5][0-9][0-9]))?(?: upstream_time_s=(?P<safe_upstream_time>[0-9]+(?:[.][0-9]+)?))?)?$`
+          }
+          stage.regex {
             expression = `\[(?P<nginx_error_level>emerg|alert|crit|error|warn|notice|info|debug)\]`
           }
           // Helm renders Alloy's Go template delimiters in this ConfigMap.
           stage.template {
             source   = "safe_frontend_line"
-            template = `{{ "{{" }} if .nginx_access {{ "}}" }}{{ "{{" }} if and .safe_method .safe_status {{ "}}" }}{{ "{{" }} .safe_method {{ "}}" }} [path redacted] status={{ "{{" }} .safe_status {{ "}}" }}{{ "{{" }} else {{ "}}" }}[unrecognized frontend access record]{{ "{{" }} end {{ "}}" }}{{ "{{" }} else if .nginx_error_level {{ "}}" }}nginx [{{ "{{" }} .nginx_error_level {{ "}}" }}] [details redacted]{{ "{{" }} else {{ "}}" }}[unrecognized frontend log record]{{ "{{" }} end {{ "}}" }}`
+            template = `{{ "{{" }} if .nginx_access {{ "}}" }}{{ "{{" }} if and .safe_method .safe_status {{ "}}" }}{{ "{{" }} .safe_method {{ "}}" }} [path redacted] status={{ "{{" }} .safe_status {{ "}}" }}{{ "{{" }} if .safe_request_time {{ "}}" }} request_time_s={{ "{{" }} .safe_request_time {{ "}}" }}{{ "{{" }} end {{ "}}" }}{{ "{{" }} if .safe_upstream_status {{ "}}" }} upstream_status={{ "{{" }} .safe_upstream_status {{ "}}" }}{{ "{{" }} end {{ "}}" }}{{ "{{" }} if .safe_upstream_time {{ "}}" }} upstream_time_s={{ "{{" }} .safe_upstream_time {{ "}}" }}{{ "{{" }} end {{ "}}" }}{{ "{{" }} else {{ "}}" }}[unrecognized frontend access record]{{ "{{" }} end {{ "}}" }}{{ "{{" }} else if .nginx_error_level {{ "}}" }}nginx [{{ "{{" }} .nginx_error_level {{ "}}" }}] [details redacted]{{ "{{" }} else {{ "}}" }}[unrecognized frontend log record]{{ "{{" }} end {{ "}}" }}`
           }
           stage.output {
             source = "safe_frontend_line"
@@ -323,7 +327,7 @@ alloy:
         // Each class has one burst token, so the 3 KiB output cap keeps the
         // combined worst-case burst below Loki's shared ingestion burst.
         stage.match {
-          selector = `{namespace="disease-prediction-prod"} |~ "^[0-9]{4}-[0-9]{2}-[0-9]{2}T[^ ]+ +(WARN|ERROR) +|^nginx \\[(emerg|alert|crit|error|warn)\\] \\[details redacted\\]|^(GET|POST|PUT|PATCH|DELETE|HEAD|OPTIONS|CONNECT|TRACE|OTHER) .* status=5[0-9]{2}$"`
+          selector = `{namespace="disease-prediction-prod"} |~ "^[0-9]{4}-[0-9]{2}-[0-9]{2}T[^ ]+ +(WARN|ERROR) +|^nginx \\[(emerg|alert|crit|error|warn)\\] \\[details redacted\\]|^(GET|POST|PUT|PATCH|DELETE|HEAD|OPTIONS|CONNECT|TRACE|OTHER) .* status=5[0-9]{2}( |$)"`
           pipeline_name = "production_priority_logs"
           stage.limit {
             rate                = 0.4
@@ -334,7 +338,7 @@ alloy:
           }
         }
         stage.match {
-          selector = `{namespace="disease-prediction-prod"} !~ "^[0-9]{4}-[0-9]{2}-[0-9]{2}T[^ ]+ +(WARN|ERROR) +|^nginx \\[(emerg|alert|crit|error|warn)\\] \\[details redacted\\]|^(GET|POST|PUT|PATCH|DELETE|HEAD|OPTIONS|CONNECT|TRACE|OTHER) .* status=5[0-9]{2}$"`
+          selector = `{namespace="disease-prediction-prod"} !~ "^[0-9]{4}-[0-9]{2}-[0-9]{2}T[^ ]+ +(WARN|ERROR) +|^nginx \\[(emerg|alert|crit|error|warn)\\] \\[details redacted\\]|^(GET|POST|PUT|PATCH|DELETE|HEAD|OPTIONS|CONNECT|TRACE|OTHER) .* status=5[0-9]{2}( |$)"`
           pipeline_name = "production_normal_logs"
           stage.limit {
             rate                = 0.2
@@ -345,7 +349,7 @@ alloy:
           }
         }
         stage.match {
-          selector = `{namespace="disease-prediction"} |~ "^[0-9]{4}-[0-9]{2}-[0-9]{2}T[^ ]+ +(WARN|ERROR) +|^nginx \\[(emerg|alert|crit|error|warn)\\] \\[details redacted\\]|^(GET|POST|PUT|PATCH|DELETE|HEAD|OPTIONS|CONNECT|TRACE|OTHER) .* status=5[0-9]{2}$"`
+          selector = `{namespace="disease-prediction"} |~ "^[0-9]{4}-[0-9]{2}-[0-9]{2}T[^ ]+ +(WARN|ERROR) +|^nginx \\[(emerg|alert|crit|error|warn)\\] \\[details redacted\\]|^(GET|POST|PUT|PATCH|DELETE|HEAD|OPTIONS|CONNECT|TRACE|OTHER) .* status=5[0-9]{2}( |$)"`
           pipeline_name = "development_priority_logs"
           stage.limit {
             rate                = 0.07
@@ -356,7 +360,7 @@ alloy:
           }
         }
         stage.match {
-          selector = `{namespace="disease-prediction"} !~ "^[0-9]{4}-[0-9]{2}-[0-9]{2}T[^ ]+ +(WARN|ERROR) +|^nginx \\[(emerg|alert|crit|error|warn)\\] \\[details redacted\\]|^(GET|POST|PUT|PATCH|DELETE|HEAD|OPTIONS|CONNECT|TRACE|OTHER) .* status=5[0-9]{2}$"`
+          selector = `{namespace="disease-prediction"} !~ "^[0-9]{4}-[0-9]{2}-[0-9]{2}T[^ ]+ +(WARN|ERROR) +|^nginx \\[(emerg|alert|crit|error|warn)\\] \\[details redacted\\]|^(GET|POST|PUT|PATCH|DELETE|HEAD|OPTIONS|CONNECT|TRACE|OTHER) .* status=5[0-9]{2}( |$)"`
           pipeline_name = "development_normal_logs"
           stage.limit {
             rate                = 0.03

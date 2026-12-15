@@ -25,12 +25,17 @@ class Handler(BaseHTTPRequestHandler):
             'loki_process_dropped_lines_total{component_id="loki.process.application_logs",reason="rate_limited"} 3',
             'otelcol_exporter_send_failed_spans_total{component_id="otelcol.exporter.otlphttp.tempo"} 4',
             'otelcol_exporter_enqueue_failed_spans_total{component_id="otelcol.exporter.otlphttp.tempo"} 5',
+            'otelcol_exporter_sent_spans_total{component_id="otelcol.exporter.otlphttp.tempo"} 6',
+            'otelcol_exporter_queue_size{component_id="otelcol.exporter.otlphttp.tempo"} 7',
+            'otelcol_exporter_queue_capacity{component_id="otelcol.exporter.otlphttp.tempo"} 32',
             'otelcol_receiver_failed_spans_total{component_id="otelcol.receiver.otlp.traces"} 6',
             'otelcol_receiver_refused_spans_total{component_id="otelcol.receiver.otlp.traces"} 7',
             'otelcol_receiver_failed_spans_total{component_id="another.receiver"} 8',
             'otelcol_receiver_refused_spans_total{component_id="another.receiver"} 9',
             'otelcol_receiver_accepted_spans_total{component_id="otelcol.receiver.otlp.traces"} 10',
-            'unrelated_metric{component_id="otelcol.receiver.otlp.traces"} 11',
+            'otelcol_processor_memory_limiter_accepted_spans_total{component_id="otelcol.processor.memory_limiter.traces"} 11',
+            'otelcol_processor_memory_limiter_refused_spans_total{component_id="otelcol.processor.memory_limiter.traces"} 12',
+            'unrelated_metric{component_id="otelcol.receiver.otlp.traces"} 13',
         ]
         self.send_response(200)
         self.send_header("Content-Type", "text/plain; version=0.0.4; charset=utf-8")
@@ -115,8 +120,14 @@ def main():
                 "loki_process_dropped_lines_total": 3,
                 "otelcol_exporter_send_failed_spans_total": 4,
                 "otelcol_exporter_enqueue_failed_spans_total": 5,
+                "otelcol_exporter_sent_spans_total": 6,
+                "otelcol_exporter_queue_size": 7,
+                "otelcol_exporter_queue_capacity": 32,
                 "otelcol_receiver_failed_spans_total": 6,
                 "otelcol_receiver_refused_spans_total": 7,
+                "otelcol_receiver_accepted_spans_total": 10,
+                "otelcol_processor_memory_limiter_accepted_spans_total": 11,
+                "otelcol_processor_memory_limiter_refused_spans_total": 12,
             }
             for metric, value in expected.items():
                 result = query(prom_port, metric)
@@ -124,7 +135,7 @@ def main():
                     raise RuntimeError(f"Unexpected retained series for {metric}")
                 if {r["metric"]["cluster"] for r in result} != {"oracle", "proxmox"}:
                     raise RuntimeError(f"Missing cluster label for {metric}")
-            for metric in ("otelcol_receiver_accepted_spans_total", "unrelated_metric"):
+            for metric in ("unrelated_metric",):
                 if query(prom_port, metric):
                     raise RuntimeError(f"Unexpected metric retained: {metric}")
             print("Both Alloy scrape rules retain only the expected synthetic series")

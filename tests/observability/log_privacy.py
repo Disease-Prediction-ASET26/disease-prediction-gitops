@@ -127,8 +127,15 @@ def test_cases(cluster):
                 '"alice-canary@example.invalid" "bearer-canary" "fever-canary"',
                 ("POST", "500"), None),
             "frontend_source_access": ("frontend", '- - - [14/Dec/2026:12:34:56 +0000] '
-                '"OTHER /api/[redacted] HTTP/1.1" 502 0 "-" upstream_status=502',
-                ("OTHER", "status=502"), None),
+                '"OTHER /private-path-canary?query-canary HTTP/1.1" 502 0 '
+                'request_time_s=0.0123 "-" upstream_status=502 upstream_time_s=0.0095',
+                ("OTHER", "status=502", "request_time_s=0.0123",
+                 "upstream_status=502", "upstream_time_s=0.0095"), None),
+            "frontend_source_access_invalid_timings": (
+                "frontend", '- - - [14/Dec/2026:12:34:56 +0000] '
+                '"GET /private-path-canary?query-canary HTTP/1.1" 502 0 '
+                'request_time_s=0.0123oops "-" upstream_status=502 upstream_time_s=bogus',
+                ("GET", "status=502"), None),
             "frontend_malformed": ("frontend", '192.0.2.10 - patient-canary '
                 '[14/Dec/2026:12:34:56 +0000] '
                 '"GET /private-path-canary?query-canary HTTP/1.1" invalid-status',
@@ -296,6 +303,15 @@ def priority_flood_cases(cluster):
                 '503 123 "alice-canary@example.invalid" "bearer-canary" "fever-canary"',
                 "status=503",
             ),
+            "frontend_source_5xx_priority": (
+                "frontend", "disease-prediction-prod",
+                '- - - [14/Dec/2026:12:34:56 +0000] '
+                '"GET /normal-event HTTP/1.1" 200 123 request_time_s=0.010 "-"',
+                '- - - [14/Dec/2026:12:34:56 +0000] '
+                '"POST /private-path-canary?query-canary HTTP/1.1" 503 123 '
+                'request_time_s=0.012 "-" upstream_status=503 upstream_time_s=0.011',
+                "status=503",
+            ),
             "frontend_nginx_warn_priority": (
                 "frontend", "disease-prediction-prod",
                 DEV_PREFIX + '"GET /normal-event HTTP/1.1" 200 123 "browser"',
@@ -313,6 +329,12 @@ def priority_flood_cases(cluster):
         "ai_5xx_priority": (
             "ai", "disease-prediction-prod", normal_ai,
             'INFO: request completed method=POST route=/predict status=500 '
+            'error=true patient_id=patient-canary text="fever-canary"',
+            "status=500",
+        ),
+        "ai_disease_lookup_5xx_priority": (
+            "ai", "disease-prediction-prod", normal_ai,
+            'INFO: request completed method=GET route=/diseases/{name} status=500 '
             'error=true patient_id=patient-canary text="fever-canary"',
             "status=500",
         ),
@@ -392,7 +414,7 @@ def test_priority_survives_normal_budget(cluster, pipeline, image):
                 if len(normal_lines) != 1:
                     errors.append(f"{case}: expected only the first normal line, got {len(normal_lines)}")
                 if len(priority_lines) != 1:
-                    errors.append(f"{case}: reserved priority line did not survive the normal flood")
+                    errors.append(f"{case}: reserved priority line did not survive the normal flood; observed={lines!r}")
                 if any(canary in line for line in lines for canary in CANARIES):
                     errors.append(f"{case}: sensitive canary survived priority processing")
                 dropped = re.search(
@@ -413,7 +435,9 @@ def test_priority_survives_normal_budget(cluster, pipeline, image):
 
 def main():
     dashboard_patterns = dashboard_5xx_patterns()
-    error_cases = {"probe_failure", "frontend_access", "frontend_source_access", "frontend_other", "ai_access", "ai_failed_probe", "ai_completion_error"}
+    error_cases = {"probe_failure", "frontend_access", "frontend_source_access",
+                   "frontend_source_access_invalid_timings", "frontend_other",
+                   "ai_access", "ai_failed_probe", "ai_completion_error"}
     success_cases = {"probe_with_query", "ai_completion"}
     fail_closed_cases = {"frontend_malformed", "frontend_lowercase", "frontend_custom_uppercase",
                          "frontend_custom_method", "frontend_no_protocol", "frontend_unquoted"}

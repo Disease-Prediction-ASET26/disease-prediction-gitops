@@ -41,6 +41,9 @@ spec:
             group_interval: 2h
             repeat_interval: 24h
             routes:
+              # Keep generic TargetDown visible in Grafana without emailing
+              # for every non-production scrape. Production services and the
+              # trace path have focused availability alerts below.
               - receiver: discard
                 matchers: ['alertname="Watchdog"']
               - receiver: discard
@@ -55,7 +58,7 @@ spec:
               - receiver: email
                 matchers:
                   - 'severity="warning"'
-                  - 'alertname=~"^(BackendServerErrors|AiServerErrors|ProductionBackendMetricsUnavailable|ProductionAiMetricsUnavailable|HankoBackupStale|AlloyTraceExportFailing|AlloyTraceReceiverFailing|AlertmanagerFailedToSendAlerts|AlertmanagerClusterFailedToSendAlerts)$"'
+                  - 'alertname=~"^(BackendServerErrors|AiServerErrors|ProductionBackendMetricsUnavailable|ProductionAiMetricsUnavailable|AlloyMetricsUnavailable|TempoMetricsUnavailable|HankoBackupStale|AlloyTraceExportFailing|AlloyTraceReceiverFailing|AlertmanagerFailedToSendAlerts|AlertmanagerClusterFailedToSendAlerts)$"'
                 group_interval: 6h
               - receiver: email
                 matchers:
@@ -66,7 +69,7 @@ spec:
               - receiver: email
                 matchers:
                   - 'severity="warning"'
-                  - 'alertname=~"^(TargetDown|KubeNodeNotReady|KubeNodeUnreachable|KubePersistentVolumeFillingUp|KubePersistentVolumeInodesFillingUp|NodeFilesystemSpaceFillingUp|NodeFilesystemFilesFillingUp|NodeFilesystemAlmostOutOfSpace|NodeFilesystemAlmostOutOfFiles|NodeMemoryHighUtilization|PrometheusTargetLimitHit|PrometheusLabelLimitHit|PrometheusScrapeBodySizeLimitHit|PrometheusScrapeSampleLimitHit|PrometheusNotificationQueueRunningFull|PrometheusNotConnectedToAlertmanagers|PrometheusErrorSendingAlertsToSomeAlertmanagers|ConfigReloaderSidecarErrors|AlertmanagerClusterFailedPeers|PrometheusOperatorReconcileErrors|PrometheusOperatorSyncFailed|KubeAPIErrorBudgetBurn)$"'
+                  - 'alertname=~"^(KubeNodeNotReady|KubeNodeUnreachable|KubePersistentVolumeFillingUp|KubePersistentVolumeInodesFillingUp|NodeFilesystemSpaceFillingUp|NodeFilesystemFilesFillingUp|NodeFilesystemAlmostOutOfSpace|NodeFilesystemAlmostOutOfFiles|NodeMemoryHighUtilization|PrometheusTargetLimitHit|PrometheusLabelLimitHit|PrometheusScrapeBodySizeLimitHit|PrometheusScrapeSampleLimitHit|PrometheusNotificationQueueRunningFull|PrometheusNotConnectedToAlertmanagers|PrometheusErrorSendingAlertsToSomeAlertmanagers|ConfigReloaderSidecarErrors|AlertmanagerClusterFailedPeers|PrometheusOperatorReconcileErrors|PrometheusOperatorSyncFailed|KubeAPIErrorBudgetBurn)$"'
                 group_interval: 6h
           receivers:
             - name: discard

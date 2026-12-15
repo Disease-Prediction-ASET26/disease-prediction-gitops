@@ -9,6 +9,34 @@ spec:
   groups:
     - name: prediction-telemetry
       rules:
+        - alert: AlloyMetricsUnavailable
+          expr: |
+            (
+              up{job="oracle-alloy",cluster="oracle"} == 0
+              or absent(up{job="oracle-alloy",cluster="oracle"})
+            )
+            or
+            (
+              up{job="proxmox-alloy",cluster="proxmox"} == 0
+              or absent(up{job="proxmox-alloy",cluster="proxmox"})
+            )
+          for: 10m
+          labels:
+            severity: warning
+          annotations:
+            summary: Alloy telemetry metrics are unavailable
+            description: Prometheus has not scraped one of the Alloy telemetry collectors successfully for 10 minutes. Check the collector and its cluster-local monitoring path.
+        - alert: TempoMetricsUnavailable
+          expr: |
+            up{job="tempo",cluster="proxmox",namespace="monitoring"} == 0
+            or absent(up{job="tempo",cluster="proxmox",namespace="monitoring"})
+          for: 10m
+          labels:
+            severity: warning
+            cluster: proxmox
+          annotations:
+            summary: Tempo metrics are unavailable
+            description: Prometheus has not scraped Tempo successfully for 10 minutes. Check the Tempo pod, service, and monitoring scrape path.
         - alert: GitHubActionsExporterScrapeFailed
           expr: |
             up{job="oracle-github-actions",cluster="oracle"} == 0
@@ -19,7 +47,7 @@ spec:
             cluster: oracle
           annotations:
             summary: GitHub Actions exporter metrics are unavailable
-            description: Check the exporter, Oracle Prometheus Agent and remote write. A scrape above the 5000-sample limit is rejected in full.
+            description: Check the exporter, Oracle Prometheus Agent and remote write. The bounded scrape sample limit rejects an oversized scrape in full.
         - alert: AlloyTraceExportFailing
           expr: |
             (
@@ -52,12 +80,18 @@ spec:
                 increase(otelcol_receiver_refused_spans_total{job=~"oracle-alloy|proxmox-alloy",component_id="otelcol.receiver.otlp.traces"}[5m])
               ) > 0
             )
+            or
+            (
+              sum by (cluster) (
+                increase(otelcol_processor_memory_limiter_refused_spans_total{job=~"oracle-alloy|proxmox-alloy",component_id=~"otelcol[.]processor[.]memory_limiter([.]traces)?"}[5m])
+              ) > 0
+            )
           for: 10m
           labels:
             severity: warning
           annotations:
             summary: Alloy trace receivers are failing repeatedly
-            description: Trace receipt or processing has failed or been refused repeatedly. Check Alloy memory, logs, and downstream components.
+            description: Trace receipt or processing has failed, or the memory limiter has refused spans repeatedly. Check Alloy memory, logs, and downstream components.
         - alert: BackendServerErrors
           expr: sum(increase(http_server_requests_seconds_count{job="oracle-backend",namespace="disease-prediction-prod",status=~"5.."}[15m])) >= 5
           for: 5m

@@ -161,13 +161,13 @@ tests:
               severity: warning
             exp_annotations:
               summary: Alloy trace receivers are failing repeatedly
-              description: Trace receipt or processing has failed or been refused repeatedly. Check Alloy memory, logs, and downstream components.
+              description: Trace receipt or processing has failed, or the memory limiter has refused spans repeatedly. Check Alloy memory, logs, and downstream components.
           - exp_labels:
               cluster: proxmox
               severity: warning
             exp_annotations:
               summary: Alloy trace receivers are failing repeatedly
-              description: Trace receipt or processing has failed or been refused repeatedly. Check Alloy memory, logs, and downstream components.
+              description: Trace receipt or processing has failed, or the memory limiter has refused spans repeatedly. Check Alloy memory, logs, and downstream components.
 
   - name: Both receiver counters can share labels without a duplicate series error
     interval: 1m
@@ -185,7 +185,7 @@ tests:
               severity: warning
             exp_annotations:
               summary: Alloy trace receivers are failing repeatedly
-              description: Trace receipt or processing has failed or been refused repeatedly. Check Alloy memory, logs, and downstream components.
+              description: Trace receipt or processing has failed, or the memory limiter has refused spans repeatedly. Check Alloy memory, logs, and downstream components.
 
   - name: Receiver alert clears when failures stop
     interval: 1m
@@ -201,10 +201,29 @@ tests:
               severity: warning
             exp_annotations:
               summary: Alloy trace receivers are failing repeatedly
-              description: Trace receipt or processing has failed or been refused repeatedly. Check Alloy memory, logs, and downstream components.
+              description: Trace receipt or processing has failed, or the memory limiter has refused spans repeatedly. Check Alloy memory, logs, and downstream components.
       - eval_time: 26m
         alertname: AlloyTraceReceiverFailing
         exp_alerts: []
+
+  - name: Sustained memory-limiter refusals alert per cluster
+    interval: 1m
+    input_series:
+      - series: 'otelcol_processor_memory_limiter_refused_spans_total{job="proxmox-alloy",cluster="proxmox",component_id="otelcol.processor.memory_limiter.traces"}'
+        values: '0+1x30'
+    alert_rule_test:
+      - eval_time: 10m
+        alertname: AlloyTraceReceiverFailing
+        exp_alerts: []
+      - eval_time: 12m
+        alertname: AlloyTraceReceiverFailing
+        exp_alerts:
+          - exp_labels:
+              cluster: proxmox
+              severity: warning
+            exp_annotations:
+              summary: Alloy trace receivers are failing repeatedly
+              description: Trace receipt or processing has failed, or the memory limiter has refused spans repeatedly. Check Alloy memory, logs, and downstream components.
 
   - name: No receiver series does not alert
     interval: 1m
@@ -230,4 +249,4 @@ tests:
               severity: warning
             exp_annotations:
               summary: Alloy trace receivers are failing repeatedly
-              description: Trace receipt or processing has failed or been refused repeatedly. Check Alloy memory, logs, and downstream components.
+              description: Trace receipt or processing has failed, or the memory limiter has refused spans repeatedly. Check Alloy memory, logs, and downstream components.

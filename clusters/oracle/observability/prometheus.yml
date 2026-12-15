@@ -71,8 +71,9 @@ scrape_configs:
         regex: container_cpu_usage_seconds_total|container_memory_working_set_bytes|container_network_(receive|transmit)_(bytes|errors|packets_dropped)_total
   - job_name: oracle-github-actions
     scrape_interval: 60s
-    # This limit rejects the complete scrape if retained samples exceed it.
-    sample_limit: 5000
+    # Keep the scrape bounded with headroom above the observed 5170-sample peak.
+    # Generic runtime metrics are dropped to leave additional headroom.
+    sample_limit: 10000
     static_configs:
       - targets:
           - github-actions-exporter.monitoring.svc.cluster.local:9101
@@ -80,16 +81,18 @@ scrape_configs:
           cluster: oracle
     metric_relabel_configs:
       # Only accept workflow metrics from the configured organization, so
-      # removing org cannot merge series from different organizations.
+      # removing org cannot merge series from different organizations. Drop
+      # generic Go/process/HTTP handler metrics; Prometheus scrape health
+      # already covers exporter availability without retaining those series.
       - action: keep
         source_labels: [__name__, org]
-        regex: '(workflow_status_count|workflow_job_status_count|workflow_job_duration_seconds_total|workflow_execution_time_seconds_bucket|workflow_job_duration_seconds_bucket);Disease-Prediction-ASET26|(ghactions_exporter_build_info|go_.*|process_.*|promhttp_.*);'
+        regex: '(workflow_status_count|workflow_job_status_count|workflow_job_duration_seconds_total|workflow_execution_time_seconds_bucket|workflow_job_duration_seconds_bucket);Disease-Prediction-ASET26|ghactions_exporter_build_info;'
       # Keep all-branch status and duration counters. Histograms are costly;
       # retain only the workflow and queued-job buckets used by the dashboard
       # for the base branches and runs that have no branch.
       - action: keep
         source_labels: [__name__, branch, state]
-        regex: '(workflow_status_count|workflow_job_status_count|workflow_job_duration_seconds_total|ghactions_exporter_build_info|go_.*|process_.*|promhttp_.*);.*;.*|workflow_execution_time_seconds_bucket;(main|develop|);.*|workflow_job_duration_seconds_bucket;(main|develop|);queued'
+        regex: '(workflow_status_count|workflow_job_status_count|workflow_job_duration_seconds_total|ghactions_exporter_build_info);.*;.*|workflow_execution_time_seconds_bucket;(main|develop|);.*|workflow_job_duration_seconds_bucket;(main|develop|);queued'
       - action: labeldrop
         regex: '^org$'
   - job_name: oracle-alloy
@@ -103,4 +106,4 @@ scrape_configs:
         source_labels:
           - __name__
           - component_id
-        regex: 'loki_process_dropped_lines_(total|by_label_total);.*|otelcol_exporter_(enqueue_failed_spans|send_failed_spans)_total;otelcol[.]exporter[.]otlphttp[.]tempo|otelcol_receiver_(failed_spans|refused_spans)_total;otelcol[.]receiver[.]otlp[.]traces'
+        regex: 'loki_process_dropped_lines_(total|by_label_total);.*|otelcol_exporter_(enqueue_failed_spans|send_failed_spans)_total;otelcol[.]exporter[.]otlphttp[.]tempo|otelcol_exporter_sent_spans_total;otelcol[.]exporter[.]otlphttp[.]tempo|otelcol_exporter_queue_(size|capacity);otelcol[.]exporter[.]otlphttp[.]tempo|otelcol_receiver_(accepted_spans|failed_spans|refused_spans)_total;otelcol[.]receiver[.]otlp[.]traces|otelcol_processor_memory_limiter_(accepted|refused)_spans_total;otelcol[.]processor[.]memory_limiter([.]traces)?'
