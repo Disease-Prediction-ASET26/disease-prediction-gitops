@@ -474,12 +474,16 @@ ESO to refresh secrets. Save periodic Raft snapshots to encrypted storage:
 vault operator raft snapshot save /secure/path/proxmox-vault.snap
 ```
 
-No off-node PostgreSQL backup target is configured. The 10 GiB database PVC
-and 1 GiB Vault PVC use the VM's local disk, and the `local-path` StorageClass
-does not support volume expansion. Before storing data that must survive VM
-or disk loss, choose an off-node backup destination and configure a retention
-policy. Keep a separate copy of the Vault unseal key; a Vault snapshot does
-not replace it.
+No automated off-node PostgreSQL backup target is configured. The
+10 GiB database PVC and 1 GiB Vault PVC use the VM's local disk, and the
+`local-path` StorageClass does not support volume expansion. The production
+app database has a separate one-time encrypted backup procedure, including
+the current post-migration baseline; see the
+[production app database backup guide](prod-app-backup.md). It is not a
+cluster backup or disaster-recovery plan. Before storing data that must
+survive VM or disk loss, choose an off-node backup destination and configure
+a retention policy. Keep a separate copy of the Vault unseal key; a Vault
+snapshot does not replace it.
 
 ## Stop or remove data services
 

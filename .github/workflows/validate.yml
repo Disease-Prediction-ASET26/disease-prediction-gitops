@@ -30,6 +30,8 @@ jobs:
           python3 tests/observability/test_github_exporter.py
           python3 tests/observability/test_trace_export_alert.py
           python3 tests/observability/test_alloy_scrape.py
+      - name: Test production database backup safeguards
+        run: python3 tests/prod-app-backup/test_backup.py
       - name: Test rendered Alloy log privacy
         run: |
           helm repo add grafana https://grafana.github.io/helm-charts

@@ -162,6 +162,12 @@ starts. The optional bootstrap ExternalSecret must also be ready before use.
 
 ## Review and deploy changes
 
+Before a production backend release that can apply database migrations, create
+and verify the one-time production database backup by following the
+[production app database backup guide](prod-app-backup.md). The backup must be
+ready before the new backend starts. Coordinate a write pause for the backup
+and migration window if rollback must not discard newer records.
+
 Application CI builds and scans immutable images for AMD64 and ARM64. Each
 service has an independent strict SemVer version. Bump the version in the
 service's source file when publishing changed production content:

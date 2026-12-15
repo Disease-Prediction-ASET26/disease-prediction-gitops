@@ -18,6 +18,7 @@ Workstation setup below applies to both clusters.
 | Check Argo CD sync or access its UI | [Argo CD](argocd.md) |
 | Sync secrets from OCI Vault | [Secrets](secrets.md) |
 | Operate the Disease Prediction dev and production workloads | [Disease Prediction](disease-prediction.md) |
+| Create a one-time production app database backup | [Production app database backup](prod-app-backup.md) |
 | Manage local PostgreSQL, cross-cluster access, and Vault secrets | [Proxmox data services](proxmox-data-services.md) |
 | Manage infrastructure login and passkeys | [Authelia](authelia.md) |
 | Integrate or operate app authentication | [Hanko](hanko.md) |

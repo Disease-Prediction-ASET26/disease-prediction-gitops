@@ -30,6 +30,12 @@ flowchart LR
 - Check the OCI boot-volume backup in the Console. Terraform creates one
   baseline backup, not a recurring schedule. Verify its age and restore status;
   do not rely on it as an application-consistent data backup.
+- The production app database has no recurring off-node backup configured.
+  The one-time encrypted post-migration baseline described in the
+  [production app database backup guide](prod-app-backup.md) is only a
+  recovery point for schema V1–V9; it does not restore the live database or
+  replace a disaster-recovery backup. Do not start the app until its data
+  recovery plan is known.
 
 ## Restore Terraform access
 
@@ -158,6 +164,15 @@ records one full boot-volume backup, which is not an application-consistent
 database backup. Authelia's runbook documents a quiesced off-VM backup and
 restore. Its account database and encryption keys remain in OCI Vault, but
 users must register passkeys again if the SQLite data is lost.
+
+The Disease Prediction production database is a separate CloudNativePG
+database on Proxmox local storage. Its one-time backup is encrypted and
+operator-created, but no scheduled off-node PostgreSQL backup or tested
+production cutover procedure is configured. For a future schema migration, use the
+[production app database backup guide](prod-app-backup.md) before deploying the
+new backend. For VM, disk, or cluster recovery, do not assume that copy exists
+or is current; first establish the encrypted backup destination, retention,
+matching backend key access, and restore procedure.
 
 Before merging another stateful workload, its operations guide must name the
 PVC and storage class, a consistent backup method, an off-VM destination,
