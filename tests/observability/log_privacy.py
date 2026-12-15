@@ -136,23 +136,31 @@ def test_cases(cluster):
                 ("GET", "503"), None),
             "probe_with_query": ("frontend", DEV_PREFIX +
                 '"GET /index.html?query-canary HTTP/1.1" 200 123 "kube-probe/1.33"',
-                ("GET", "200"), None),
+                ("[unrecognized frontend access record]",), None),
             "frontend_access": ("frontend", '192.0.2.10 - patient-canary '
                 '[14/Dec/2026:12:34:56 +0000] '
-                '"POST /private-path-canary?query-canary HTTP/1.1" 500 123 '
+                '"POST /reports/:assessmentId HTTP/1.1" 500 123 '
                 '"alice-canary@example.invalid" "bearer-canary" "fever-canary"',
                 ("POST", "500"), None),
             "frontend_access_success": ("frontend", DEV_PREFIX +
-                '"GET /normal-event HTTP/1.1" 200 123 "-" "browser" "-"',
+                '"GET /reports HTTP/1.1" 200 123 "-" "browser" "-"',
                 ("GET", "200"), None),
+            "frontend_report_route": ("frontend", DEV_PREFIX +
+                '"GET /reports/:assessmentId HTTP/1.1" 200 123 "-" "browser" "-"',
+                ("GET", "200"), None),
+            "frontend_unrecognized_dynamic_route": (
+                "frontend", DEV_PREFIX +
+                '"CUSTOM-METHOD /reports/550e8400-e29b-41d4-a716-446655440000?query-canary '
+                'HTTP/1.1" 200 123 "-" "browser" "-"',
+                ("[unrecognized frontend access record]",), None),
             "frontend_source_access": ("frontend", '- - - [14/Dec/2026:12:34:56 +0000] '
-                '"OTHER /private-path-canary?query-canary HTTP/1.1" 502 0 '
+                '"OTHER /reports/:assessmentId HTTP/1.1" 502 0 '
                 'request_time_s=0.0123 "-" upstream_status=502 upstream_time_s=0.0095',
                 ("OTHER", "status=502", "request_time_s=0.0123",
                  "upstream_status=502", "upstream_time_s=0.0095"), None),
             "frontend_source_access_invalid_timings": (
                 "frontend", '- - - [14/Dec/2026:12:34:56 +0000] '
-                '"GET /private-path-canary?query-canary HTTP/1.1" 502 0 '
+                '"GET /reports/:assessmentId HTTP/1.1" 502 0 '
                 'request_time_s=0.0123oops "-" upstream_status=502 upstream_time_s=bogus',
                 ("GET", "status=502"), None),
             "frontend_malformed": ("frontend", '192.0.2.10 - patient-canary '
@@ -160,7 +168,7 @@ def test_cases(cluster):
                 '"GET /private-path-canary?query-canary HTTP/1.1" invalid-status',
                 ("[unrecognized frontend access record]",), None),
             "frontend_other": ("frontend", DEV_PREFIX +
-                '"OTHER /private-path-canary?query-canary HTTP/1.1" 500 123 "browser"',
+                '"OTHER /reports/:assessmentId HTTP/1.1" 500 123 "browser"',
                 ("OTHER", "status=500"), None),
             "frontend_lowercase": ("frontend", DEV_PREFIX +
                 '"get /private-path-canary?query-canary HTTP/1.1" 200 123 "browser"',
@@ -250,7 +258,7 @@ def test_cases(cluster):
             'error=false trace_id='
             + TRACE_ID + ' span_id=' + SPAN_ID + ' patient_id=patient-canary '
             'text="fever-canary with spaces"', ("POST", "200", TRACE_ID, SPAN_ID), None),
-        "ai_completion_error": ("ai", 'INFO: request completed method=POST route=/predict '
+        "ai_completion_error": ("ai", 'ERROR: request completed method=POST route=/predict '
             'status=500 error=true trace_id=' + TRACE_ID
             + ' span_id=' + SPAN_ID, ("POST", "500", TRACE_ID, SPAN_ID), None),
         "ai_exception": ("ai", 'ERROR: ASGI operation failed type=RuntimeError location=api.py:123',
@@ -309,6 +317,17 @@ def echo_label_sets(log):
     return labels
 
 
+def parse_echo_labels(value):
+    pairs = re.findall(
+        r'"?([A-Za-z_][A-Za-z0-9_.-]*)"?\s*[:=]\s*"((?:\\.|[^"\\])*)"',
+        value,
+    )
+    labels = dict(pairs)
+    if not pairs or len(labels) != len(pairs):
+        raise RuntimeError(f"cannot parse unique labels from Alloy echo output: {value!r}")
+    return labels
+
+
 def expected_log_levels(cluster):
     if cluster == "oracle":
         return {
@@ -316,6 +335,8 @@ def expected_log_levels(cluster):
             "spring_boot_error": "ERROR",
             "frontend_access": "error",
             "frontend_access_success": "info",
+            "frontend_report_route": "info",
+            "probe_failure": "error",
             "frontend_source_access": "error",
             "frontend_source_access_invalid_timings": "error",
             "frontend_other": "error",
@@ -325,7 +346,6 @@ def expected_log_levels(cluster):
             "frontend_error_malformed_request": "error",
             "frontend_error_unquoted_request": "error",
             "frontend_error_directory": "error",
-            "probe_with_query": "info",
         }
     return {
         "ai_access": "error",
@@ -343,9 +363,23 @@ def unclassified_log_level_cases(cluster):
             "frontend_malformed", "frontend_lowercase", "frontend_custom_uppercase",
             "frontend_custom_method", "frontend_no_protocol", "frontend_unquoted",
             "frontend_missing_prefix", "frontend_broken_timestamp", "frontend_body",
-            "frontend_credential",
+            "frontend_credential", "probe_other_app", "size_pre_redaction_boundary",
+            "size_post_redaction_boundary", "frontend_unrecognized_dynamic_route",
+            "probe_with_query",
         }
     return {"size_pre_redaction_boundary", "size_post_redaction_boundary", "size_expanded"}
+
+
+def expected_frontend_routes():
+    return {
+        "probe_failure": "/index.html",
+        "frontend_access": "/reports/:assessmentId",
+        "frontend_access_success": "/reports",
+        "frontend_report_route": "/reports/:assessmentId",
+        "frontend_source_access": "/reports/:assessmentId",
+        "frontend_source_access_invalid_timings": "/reports/:assessmentId",
+        "frontend_other": "/reports/:assessmentId",
+    }
 
 
 def dashboard_5xx_patterns():
@@ -381,17 +415,17 @@ def priority_flood_cases(cluster):
             ),
             "frontend_5xx_priority": (
                 "frontend", "disease-prediction-prod",
-                DEV_PREFIX + '"GET /normal-event HTTP/1.1" 200 123 "browser"',
-                DEV_PREFIX + '"POST /private-path-canary?query-canary HTTP/1.1" '
+                DEV_PREFIX + '"GET /reports HTTP/1.1" 200 123 "browser"',
+                DEV_PREFIX + '"POST /reports/:assessmentId HTTP/1.1" '
                 '503 123 "alice-canary@example.invalid" "bearer-canary" "fever-canary"',
                 "status=503",
             ),
             "frontend_source_5xx_priority": (
                 "frontend", "disease-prediction-prod",
                 '- - - [14/Dec/2026:12:34:56 +0000] '
-                '"GET /normal-event HTTP/1.1" 200 123 request_time_s=0.010 "-"',
+                '"GET /reports HTTP/1.1" 200 123 request_time_s=0.010 "-"',
                 '- - - [14/Dec/2026:12:34:56 +0000] '
-                '"POST /private-path-canary?query-canary HTTP/1.1" 503 123 '
+                '"POST /reports/:assessmentId HTTP/1.1" 503 123 '
                 'request_time_s=0.012 "-" upstream_status=503 upstream_time_s=0.011',
                 "status=503",
             ),
@@ -411,13 +445,13 @@ def priority_flood_cases(cluster):
     return {
         "ai_5xx_priority": (
             "ai", "disease-prediction-prod", normal_ai,
-            'INFO: request completed method=POST route=/predict status=500 '
+            'ERROR: request completed method=POST route=/predict status=500 '
             'error=true patient_id=patient-canary text="fever-canary"',
             "status=500",
         ),
         "ai_disease_lookup_5xx_priority": (
             "ai", "disease-prediction-prod", normal_ai,
-            'INFO: request completed method=GET route=/diseases/{name} status=500 '
+            'ERROR: request completed method=GET route=/diseases/{name} status=500 '
             'error=true patient_id=patient-canary text="fever-canary"',
             "status=500",
         ),
@@ -522,9 +556,10 @@ def main():
     error_cases = {"probe_failure", "frontend_access", "frontend_source_access",
                    "frontend_source_access_invalid_timings", "frontend_other",
                    "ai_access", "ai_failed_probe", "ai_completion_error"}
-    success_cases = {"probe_with_query", "ai_completion"}
+    success_cases = {"frontend_access_success", "frontend_report_route", "ai_completion"}
     fail_closed_cases = {"frontend_malformed", "frontend_lowercase", "frontend_custom_uppercase",
-                         "frontend_custom_method", "frontend_no_protocol", "frontend_unquoted"}
+                         "frontend_custom_method", "frontend_no_protocol", "frontend_unquoted",
+                         "frontend_unrecognized_dynamic_route", "probe_with_query"}
     error_methods = {"frontend_error_custom_method": "CUSTOM-METHOD",
                      "frontend_error_custom_underscore": "CUSTOM_METHOD"}
     frontend_errors = {"frontend_error", "frontend_error_custom_method", "frontend_error_custom_underscore",
@@ -556,7 +591,11 @@ def main():
                     f'loki.source.file "{case}" {{\n'
                     f'  targets = [{{"__path__" = "/fixtures/{case}.log", '
                     f'"app" = "{app}", "container" = "{app}", '
-                    f'"namespace" = "synthetic"}}]\n'
+                    f'"namespace" = "synthetic", '
+                    f'"pod" = "pod-private-path-canary", '
+                    f'"pod_uid" = "550e8400-e29b-41d4-a716-446655440000", '
+                    f'"private" = "patient-canary", '
+                    f'"service_version" = "fever-canary"}}]\n'
                     f'  forward_to = [loki.process.{case}.receiver]\n}}\n']
             test_config = directory / "config.alloy"
             test_config.write_text("\n".join(components))
@@ -615,28 +654,49 @@ def main():
                         errors.append(f"{case}: error request method survived")
                     if any(value not in line for value in expected):
                         errors.append(f"{case}: useful fields did not survive")
+                    if len(label_entries) != 1:
+                        errors.append(
+                            f"{case}: expected one Loki label set, got {len(label_entries)}"
+                        )
+                    else:
+                        emitted_labels = parse_echo_labels(label_entries[0])
+                        expected_labels = {
+                            "cluster": cluster,
+                            "namespace": "synthetic",
+                            "app": cases[case][0],
+                            "container": cases[case][0],
+                        }
+                        if emitted_labels != expected_labels:
+                            errors.append(
+                                f"{case}: expected only bounded service labels "
+                                f"{expected_labels!r}, got {emitted_labels!r}"
+                            )
+                        if any(canary in json.dumps(emitted_labels) for canary in CANARIES):
+                            errors.append(f"{case}: synthetic pod or private label survived")
                     if case in error_cases and not all(pattern.search(line) for pattern in dashboard_patterns):
                         errors.append(f"{case}: dashboard 5xx filters missed the sanitized record")
                     if case in success_cases and any(pattern.search(line) for pattern in dashboard_patterns):
                         errors.append(f"{case}: dashboard 5xx filters matched a success")
+                    if case in expected_levels:
+                        expected_metadata = {"level": expected_levels[case]}
+                    elif case in unclassified_log_level_cases(cluster):
+                        expected_metadata = {}
+                    else:
+                        errors.append(f"{case}: structured metadata expectation is missing")
+                        expected_metadata = None
+                    route = expected_frontend_routes().get(case)
+                    if route is not None and expected_metadata is not None:
+                        expected_metadata["route"] = route
+                    if expected_metadata is not None and metadata_entries != [expected_metadata]:
+                        errors.append(
+                            f"{case}: expected exact structured metadata "
+                            f"{expected_metadata!r}, got {metadata_entries!r}"
+                        )
                     if any(value not in {"debug", "info", "warn", "error", "critical", "fatal",
                                          "TRACE", "DEBUG", "INFO", "WARN", "ERROR", "FATAL", "CRITICAL"}
-                           for item in metadata_entries for value in item.values()):
+                           for item in metadata_entries for key, value in item.items()
+                           if key == "level"):
                         errors.append(f"{case}: structured metadata contains an unbounded log level")
-                    if case in expected_levels and (
-                        len(metadata_entries) != 1 or
-                        metadata_entries[0].get("level") != expected_levels[case]
-                    ):
-                        errors.append(
-                            f"{case}: expected structured level {expected_levels[case]!r}, "
-                            f"got {metadata_entries!r}"
-                        )
-                    if case in unclassified_log_level_cases(cluster) and any(
-                        item.get("level") for item in metadata_entries
-                    ):
-                        errors.append(f"{case}: unrecognized format received a guessed log level")
-                    if any(re.search(r'(?:^|[,{]\s*)level=', item) for item in label_entries):
-                        errors.append(f"{case}: log level was added as an indexed label")
                     if any(canary in json.dumps(item) for item in metadata_entries for canary in CANARIES):
                         errors.append(f"{case}: sensitive canary survived in structured metadata")
                 if errors:

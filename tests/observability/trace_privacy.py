@@ -15,6 +15,8 @@ import uuid
 
 ROOT = pathlib.Path(__file__).resolve().parents[2]
 CANARY = "private-canary"
+RAW_USER_ID = "550e8400-e29b-41d4-a716-446655440000"
+ACTOR_PSEUDONYM = "usr_0123456789abcdef0123456789abcdef"
 
 
 def run(*command, check=True):
@@ -39,6 +41,50 @@ def find_attributes(value, key):
     elif isinstance(value, list):
         for item in value:
             yield from find_attributes(item, key)
+
+
+def objects(value):
+    if isinstance(value, dict):
+        yield value
+        for item in value.values():
+            yield from objects(item)
+    elif isinstance(value, list):
+        for item in value:
+            yield from objects(item)
+
+
+def attribute_keys(attributes):
+    return {item["key"] for item in attributes if isinstance(item, dict) and "key" in item}
+
+
+def span_attributes(span):
+    return {
+        item["key"]: item["value"]
+        for item in span.get("attributes", [])
+        if isinstance(item, dict) and "key" in item and "value" in item
+    }
+
+
+def resource_attribute_sets(value):
+    for item in objects(value):
+        resource = item.get("resource")
+        if isinstance(resource, dict) and isinstance(resource.get("attributes"), list):
+            yield attribute_keys(resource["attributes"])
+
+
+def span_records(value):
+    for item in objects(value):
+        trace_id = item.get("traceId", item.get("traceID"))
+        span_id = item.get("spanId", item.get("spanID"))
+        if trace_id and span_id and isinstance(item.get("name"), str):
+            yield item
+
+
+def named_values(value, key):
+    for item in objects(value):
+        result = item.get(key)
+        if isinstance(result, str):
+            yield result
 
 
 def main():
@@ -94,78 +140,211 @@ def main():
                 alloy = f"trace-privacy-{cluster}-{suffix}"
                 collectors.append(alloy)
                 run("docker", "run", "--rm", "-d", "--name", alloy, "--network", network,
-                    "--memory=256m", "-p", "127.0.0.1::4318", "-v",
-                    f"{config_path}:/etc/config.alloy:ro", "grafana/alloy:v1.22.0",
-                    "run", "/etc/config.alloy")
-                trace_id = f"{index:02x}" * 16
-                now = time.time_ns()
-                payload = {"resourceSpans": [{
-                    "resource": {"attributes": [attribute("service.name", "disease-prediction-ai"),
-                                                attribute("patient", CANARY)]},
-                    "schemaUrl": f"https://{CANARY}.invalid/resource",
-                    "scopeSpans": [{
-                        "scope": {"name": CANARY, "version": CANARY,
-                                  "attributes": [attribute("private", CANARY)]},
-                        "schemaUrl": f"https://{CANARY}.invalid/scope",
-                        "spans": [{
-                            "traceId": trace_id, "spanId": "22" * 8, "name": "POST /predict",
-                            "kind": 2, "startTimeUnixNano": str(now - 100000000),
-                            "endTimeUnixNano": str(now), "traceState": f"vendor={CANARY}",
-                            "links": [{"traceId": "44" * 16, "spanId": "55" * 8,
-                                       "traceState": f"vendor={CANARY}",
-                                       "attributes": [attribute("private", CANARY)]}],
-                            "attributes": [attribute("http.route", "/predict"),
-                                           attribute("http.request.method", "POST"),
-                                           attribute("http.response.status_code", 204),
-                                           attribute("url.full", CANARY)],
-                            "status": {"code": 2, "message": CANARY},
-                            "events": [{"timeUnixNano": str(now), "name": CANARY,
-                                        "attributes": [attribute("private", CANARY)]}],
-                        }, {
-                            "traceId": trace_id, "spanId": "33" * 8, "name": CANARY,
-                            "kind": 1, "startTimeUnixNano": str(now - 50000000),
-                            "endTimeUnixNano": str(now),
-                            "attributes": [attribute("http.route", CANARY),
-                                           attribute("http.method", CANARY),
-                                           attribute("http.response.status_code", CANARY)],
-                        }],
-                    }],
-                }]}
+                    "--memory=256m", "-p", "127.0.0.1::4318", "-p",
+                    "127.0.0.1::12345", "-v", f"{config_path}:/etc/config.alloy:ro",
+                    "grafana/alloy:v1.22.0", "run", "/etc/config.alloy",
+                    "--server.http.listen-addr=0.0.0.0:12345", "--storage.path=/tmp/alloy")
                 receiver = f"http://127.0.0.1:{port(alloy, 4318)}/v1/traces"
-                query = f"http://127.0.0.1:{port(tempo, 3200)}/api/traces/{trace_id}"
-                request = urllib.request.Request(receiver, json.dumps(payload).encode(),
-                                                 {"Content-Type": "application/json"})
+                trace_cases = (
+                    ("ai_development", "disease-prediction-ai", "development", "/predict"),
+                    ("be_production", "disease-prediction-be", "production",
+                     "/api/assessments/{assessmentId}"),
+                    ("unknown_values", CANARY + "-service", CANARY + "-environment",
+                     "/predict"),
+                )
+                for case_index, (case, service_name, environment, route) in enumerate(
+                    trace_cases, start=1
+                ):
+                    trace_id = f"{index * 10 + case_index:02x}" * 16
+                    now = time.time_ns()
+                    payload = {"resourceSpans": [{
+                        "resource": {"attributes": [
+                            attribute("service.name", service_name),
+                            attribute("deployment.environment.name", environment),
+                            attribute("service.version", CANARY),
+                            attribute("host.name", CANARY),
+                            attribute("k8s.pod.uid", CANARY),
+                            attribute("patient", CANARY),
+                            attribute("user.id", RAW_USER_ID),
+                        ]},
+                        "schemaUrl": f"https://{CANARY}.invalid/resource",
+                        "scopeSpans": [{
+                            "scope": {"name": CANARY, "version": CANARY,
+                                      "attributes": [attribute("private", CANARY)]},
+                            "schemaUrl": f"https://{CANARY}.invalid/scope",
+                            "spans": [{
+                                "traceId": trace_id, "spanId": "22" * 8,
+                                "name": f"POST {route}",
+                                "kind": 2, "startTimeUnixNano": str(now - 100000000),
+                                "endTimeUnixNano": str(now), "traceState": f"vendor={CANARY}",
+                                "links": [{"traceId": "44" * 16, "spanId": "55" * 8,
+                                           "traceState": f"vendor={CANARY}",
+                                           "attributes": [attribute("private", CANARY)]}],
+                                "attributes": [attribute("http.method", "POST"),
+                                               attribute("http.request.method", "POST"),
+                                               attribute("http.status_code", "200"),
+                                               attribute("http.response.status_code", 204),
+                                               attribute("http.route", route),
+                                               attribute("url.full", CANARY),
+                                               attribute("user.id", RAW_USER_ID)] + (
+                                    [attribute("enduser.pseudo.id", ACTOR_PSEUDONYM)]
+                                    if case == "be_production" else []
+                                ),
+                                "status": {"code": 2, "message": CANARY},
+                                "events": [{"timeUnixNano": str(now), "name": CANARY,
+                                            "attributes": [attribute("private", CANARY)]}],
+                            }, {
+                                "traceId": trace_id, "spanId": "33" * 8, "name": "parsing",
+                                "kind": 1, "startTimeUnixNano": str(now - 50000000),
+                                "endTimeUnixNano": str(now),
+                            }, {
+                                "traceId": trace_id, "spanId": "66" * 8, "name": CANARY,
+                                "kind": 1, "startTimeUnixNano": str(now - 25000000),
+                                "endTimeUnixNano": str(now),
+                                "attributes": [attribute("http.route", CANARY),
+                                               attribute("http.method", CANARY),
+                                               attribute("http.request.method", CANARY),
+                                               attribute("http.status_code", CANARY),
+                                               attribute("http.response.status_code", CANARY),
+                                               attribute("enduser.pseudo.id", CANARY),
+                                               attribute("user.id", RAW_USER_ID)],
+                            }],
+                        }],
+                    }]}
+                    request = urllib.request.Request(
+                        receiver, json.dumps(payload).encode(),
+                        {"Content-Type": "application/json"}
+                    )
+                    for attempt in range(30):
+                        try:
+                            with urllib.request.urlopen(request, timeout=3) as response:
+                                if response.status == 200:
+                                    break
+                        except Exception:
+                            time.sleep(1)
+                    else:
+                        raise RuntimeError(f"{cluster} collector did not accept {case} trace")
+                    query = f"http://127.0.0.1:{port(tempo, 3200)}/api/traces/{trace_id}"
+                    for attempt in range(30):
+                        try:
+                            with urllib.request.urlopen(query, timeout=3) as response:
+                                result = response.read().decode()
+                            if f"POST {route}" in result:
+                                break
+                        except Exception:
+                            pass
+                        time.sleep(1)
+                    else:
+                        raise RuntimeError(f"Tempo did not return the {cluster} {case} trace")
+
+                    trace_data = json.loads(result)
+                    resources = list(resource_attribute_sets(trace_data))
+                    expected_service = service_name if case != "unknown_values" else "unknown"
+                    expected_environment = environment if case != "unknown_values" else "unknown"
+                    if resources != [{"service.name", "deployment.environment.name"}]:
+                        raise RuntimeError(
+                            f"{cluster} {case}: unexpected resource attribute keys {resources!r}"
+                        )
+                    if list(find_attributes(trace_data, "service.name")) != [
+                        {"stringValue": expected_service}
+                    ]:
+                        raise RuntimeError(f"{cluster} {case}: service.name was not preserved safely")
+                    if list(find_attributes(trace_data, "deployment.environment.name")) != [
+                        {"stringValue": expected_environment}
+                    ]:
+                        raise RuntimeError(
+                            f"{cluster} {case}: deployment environment was not preserved safely"
+                        )
+
+                    spans = list(span_records(trace_data))
+                    span_names = sorted(span.get("name") for span in spans)
+                    if span_names != sorted([f"POST {route}", "parsing", "operation"]):
+                        raise RuntimeError(
+                            f"{cluster} {case}: expected safe span names, got {span_names!r}"
+                        )
+                    expected_span_keys = {
+                        "http.method", "http.request.method", "http.status_code",
+                        "http.response.status_code", "http.route",
+                    }
+                    if case == "be_production":
+                        expected_span_keys.add("enduser.pseudo.id")
+                    span_key_sets = sorted(
+                        sorted(attribute_keys(span.get("attributes", []))) for span in spans
+                    )
+                    if span_key_sets != sorted(
+                        [sorted(expected_span_keys), [], []]
+                    ):
+                        raise RuntimeError(
+                            f"{cluster} {case}: unexpected span attribute keys {span_key_sets!r}"
+                        )
+                    expected_attributes = {
+                        "http.method": {"stringValue": "POST"},
+                        "http.request.method": {"stringValue": "POST"},
+                        "http.status_code": {"stringValue": "200"},
+                        "http.response.status_code": {"intValue": "204"},
+                        "http.route": {"stringValue": route},
+                    }
+                    for key, expected_value in expected_attributes.items():
+                        if list(find_attributes(trace_data, key)) != [expected_value]:
+                            raise RuntimeError(
+                                f"{cluster} {case}: safe span field {key} was not preserved"
+                            )
+                    expected_actor_values = (
+                        [{"stringValue": ACTOR_PSEUDONYM}]
+                        if case == "be_production" else []
+                    )
+                    if list(find_attributes(trace_data, "enduser.pseudo.id")) != expected_actor_values:
+                        raise RuntimeError(
+                            f"{cluster} {case}: actor pseudonym was not restricted to the valid backend span"
+                        )
+                    actor_span_attributes = {
+                        span["name"]: span_attributes(span)["enduser.pseudo.id"]
+                        for span in spans
+                        if "enduser.pseudo.id" in span_attributes(span)
+                    }
+                    expected_actor_span_attributes = (
+                        {f"POST {route}": {"stringValue": ACTOR_PSEUDONYM}}
+                        if case == "be_production" else {}
+                    )
+                    if actor_span_attributes != expected_actor_span_attributes:
+                        raise RuntimeError(
+                            f"{cluster} {case}: actor pseudonym was retained on the wrong span"
+                        )
+                    if list(find_attributes(trace_data, "user.id")):
+                        raise RuntimeError(f"{cluster} {case}: raw user ID was retained in the trace")
+                    if RAW_USER_ID in result:
+                        raise RuntimeError(f"{cluster} {case}: raw user ID was retained in Tempo output")
+                    if any(span.get("status", {}).get("message") for span in spans):
+                        raise RuntimeError(f"{cluster} {case}: span status message was retained")
+                    if any(span.get("links") for span in spans):
+                        raise RuntimeError(f"{cluster} {case}: span links were retained")
+                    if any(
+                        span.get("traceState", span.get("trace_state")) for span in spans
+                    ):
+                        raise RuntimeError(f"{cluster} {case}: trace state was retained")
+                    if any(value for value in named_values(trace_data, "version")):
+                        raise RuntimeError(f"{cluster} {case}: scope version was retained")
+                    if CANARY in result:
+                        raise RuntimeError(f"{cluster} {case}: trace contains a sensitive canary")
+                log = run("docker", "logs", alloy)
+                if CANARY in log.stdout + log.stderr or RAW_USER_ID in log.stdout + log.stderr:
+                    raise RuntimeError(f"{cluster} collector logged a canary or raw user ID")
+                metrics_url = f"http://127.0.0.1:{port(alloy, 12345)}/metrics"
                 for attempt in range(30):
                     try:
-                        with urllib.request.urlopen(request, timeout=3) as response:
-                            if response.status == 200:
-                                break
+                        with urllib.request.urlopen(metrics_url, timeout=3) as response:
+                            metrics = response.read().decode()
+                        break
                     except Exception:
                         time.sleep(1)
                 else:
-                    raise RuntimeError(f"{cluster} collector did not accept the test trace")
-                for attempt in range(30):
-                    try:
-                        with urllib.request.urlopen(query, timeout=3) as response:
-                            result = response.read().decode()
-                        if "POST /predict" in result:
-                            break
-                    except Exception:
-                        pass
-                    time.sleep(1)
-                else:
-                    raise RuntimeError(f"Tempo did not return the {cluster} test trace")
-                if CANARY in result:
-                    raise RuntimeError(f"{cluster} trace contains a sensitive canary")
-                if "disease-prediction-ai" not in result:
-                    raise RuntimeError(f"{cluster} trace lost its service name")
-                statuses = list(find_attributes(json.loads(result), "http.response.status_code"))
-                if statuses != [{"intValue": "204"}]:
-                    raise RuntimeError(f"{cluster} trace did not keep only the safe HTTP status")
-                log = run("docker", "logs", alloy)
-                if CANARY in log.stdout + log.stderr:
-                    raise RuntimeError(f"{cluster} collector logged the canary")
-                print(f"{cluster}: trace metadata and attributes filtered; safe HTTP status kept")
+                    raise RuntimeError(f"{cluster} collector metrics endpoint did not become ready")
+                if ACTOR_PSEUDONYM in metrics or RAW_USER_ID in metrics:
+                    raise RuntimeError(f"{cluster} collector exposed actor or raw user ID in metrics")
+                print(
+                    f"{cluster}: {len(trace_cases)} service/environment cases retained only "
+                    "approved trace fields; backend actor pseudonym stayed span-only"
+                )
         finally:
             run("docker", "stop", "-t", "5", *collectors, tempo, check=False)
             run("docker", "network", "rm", network, check=False)
