@@ -1,0 +1,113 @@
+rule_files:
+  - prediction-alerts.rules.yaml
+
+evaluation_interval: 1m
+
+tests:
+  - name: Healthy collectors and Tempo do not alert
+    interval: 1m
+    input_series:
+      - series: 'up{job="oracle-alloy",cluster="oracle"}'
+        values: '1+0x20'
+      - series: 'up{job="proxmox-alloy",cluster="proxmox"}'
+        values: '1+0x20'
+      - series: 'up{job="tempo",cluster="proxmox",namespace="monitoring"}'
+        values: '1+0x20'
+    alert_rule_test:
+      - eval_time: 15m
+        alertname: AlloyMetricsUnavailable
+        exp_alerts: []
+      - eval_time: 15m
+        alertname: TempoMetricsUnavailable
+        exp_alerts: []
+
+  - name: Missing Oracle Alloy scrape alerts after ten minutes
+    interval: 1m
+    input_series:
+      - series: 'up{job="proxmox-alloy",cluster="proxmox"}'
+        values: '1+0x20'
+      - series: 'up{job="tempo",cluster="proxmox",namespace="monitoring"}'
+        values: '1+0x20'
+    alert_rule_test:
+      - eval_time: 9m
+        alertname: AlloyMetricsUnavailable
+        exp_alerts: []
+      - eval_time: 11m
+        alertname: AlloyMetricsUnavailable
+        exp_alerts:
+          - exp_labels:
+              cluster: oracle
+              job: oracle-alloy
+              severity: warning
+            exp_annotations:
+              summary: Alloy telemetry metrics are unavailable
+              description: Prometheus has not scraped one of the Alloy telemetry collectors successfully for 10 minutes. Check the collector and its cluster-local monitoring path.
+
+  - name: Missing Proxmox Alloy scrape alerts after ten minutes
+    interval: 1m
+    input_series:
+      - series: 'up{job="oracle-alloy",cluster="oracle"}'
+        values: '1+0x20'
+      - series: 'up{job="tempo",cluster="proxmox",namespace="monitoring"}'
+        values: '1+0x20'
+    alert_rule_test:
+      - eval_time: 9m
+        alertname: AlloyMetricsUnavailable
+        exp_alerts: []
+      - eval_time: 11m
+        alertname: AlloyMetricsUnavailable
+        exp_alerts:
+          - exp_labels:
+              cluster: proxmox
+              job: proxmox-alloy
+              severity: warning
+            exp_annotations:
+              summary: Alloy telemetry metrics are unavailable
+              description: Prometheus has not scraped one of the Alloy telemetry collectors successfully for 10 minutes. Check the collector and its cluster-local monitoring path.
+
+  - name: Down Alloy target alerts after ten minutes
+    interval: 1m
+    input_series:
+      - series: 'up{job="oracle-alloy",cluster="oracle"}'
+        values: '0+0x20'
+      - series: 'up{job="proxmox-alloy",cluster="proxmox"}'
+        values: '1+0x20'
+      - series: 'up{job="tempo",cluster="proxmox",namespace="monitoring"}'
+        values: '1+0x20'
+    alert_rule_test:
+      - eval_time: 9m
+        alertname: AlloyMetricsUnavailable
+        exp_alerts: []
+      - eval_time: 11m
+        alertname: AlloyMetricsUnavailable
+        exp_alerts:
+          - exp_labels:
+              cluster: oracle
+              job: oracle-alloy
+              severity: warning
+            exp_annotations:
+              summary: Alloy telemetry metrics are unavailable
+              description: Prometheus has not scraped one of the Alloy telemetry collectors successfully for 10 minutes. Check the collector and its cluster-local monitoring path.
+
+  - name: Missing Tempo scrape alerts after ten minutes
+    interval: 1m
+    input_series:
+      - series: 'up{job="oracle-alloy",cluster="oracle"}'
+        values: '1+0x20'
+      - series: 'up{job="proxmox-alloy",cluster="proxmox"}'
+        values: '1+0x20'
+    alert_rule_test:
+      - eval_time: 9m
+        alertname: TempoMetricsUnavailable
+        exp_alerts: []
+      - eval_time: 11m
+        alertname: TempoMetricsUnavailable
+        exp_alerts:
+          - exp_labels:
+              cluster: proxmox
+              job: tempo
+              namespace: monitoring
+              severity: warning
+            exp_annotations:
+              summary: Tempo metrics are unavailable
+              description: Prometheus has not scraped Tempo successfully for 10 minutes. Check the Tempo pod, service, and monitoring scrape path.

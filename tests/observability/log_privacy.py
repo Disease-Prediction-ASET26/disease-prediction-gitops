@@ -26,6 +26,12 @@ TRACE_ID = "0123456789abcdef0123456789abcdef"
 SPAN_ID = "0123456789abcdef"
 DEV_PREFIX = '192.0.2.10 - - [14/Dec/2026:12:34:56 +0000] '
 PROBE = '"GET /index.html HTTP/1.1" 200 123 "kube-probe/1.33"'
+SPRING_BOOT_PREFIX = (
+    "2026-12-15T12:34:56.789Z {level} 123 --- "
+    "[disease-prediction-be] [http-nio-8080-exec-1] "
+    f"[trace_id={TRACE_ID} span_id={SPAN_ID}] "
+    "com.diseaseprediction.service.AssessmentService : "
+)
 
 
 def command(*args, check=True, input=None):
@@ -121,8 +127,15 @@ def test_cases(cluster):
                 '"alice-canary@example.invalid" "bearer-canary" "fever-canary"',
                 ("POST", "500"), None),
             "frontend_source_access": ("frontend", '- - - [14/Dec/2026:12:34:56 +0000] '
-                '"OTHER /api/[redacted] HTTP/1.1" 502 0 "-" upstream_status=502',
-                ("OTHER", "status=502"), None),
+                '"OTHER /private-path-canary?query-canary HTTP/1.1" 502 0 '
+                'request_time_s=0.0123 "-" upstream_status=502 upstream_time_s=0.0095',
+                ("OTHER", "status=502", "request_time_s=0.0123",
+                 "upstream_status=502", "upstream_time_s=0.0095"), None),
+            "frontend_source_access_invalid_timings": (
+                "frontend", '- - - [14/Dec/2026:12:34:56 +0000] '
+                '"GET /private-path-canary?query-canary HTTP/1.1" 502 0 '
+                'request_time_s=0.0123oops "-" upstream_status=502 upstream_time_s=bogus',
+                ("GET", "status=502"), None),
             "frontend_malformed": ("frontend", '192.0.2.10 - patient-canary '
                 '[14/Dec/2026:12:34:56 +0000] '
                 '"GET /private-path-canary?query-canary HTTP/1.1" invalid-status',
@@ -147,6 +160,16 @@ def test_cases(cluster):
                 ("[unrecognized frontend access record]",), None),
             "unmatched_format": ("backend", 'WARN unmatched log text="fever-canary" '
                 'trace_id=' + TRACE_ID, ("WARN", TRACE_ID), None),
+            # Spring Boot 4.1.2's default Logback console pattern uses an
+            # ISO timestamp, padded level, PID, separator, bracketed app and
+            # thread, then the configured correlation field from
+            # disease-prediction-be/src/main/resources/application.properties.
+            "spring_boot_warn": ("backend", SPRING_BOOT_PREFIX.format(level=" WARN") +
+                'assessment failed text="fever-canary" email="alice-canary@example.invalid"',
+                ("WARN", TRACE_ID, SPAN_ID, "assessment failed"), None),
+            "spring_boot_error": ("backend", SPRING_BOOT_PREFIX.format(level="ERROR") +
+                'prediction failed text="fever-canary" patient_id=patient-canary',
+                ("ERROR", TRACE_ID, SPAN_ID, "prediction failed"), None),
             "frontend_error": ("frontend", '2026/12/14 [error] open() "/private-path-canary" '
                 'failed, client: 192.0.2.10, request: "GET /private-path-canary?query-canary '
                 'HTTP/1.1", upstream: "http://example.invalid/private-path-canary"',
@@ -204,24 +227,28 @@ def test_cases(cluster):
             ("POST", "500"), None),
         "ai_failed_probe": ("ai", 'INFO:  192.0.2.10:12345 - "GET /health?query-canary '
             'HTTP/1.1" 503 Service Unavailable', ("GET", "503"), None),
-        "ai_completion": ("ai", 'INFO request completed method=POST status=200 trace_id='
+        "ai_completion": ("ai", 'INFO: request completed method=POST route=/predict status=200 '
+            'error=false trace_id='
             + TRACE_ID + ' span_id=' + SPAN_ID + ' patient_id=patient-canary '
             'text="fever-canary with spaces"', ("POST", "200", TRACE_ID, SPAN_ID), None),
-        "ai_completion_error": ("ai", 'INFO request completed method=POST status=500 trace_id='
-            + TRACE_ID + ' span_id=' + SPAN_ID, ("POST", "500", TRACE_ID, SPAN_ID), None),
-        "ai_exception": ("ai", 'ERROR failure url=https://example.invalid/'
-            'private-path-canary?query-canary client=192.0.2.10 ipv6=2001:db8::1 '
-            'Bearer bearer-canary email=alice-canary@example.invalid '
-            '{"symptoms":["fever-canary","ache-canary"]}', ("ERROR", "failure"), None),
+        "ai_completion_error": ("ai", 'INFO: request completed method=POST route=/predict '
+            'status=500 error=true trace_id=' + TRACE_ID
+            + ' span_id=' + SPAN_ID, ("POST", "500", TRACE_ID, SPAN_ID), None),
+        "ai_exception": ("ai", 'ERROR: ASGI operation failed type=RuntimeError location=api.py:123',
+            ("ASGI operation failed", "RuntimeError", "api.py:123"), None),
     }
 
 
 def extra_cases(cluster):
     app = "backend" if cluster == "oracle" else "ai"
+    raw_boundary = 'text="' + ("x" * (8192 - len('text=""'))) + '"'
     return {
-        "size_boundary": (app, "x" * 8192, ("x" * 32,), None),
+        "size_pre_redaction_boundary": (app, raw_boundary, ("text=", "[redacted]"), None),
         "size_exceeded": (app, "x" * 8193, (), "line_too_large"),
-        # Redacting many short email addresses increases a line beyond 8 KiB.
+        "size_post_redaction_boundary": (app, "x" * 3072, ("x" * 32,), None),
+        "size_post_redaction_exceeded": (app, "x" * 3073, (),
+            "line_too_large_after_redaction"),
+        # Redacting many short email addresses expands the line beyond 3 KiB.
         "size_expanded": (app, "a@b.co " * 1000, (), "line_too_large_after_redaction"),
     }
 
@@ -251,9 +278,166 @@ def dashboard_5xx_patterns():
     return patterns
 
 
+def priority_flood_cases(cluster):
+    # One independent process copy per case gives each scenario fresh token
+    # buckets while all scenarios share the pinned Alloy runtime.
+    spring_info = SPRING_BOOT_PREFIX.format(level=" INFO") + "background-event"
+    if cluster == "oracle":
+        return {
+            "backend_warn_priority": (
+                "backend", "disease-prediction-prod", spring_info,
+                SPRING_BOOT_PREFIX.format(level=" WARN") +
+                'audit failure text="fever-canary" email="alice-canary@example.invalid"',
+                "WARN",
+            ),
+            "backend_error_priority": (
+                "backend", "disease-prediction-prod", spring_info,
+                SPRING_BOOT_PREFIX.format(level="ERROR") +
+                'prediction failed text="fever-canary" patient_id=patient-canary',
+                "ERROR",
+            ),
+            "frontend_5xx_priority": (
+                "frontend", "disease-prediction-prod",
+                DEV_PREFIX + '"GET /normal-event HTTP/1.1" 200 123 "browser"',
+                DEV_PREFIX + '"POST /private-path-canary?query-canary HTTP/1.1" '
+                '503 123 "alice-canary@example.invalid" "bearer-canary" "fever-canary"',
+                "status=503",
+            ),
+            "frontend_source_5xx_priority": (
+                "frontend", "disease-prediction-prod",
+                '- - - [14/Dec/2026:12:34:56 +0000] '
+                '"GET /normal-event HTTP/1.1" 200 123 request_time_s=0.010 "-"',
+                '- - - [14/Dec/2026:12:34:56 +0000] '
+                '"POST /private-path-canary?query-canary HTTP/1.1" 503 123 '
+                'request_time_s=0.012 "-" upstream_status=503 upstream_time_s=0.011',
+                "status=503",
+            ),
+            "frontend_nginx_warn_priority": (
+                "frontend", "disease-prediction-prod",
+                DEV_PREFIX + '"GET /normal-event HTTP/1.1" 200 123 "browser"',
+                '2026/12/15 12:34:56 [warn] 8#8: *123 upstream failed, '
+                'client: 192.0.2.10, request: "GET /private-path-canary?query-canary '
+                'HTTP/1.1", upstream: "http://example.invalid/private-path-canary"',
+                "nginx [warn] [details redacted]",
+            ),
+        }
+    normal_ai = (
+        "INFO: request completed method=POST route=/predict status=200 "
+        "error=false background-event"
+    )
+    return {
+        "ai_5xx_priority": (
+            "ai", "disease-prediction-prod", normal_ai,
+            'INFO: request completed method=POST route=/predict status=500 '
+            'error=true patient_id=patient-canary text="fever-canary"',
+            "status=500",
+        ),
+        "ai_disease_lookup_5xx_priority": (
+            "ai", "disease-prediction-prod", normal_ai,
+            'INFO: request completed method=GET route=/diseases/{name} status=500 '
+            'error=true patient_id=patient-canary text="fever-canary"',
+            "status=500",
+        ),
+        "ai_error_priority": (
+            "ai", "disease-prediction-prod", normal_ai,
+            'ERROR: ASGI operation failed type=RuntimeError location=api.py:123',
+            "ASGI operation failed",
+        ),
+        "ai_uvicorn_access_5xx_priority": (
+            "ai", "disease-prediction-prod", normal_ai,
+            'INFO:  192.0.2.10:12345 - "GET /private-path-canary?query-canary '
+            'HTTP/1.1" 503 Service Unavailable',
+            "503 [details redacted]",
+        ),
+    }
+
+
+def test_priority_survives_normal_budget(cluster, pipeline, image):
+    marker = 'loki.process "application_logs" {'
+    base_cases = priority_flood_cases(cluster)
+    namespaces = ("disease-prediction-prod", "disease-prediction" if cluster == "oracle"
+                 else "disease-prediction-dev")
+    cases = {
+        f"{environment}_{case}": (app, namespace, normal, priority, marker_text)
+        for environment, namespace in zip(("production", "development"), namespaces)
+        for case, (app, _, normal, priority, marker_text) in base_cases.items()
+    }
+    components = []
+    with tempfile.TemporaryDirectory(prefix="log-priority-") as temp:
+        directory = pathlib.Path(temp)
+        directory.chmod(0o755)
+        for case, (app, namespace, normal, priority, _) in cases.items():
+            fixture = directory / f"{case}.log"
+            # One token should pass from the normal bucket. The rest exhaust
+            # it before the independently reserved priority token is used.
+            fixture.write_text("\n".join([normal] * 5 + [priority]) + "\n")
+            fixture.chmod(0o644)
+            process = pipeline.replace(marker, f'loki.process "{case}" {{', 1)
+            process = re.sub(r"forward_to = \[[^]]+\]",
+                             f"forward_to = [loki.echo.{case}.receiver]", process, count=1)
+            components += [process, f'loki.echo "{case}" {{}}\n',
+                f'loki.source.file "{case}" {{\n'
+                f'  targets = [{{"__path__" = "/fixtures/{case}.log", '
+                f'"app" = "{app}", "container" = "{app}", '
+                f'"namespace" = "{namespace}"}}]\n'
+                f'  forward_to = [loki.process.{case}.receiver]\n}}\n']
+        test_config = directory / "config.alloy"
+        test_config.write_text("\n".join(components))
+        test_config.chmod(0o644)
+        name = f"log-priority-{cluster}-{uuid.uuid4().hex[:8]}"
+        try:
+            command("docker", "run", "--rm", "-d", "--name", name, "--memory=256m",
+                    "--cpus=1", "--read-only", "--tmpfs", "/tmp", "-p",
+                    "127.0.0.1::12345", "-v", f"{directory}:/fixtures:ro", image,
+                    "run", "/fixtures/config.alloy", "--server.http.listen-addr=0.0.0.0:12345",
+                    "--storage.path=/tmp/alloy")
+            port = command("docker", "port", name, "12345").stdout.strip().rsplit(":", 1)[1]
+            entries, metrics = {}, ""
+            for _ in range(40):
+                time.sleep(0.5)
+                result = command("docker", "logs", name, check=False)
+                entries = echo_entries(result.stdout + result.stderr)
+                try:
+                    with urllib.request.urlopen(f"http://127.0.0.1:{port}/metrics", timeout=2) as r:
+                        metrics = r.read().decode()
+                except (OSError, urllib.error.URLError):
+                    pass
+                if all(len(entries.get(case, [])) >= 2 for case in cases):
+                    if len(re.findall(r'loki_process_dropped_lines_total\{[^}]*reason="ratelimit_drop_stage"',
+                                      metrics)) >= len(cases):
+                        break
+            errors = []
+            for case, (_, _, _, _, marker_text) in cases.items():
+                lines = entries.get(case, [])
+                priority_lines = [line for line in lines if marker_text in line]
+                normal_lines = [line for line in lines if marker_text not in line]
+                if len(normal_lines) != 1:
+                    errors.append(f"{case}: expected only the first normal line, got {len(normal_lines)}")
+                if len(priority_lines) != 1:
+                    errors.append(f"{case}: reserved priority line did not survive the normal flood; observed={lines!r}")
+                if any(canary in line for line in lines for canary in CANARIES):
+                    errors.append(f"{case}: sensitive canary survived priority processing")
+                dropped = re.search(
+                    rf'^loki_process_dropped_lines_total\{{[^}}]*component_id="loki.process.{case}"'
+                    rf'[^}}]*reason="ratelimit_drop_stage"[^}}]*\}} ([4-9][0-9]*)$',
+                    metrics, re.MULTILINE)
+                if not dropped:
+                    observed = [line for line in metrics.splitlines()
+                                if "loki_process_dropped_lines" in line]
+                    errors.append(f"{case}: normal bucket drop metric missing: {observed}")
+            if errors:
+                raise RuntimeError(f"{cluster}: " + "; ".join(errors))
+            print(f"{cluster}: {len(cases)} production/development normal-budget saturation "
+                  "and priority-retention cases passed")
+        finally:
+            command("docker", "stop", "-t", "5", name, check=False)
+
+
 def main():
     dashboard_patterns = dashboard_5xx_patterns()
-    error_cases = {"probe_failure", "frontend_access", "frontend_source_access", "frontend_other", "ai_access", "ai_failed_probe", "ai_completion_error"}
+    error_cases = {"probe_failure", "frontend_access", "frontend_source_access",
+                   "frontend_source_access_invalid_timings", "frontend_other",
+                   "ai_access", "ai_failed_probe", "ai_completion_error"}
     success_cases = {"probe_with_query", "ai_completion"}
     fail_closed_cases = {"frontend_malformed", "frontend_lowercase", "frontend_custom_uppercase",
                          "frontend_custom_method", "frontend_no_protocol", "frontend_unquoted"}
@@ -351,6 +535,7 @@ def main():
                 print(f"{cluster}: {len(cases)} rendered-pipeline privacy and drop cases passed")
             finally:
                 command("docker", "stop", "-t", "5", name, check=False)
+            test_priority_survives_normal_budget(cluster, pipeline, image)
 
 
 if __name__ == "__main__":

@@ -62,7 +62,7 @@ flowchart LR
   subgraph Proxmox[Proxmox K3s]
     Prometheus[Prometheus]
     Loki[Loki, 24-hour retention]
-    Tempo[Tempo pilot, 24-hour retention]
+    Tempo[Tempo, 24-hour retention]
     AlloyP[Alloy]
     AI[AI service]
     TailIn[Tailscale ingress ProxyGroup]
@@ -214,8 +214,10 @@ also removes paths that appear before the request field. Other frontend lines
 become a fixed placeholder. This hides startup and other unrecognized details.
 Alloy also filters common URLs, query strings, UUIDs, email addresses, bearer tokens, and
 named fields used for free text and identifiers. Recognized frontend access
-records retain only supported methods and status codes. Backend and AI records
-can retain trace IDs for linking.
+records retain only supported methods, status codes, and numeric Nginx request
+and upstream durations. Durations remain line fields, not Loki labels. The
+prediction telemetry dashboard shows their 5-minute p95 by namespace; request
+paths remain redacted. Backend and AI records can retain trace IDs for linking.
 The frontend also redacts invitation paths in Nginx before Alloy receives logs.
 
 Pattern filters cannot guarantee removal of arbitrary unstructured clinical
@@ -232,21 +234,34 @@ matching uses the request path, status, and user agent in the existing
 development and production formats and the normalized source format. A client
 can imitate that user agent on a successful request to the same path.
 
-Alloy drops lines over 8 KiB before and after redaction. It then applies
-separate production and development rate limits per app: production allows
-0.6 lines/s and a burst of one; development allows 0.1 lines/s and a burst of
-one. The worst-case payload rate is 16.8 KiB/s with a 48 KiB burst across both
-clusters, below Loki's configured 20 KiB/s rate and 62,914-byte burst. These
-figures exclude protocol overhead. The rate-limit drop counter has no
-environment or app labels, so the dashboard cannot attribute those drops to a
-specific workload. A separate app-level rate-limit counter distinguishes
-backend, frontend, and AI drops, but combines an app's production and
-development drops. Individual error lines can still be lost in a burst. Loki
-rejects lines over 8 KiB. Alloy does not retry Loki HTTP 429 responses and
-tries other failed writes at most once. The `Alloy dropped lines (1h)` panel
-excludes intentional successful-probe drops; its reason label distinguishes
-drop stages but not rate-limit workload. Loki delivery failures remain
-separate. Alloy's internal metrics are scraped once per minute.
+Alloy drops raw lines over 8 KiB, sanitizes known fields, then drops emitted
+lines over 3 KiB. After sanitization, it matches known severe formats: the
+timestamped Spring Boot `WARN`/`ERROR` prefix, normalized Nginx warning/error
+and 5xx access lines, the AI app's fixed-format sanitized Uvicorn exception
+line, sanitized Uvicorn 5xx access lines, and fixed-route request-completion
+5xx lines. Unknown formats stay in the normal-log bucket; an `ERROR` or `WARN`
+word alone does not promote a line.
+
+Each app and environment has separate priority and normal token buckets. In
+production, priority logs get 0.4 lines/s and normal logs 0.2 lines/s. In
+development, the rates are 0.07 and 0.03 lines/s. Their sums preserve the
+existing 0.6 production and 0.1 development limits. Each bucket has one burst
+token. With three apps across both environments, the 3 KiB line ceiling bounds
+the theoretical app payload to 6.3 KiB/s and the combined priority-plus-normal
+burst to 36 KiB. Loki allows about 20 KiB/s and a 62,914-byte burst. The
+remaining room is for push encoding and labels; observed traffic can also
+include protocol overhead.
+
+This is a bounded reserve, not a guarantee to retain every error during an
+error storm. High-priority records above their per-app rate or one-line burst
+are still dropped. Unrecognized or changed log formats use the normal bucket
+and can also be dropped. Use application error metrics as the failure count;
+logs provide supporting detail. Loki itself rejects lines over 8 KiB. Alloy
+does not retry Loki HTTP 429 responses and tries other failed writes at most
+once. The `Alloy dropped lines (1h)` panel excludes intentional successful-
+probe drops. Its rate-limit counters aggregate environment/class details;
+Loki delivery failures remain separate. Alloy's internal metrics are scraped
+once per minute.
 
 Each Alloy stores source positions on its own 128 MiB local-path claim. This
 helps it resume after pod replacement without rereading all available pod logs;
@@ -412,11 +427,15 @@ branch and runner-group labels so distinct samples cannot collapse into one
 series. It accepts workflow metrics only from the configured organization and
 removes the organization label.
 
-The exporter scrape accepts at most 5,000 samples after filtering. If the
-limit is exceeded, Prometheus rejects the entire scrape, not just the excess;
-the `GitHubActionsExporterScrapeFailed` alert also covers a missing target.
-Check exporter and Agent health, the Agent's remote write, and the sample
-count before adjusting the limit. In Prometheus, query
+The exporter scrape accepts at most 10,000 samples after filtering. It drops
+generic Go, process, and HTTP-handler metrics; Prometheus scrape health still
+checks exporter availability. The observed incident peak was 5,170 samples.
+If the limit is exceeded, Prometheus rejects the entire scrape, not just the
+excess. The `GitHubActionsExporterScrapeFailed` alert also covers a missing
+target but does not send email. The general
+`PrometheusScrapeSampleLimitHit` warning remains email-enabled. Check exporter
+and Agent health, the Agent's remote write, and the sample count before
+changing the limit. In Prometheus, query
 `scrape_samples_post_metric_relabeling{job="oracle-github-actions"}` and
 `up{job="oracle-github-actions"}`. The limit does not cap total series over
 time, because branch and job names can change. The exporter NetworkPolicy
@@ -473,18 +492,19 @@ it as the public login.
 
 ## Traces and alerts
 
-Tempo is a single Proxmox pod for a development pilot. It requests 100m CPU
-and 512 MiB RAM, has a 500m CPU and 1 GiB limit, and stores traces in a local
-5 GiB claim with 24-hour retention. Ingestion is limited to 5,000 bytes per
-second with a 128 KiB burst. Local-path claims do not enforce a hard disk
-quota, and storage overhead and delayed deletion can exceed this estimate.
-Monitor node disk space and Tempo memory. The single local disk is not a
-durable or highly available production trace store.
+Tempo is a single Proxmox pod for development and production traces. It
+requests 100m CPU and 512 MiB RAM, has a 500m CPU and 1 GiB limit, and stores
+traces in a local 5 GiB claim with 24-hour retention. Ingestion is limited to
+5,000 bytes per second with a 128 KiB burst. Local-path claims do not enforce
+a hard disk quota, and storage overhead and delayed deletion can exceed this
+estimate. Monitor node disk space and Tempo memory. This single local disk is
+not a durable or highly available trace store; keep production sampling low
+and treat trace history as short-lived diagnostic data.
 
 Proxmox Prometheus scrapes a small set of Tempo readiness, ingestion, block,
 compaction, retention, and error metrics. In Prometheus, check
 `up{job="tempo",cluster="proxmox"}` and `tempo_live_store_ready` before
-reviewing the pilot. `sum(tempodb_backend_bytes_total{job="tempo"})` counts
+reviewing traces. `sum(tempodb_backend_bytes_total{job="tempo"})` counts
 backend blocks, including blocks marked as compacted. It excludes some
 write-ahead log (WAL), cache, and filesystem overhead, so it is not total claim
 usage or a hard limit. Check node filesystem space separately.
@@ -520,24 +540,30 @@ writes enter the Proxmox Alloy receiver before reaching Tempo, so they pass
 through its privacy filter. Instrumented applications omit request bodies,
 query values, clinical data, and exception messages from spans. Alloy applies a
 second allowlist before forwarding traces. The public development and production
-routes remove incoming trace context and baggage. Development tracing is enabled
-with the backend sampling rate set to 10%. Production traces are also enabled
-at 10% after the user waived the 24-hour pilot gate; the privacy allowlists,
-resource limits, bounded queues, and 24-hour retention remain in force. Metrics
-remain independent of trace sampling. Loki has a low log rate limit, so a trace
-can exist without a matching log line.
+routes remove incoming trace context and baggage. Development and production
+tracing are enabled at a 10% backend sampling rate; the AI service follows the
+sampled parent trace. The elapsed 24-hour pilot gate was waived. Privacy
+allowlists, resource limits, bounded queues, and 24-hour retention remain in
+force. Metrics remain independent of trace sampling. Loki has a low log rate
+limit, so a trace can exist without a matching log line.
 
 Grafana links Prometheus exemplars to Tempo and links trace IDs in logs to
 Tempo. Tempo's trace-to-logs link searches backend and AI logs by trace ID.
-Run a synthetic prediction after deployment to check these links; a Helm
-render does not prove that the private network path or data links work.
+Use the development environment for synthetic end-to-end checks; do not create
+test assessments in production. Submit an invented-symptom assessment through
+an existing verified development account, then confirm the sampled trace has
+backend and AI spans, the trace ID appears in sanitized app logs, and Tempo
+links from logs and exemplars work. A Helm render does not prove that the
+private network path or data links work. Production uses normal traffic and
+the same 10% sampling policy.
 
-Both Alloy scrape jobs retain the trace receiver failure and refusal counters
-and the trace export send-failure and queue-rejection counters for their Tempo
-exporter. The `AlloyTraceReceiverFailing` warning fires per cluster when receipt
-failures or refusals continue for at least 10 minutes. A refusal can occur when
-the memory limiter cannot accept data. Inspect the counters and Alloy memory;
-these counters can overlap, so do not sum them as unique lost spans. The
+Both Alloy scrape jobs retain trace receiver accepted, failed, and refused
+counters; memory-limiter accepted and refused counters; and Tempo exporter
+sent spans, queue size/capacity, send failures, and queue rejections. The
+`AlloyTraceReceiverFailing` warning fires per cluster when receipt failures or
+refusals, or memory-limiter refusals, continue for at least 10 minutes. Inspect
+the counters and Alloy memory; these counters can overlap, so do not sum them
+as unique lost spans. The
 `AlloyTraceExportFailing` warning fires per cluster when failures continue for at least 10 minutes. Failed sends can be
 retried; queue rejections mean spans were not queued. The alert needs sampled
 trace traffic and available metrics. It cannot detect an Oracle export failure
@@ -556,6 +582,7 @@ and Docker and do not touch the clusters:
 python3 tests/observability/test_trace_export_alert.py
 python3 tests/observability/test_alloy_scrape.py
 python3 tests/observability/test_github_exporter.py
+python3 tests/observability/test_alertmanager_routing.py
 ```
 
 From the GitOps repository root, run the isolated collector privacy regression
@@ -571,13 +598,12 @@ python3 tests/observability/test_alloy_positions_seed.py
 python3 tests/observability/trace_privacy.py
 ```
 
-### Activate the development pilot
+### Validate development tracing
 
-Promote the instrumented backend and AI images to development before enabling
-their tracing configuration. The development and production AI Deployments each
-have one replica and use `Recreate`, so a rollout briefly interrupts inference.
-Backend metrics use private port 9091, and AI metrics use port 9464. The default
-trace sampling rate is 10 percent; metrics do not depend on sampling.
+The development and production AI Deployments each have one replica and use
+`Recreate`, so a rollout briefly interrupts inference. Backend metrics use
+private port 9091, and AI metrics use port 9464. The default trace sampling
+rate is 10 percent; metrics do not depend on sampling.
 
 After both deployments roll out, check the following in Prometheus and Grafana:
 
@@ -587,11 +613,14 @@ After both deployments roll out, check the following in Prometheus and Grafana:
    backend and AI spans, and check its log links and available metric exemplars.
    Sampling and log rate limits mean that not every request has a trace or log.
 3. Check Tempo and Alloy resource use, node disk space, trace privacy, and
-   request latency during the pilot before enabling production instrumentation.
+   request latency. Production tracing is already enabled at 10%; use normal
+   production traffic to observe that path.
 
-To stop the pilot, revert the development deployments' tracing configuration
-through GitOps. Keep the public trace-header filters in place. Existing traces
-expire under Tempo's retention policy.
+To stop the development pilot, revert the development deployments' tracing
+configuration through GitOps. To stop production tracing, revert the
+production application configuration through GitOps. Keep the public
+trace-header filters in place. Existing traces expire under Tempo's retention
+policy.
 
 ### Recover a stale Tailscale trace target
 
@@ -666,18 +695,24 @@ custom resource uses `alertmanager-email` and no pod mounts the old
 old Secret if it is still reported as out of sync. Do not remove the
 Vault-managed Secret or Alertmanager's operator-generated Secret.
 
-Watchdog, InfoInhibitor, development-namespace alerts, informational alerts,
-and all unclassified alerts are discarded. Critical alerts are grouped by
-cluster and severity, wait two minutes, and send updates every 30 minutes.
-Email warnings are limited to application failures and missing production
-metrics, trace and alert delivery failures, stale Hanko backups, production
-rollout failures, node and target loss, storage exhaustion, high memory, and
-monitoring-configuration risks. Warning groups send changed-group updates no
-more often than every six hours. Unchanged groups repeat no sooner than 24
-hours.
-Each recipient consumes an email delivery quota unit. Grouping reduces mail,
-but it does not enforce OCI quota limits. The sender is shared with Authelia;
-confirm the live quota and preserve authentication mail headroom. The checked-in
+Email is limited to critical alerts, except Watchdog, and an explicit allowlist
+of production and infrastructure warnings. Watchdog, InfoInhibitor,
+non-critical development alerts, informational alerts such as CPU throttling,
+generic `TargetDown` warnings, and unmatched warnings are discarded. Critical
+alerts are grouped by cluster and severity, wait two minutes, and send updates
+every 30 minutes. Email warnings are limited to application failures and
+missing production metrics, Alloy/Tempo/Alertmanager failures, stale Hanko
+backups, production rollout failures, node and storage risks, and monitoring-
+configuration risks. Generic target-down warnings and informational CPU-
+throttling alerts remain available in Grafana but do not send email. Warning
+groups send changed-group updates no more often than every six hours.
+Unchanged groups repeat no sooner than 24 hours.
+Set the `recipients` value in the Vault-managed Alertmanager secret to a
+comma-separated list; Alertmanager supports multiple RFC 5322 addresses in one
+`to` field ([configuration](https://prometheus.io/docs/alerting/latest/configuration/#email_config)).
+No recipient address is stored in Git. Each recipient consumes an email
+delivery quota unit. Grouping reduces mail, but it does not enforce OCI quota
+limits. The sender is shared with Authelia; confirm the live quota and preserve authentication mail headroom. The checked-in
 Alertmanager egress policy permits the current OCI SMTP IP on TCP/587. Resolve
 the hostname and update that `/32` if the provider changes it. Verify a
 controlled email and authentication mail after setup or rotation. The
@@ -702,8 +737,8 @@ to the local Oracle Alloy receiver on port 4318. Its egress policy grants only
 that backend access to the receiver.
 
 The Oracle Agent scrapes once per minute. Tracing adds no Prometheus time
-series; check the Alloy export-failure counters, Tempo ingestion, the 24-hour
-Tempo retention, and Proxmox Prometheus headroom after rollout. Prometheus
+series; check the Alloy send/queue/receiver counters, Tempo ingestion, the
+24-hour Tempo retention, and Proxmox Prometheus headroom after rollout. Prometheus
 briefly reached 1,446 MiB of its 1,536 MiB limit during the development pilot,
 so do not enable the Tempo metrics generator without a separate capacity test.
 
@@ -744,12 +779,13 @@ working set reached about 198 MiB before this change. Query
 `container_memory_working_set_bytes{namespace="monitoring",container="alloy"}`
 and `increase(otelcol_receiver_refused_spans_total[15m])` in Prometheus; also
 check `otelcol_receiver_failed_spans_total`. Missing series do not prove zero
-failures. The Tempo pilot adds a 100m CPU and 512 MiB request on Proxmox. These
-are trial values; measure the pilot before assuming they are sufficient.
+failures. Tempo requests 100m CPU and 512 MiB memory on Proxmox, with limits
+of 500m CPU and 1 GiB. Keep an eye on these values as production traffic grows.
 
 The GitHub Actions exporter requests 10m CPU and 32 MiB memory, with limits of
-100m CPU and 128 MiB. These additions use one replica each and no host log
-mounts.
+100m CPU and 128 MiB. Its Prometheus scrape drops generic Go, process, and HTTP
+handler metrics, and caps retained samples at 10,000. These additions use one
+replica each and no host log mounts.
 
 ```bash
 kubectl top pods -n monitoring --containers
@@ -978,9 +1014,9 @@ For changes, edit the values or pinned chart version and use the render, diff,
 and sync steps above. Keep the chart version pinned. Check upgrade notes before
 changing chart versions or Prometheus Operator CRDs.
 
-To roll back the trace pilot, first disable tracing in each application and
-wait for the deployments to finish. Revert the trace configuration and review
-the Argo CD diff. Proxmox monitoring does not prune, so explicitly remove any
+To roll back tracing, disable it in each application through GitOps and wait
+for the deployments to finish. Review the Argo CD diff and confirm new spans
+stop arriving. Proxmox monitoring does not prune, so explicitly remove any
 retired Tempo and trace-only resources after the rollback is healthy. Preserve
 the Tempo persistent volume claim until its data can be deliberately removed.
 Do not stop the shared Alloy collectors for a failure test.

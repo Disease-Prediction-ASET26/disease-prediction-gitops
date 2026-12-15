@@ -173,7 +173,7 @@ prometheus:
             source_labels:
               - __name__
               - component_id
-            regex: 'loki_process_dropped_lines_(total|by_label_total);.*|otelcol_exporter_(enqueue_failed_spans|send_failed_spans)_total;otelcol[.]exporter[.]otlphttp[.]tempo|otelcol_receiver_(failed_spans|refused_spans)_total;otelcol[.]receiver[.]otlp[.]traces'
+            regex: 'loki_process_dropped_lines_(total|by_label_total);.*|otelcol_exporter_(enqueue_failed_spans|send_failed_spans)_total;otelcol[.]exporter[.]otlphttp[.]tempo|otelcol_exporter_sent_spans_total;otelcol[.]exporter[.]otlphttp[.]tempo|otelcol_exporter_queue_(size|capacity);otelcol[.]exporter[.]otlphttp[.]tempo|otelcol_receiver_(accepted_spans|failed_spans|refused_spans)_total;otelcol[.]receiver[.]otlp[.]traces|otelcol_processor_memory_limiter_(accepted|refused)_spans_total;otelcol[.]processor[.]memory_limiter([.]traces)?'
     resources:
       requests:
         cpu: 250m

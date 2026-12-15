@@ -220,9 +220,9 @@ class GithubExporterTest(unittest.TestCase):
             "workflow_job_duration_seconds_total": 1,
             "workflow_execution_time_seconds_bucket": 6,
             "workflow_job_duration_seconds_bucket": 6,
-            "go_goroutines": 1,
-            "process_cpu_seconds_total": 1,
-            "promhttp_metric_handler_requests_in_flight": 1,
+            "go_goroutines": 0,
+            "process_cpu_seconds_total": 0,
+            "promhttp_metric_handler_requests_in_flight": 0,
             "workflow_execution_time_seconds_sum": 0,
             "unrelated_metric": 0,
         }.items():
@@ -260,6 +260,27 @@ class GithubExporterTest(unittest.TestCase):
         )
         Handler.payload = fixture()
         self.wait_for(lambda: self.query('up{job="oracle-github-actions"}') == ["1"])
+
+    def test_observed_incident_peak_fits_the_new_sample_limit(self):
+        series_count = 5170
+        Handler.payload = "".join(
+            sample(
+                "workflow_status_count", org=ORG, repo="example", branch=f"incident-{i}"
+            )
+            for i in range(series_count)
+        ).encode()
+        self.wait_for(
+            lambda: self.query(
+                'workflow_status_count{job="oracle-github-actions",branch="incident-5169"}'
+            ) == ["1"]
+        )
+        self.assertEqual(
+            ["1"], self.query('up{job="oracle-github-actions"}')
+        )
+        self.assertEqual(
+            [str(series_count)],
+            self.query('count(workflow_status_count{job="oracle-github-actions"})'),
+        )
 
     def test_alert_rule(self):
         marker = "\nspec:\n"
