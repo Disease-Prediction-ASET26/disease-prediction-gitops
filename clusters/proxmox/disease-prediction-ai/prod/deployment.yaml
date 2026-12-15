@@ -29,7 +29,7 @@ spec:
           type: RuntimeDefault
       containers:
         - name: ai
-          image: ghcr.io/disease-prediction-aset26/disease-prediction-ai-runtime:0.1.4@sha256:67d1985c79265cb2ed44d9a3e7bca98c27a5b55794523f3d7500ca62803d37a8
+          image: ghcr.io/disease-prediction-aset26/disease-prediction-ai-runtime:0.1.5@sha256:798c42cca9e2915b560ed14fd1a100de62ac5ab9c21ed988b7507b248a58238e
           imagePullPolicy: IfNotPresent
           ports:
             - name: http
