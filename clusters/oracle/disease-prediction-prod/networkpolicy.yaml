@@ -90,6 +90,17 @@ spec:
       ports:
         - protocol: TCP
           port: 8080
+    - from:
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: monitoring
+          podSelector:
+            matchLabels:
+              app.kubernetes.io/name: prometheus-agent
+              app.kubernetes.io/instance: oracle-prometheus-agent
+      ports:
+        - protocol: TCP
+          port: 9091
 ---
 # This is the current IPv4 address for smtp.email.eu-frankfurt-1.oci.oraclecloud.com.
 # Kubernetes NetworkPolicy cannot match hostnames; update this /32 if the endpoint changes.

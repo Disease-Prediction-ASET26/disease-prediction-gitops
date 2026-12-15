@@ -38,10 +38,17 @@ spec:
             - name: http
               containerPort: 8080
               protocol: TCP
+            - name: metrics
+              containerPort: 9091
+              protocol: TCP
           envFrom:
             - configMapRef:
                 name: disease-prediction-config
           env:
+            - name: MANAGEMENT_PORT
+              value: "9091"
+            - name: TRACING_ENABLED
+              value: "false"
             - name: SPRING_DATASOURCE_USERNAME
               valueFrom:
                 secretKeyRef:
