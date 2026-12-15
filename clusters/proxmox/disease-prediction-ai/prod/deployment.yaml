@@ -46,7 +46,13 @@ spec:
             - name: METRICS_PORT
               value: "9464"
             - name: TRACING_ENABLED
-              value: "false"
+              value: "true"
+            - name: TRACING_SAMPLE_RATE
+              value: "0.1"
+            - name: DEPLOYMENT_ENVIRONMENT
+              value: production
+            - name: TRACING_ENDPOINT
+              value: http://proxmox-alloy.monitoring.svc.cluster.local:4318/v1/traces
             - name: OMP_NUM_THREADS
               value: "2"
             - name: MKL_NUM_THREADS

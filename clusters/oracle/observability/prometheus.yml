@@ -103,4 +103,4 @@ scrape_configs:
         source_labels:
           - __name__
           - component_id
-        regex: 'loki_process_dropped_lines_total;.*|otelcol_exporter_(enqueue_failed_spans|send_failed_spans)_total;otelcol[.]exporter[.]otlphttp[.]tempo|otelcol_receiver_(failed_spans|refused_spans)_total;otelcol[.]receiver[.]otlp[.]traces'
+        regex: 'loki_process_dropped_lines_(total|by_label_total);.*|otelcol_exporter_(enqueue_failed_spans|send_failed_spans)_total;otelcol[.]exporter[.]otlphttp[.]tempo|otelcol_receiver_(failed_spans|refused_spans)_total;otelcol[.]receiver[.]otlp[.]traces'

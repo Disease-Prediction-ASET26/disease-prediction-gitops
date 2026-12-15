@@ -135,9 +135,10 @@ logs by cluster, namespace, and app and shows error-like lines and sanitized
 HTTP 5xx access records. A zero in its one-hour counts means no matches among
 collected lines, not necessarily zero errors. Missing streams or unavailable
 data do not produce a zero. Log rate limits and delivery failures can also
-remove lines. The dropped-line panel reports Alloy processing-stage drops per
-cluster, not per environment or application. It excludes deliberately
-discarded successful frontend probes.
+remove lines. The dropped-line panels report processing drops by cluster and
+reason, and rate-limit drops by cluster and app. The app counter combines
+production and development when both use the same app name. They exclude
+deliberately discarded successful frontend probes.
 
 The **CI Pipeline Health** dashboard shows workflow duration percentiles,
 job queue wait, average successful job duration, workflow and job failures,
@@ -231,16 +232,21 @@ matching uses the request path, status, and user agent in the existing
 development and production formats and the normalized source format. A client
 can imitate that user agent on a successful request to the same path.
 
-Alloy drops lines over 8 KiB before and after redaction, then rate-limits each
-app to 0.5 lines per second with a burst of two. Development and production
-share each app's limit. With one Alloy per cluster, the three app limits bound
-log-line payloads to 12,288 bytes per second and a 49,152-byte burst. Loki's
-configured limit is 20,971.52 bytes per second and a 62,914-byte burst. These
-figures exclude protocol overhead and other producers. Loki rejects lines over
-8 KiB. Alloy does not retry Loki HTTP 429 responses and tries other failed
-writes at most once. Logs can still be lost during a spike or Loki outage. The
-`Alloy dropped lines (1h)` panel excludes intentional successful-probe drops;
-Alloy's internal metrics are scraped once per minute.
+Alloy drops lines over 8 KiB before and after redaction. It then applies
+separate production and development rate limits per app: production allows
+0.6 lines/s and a burst of one; development allows 0.1 lines/s and a burst of
+one. The worst-case payload rate is 16.8 KiB/s with a 48 KiB burst across both
+clusters, below Loki's configured 20 KiB/s rate and 62,914-byte burst. These
+figures exclude protocol overhead. The rate-limit drop counter has no
+environment or app labels, so the dashboard cannot attribute those drops to a
+specific workload. A separate app-level rate-limit counter distinguishes
+backend, frontend, and AI drops, but combines an app's production and
+development drops. Individual error lines can still be lost in a burst. Loki
+rejects lines over 8 KiB. Alloy does not retry Loki HTTP 429 responses and
+tries other failed writes at most once. The `Alloy dropped lines (1h)` panel
+excludes intentional successful-probe drops; its reason label distinguishes
+drop stages but not rate-limit workload. Loki delivery failures remain
+separate. Alloy's internal metrics are scraped once per minute.
 
 Each Alloy stores source positions on its own 128 MiB local-path claim. This
 helps it resume after pod replacement without rereading all available pod logs;
@@ -515,10 +521,11 @@ through its privacy filter. Instrumented applications omit request bodies,
 query values, clinical data, and exception messages from spans. Alloy applies a
 second allowlist before forwarding traces. The public development and production
 routes remove incoming trace context and baggage. Development tracing is enabled
-with the backend sampling rate set to 10%; production stays disabled until
-privacy, storage, and load tests pass. Metrics remain independent of trace
-sampling. Loki has a low log rate limit, so a trace can exist without a matching
-log line.
+with the backend sampling rate set to 10%. Production traces are also enabled
+at 10% after the user waived the 24-hour pilot gate; the privacy allowlists,
+resource limits, bounded queues, and 24-hour retention remain in force. Metrics
+remain independent of trace sampling. Loki has a low log rate limit, so a trace
+can exist without a matching log line.
 
 Grafana links Prometheus exemplars to Tempo and links trace IDs in logs to
 Tempo. Tempo's trace-to-logs link searches backend and AI logs by trace ID.
@@ -659,10 +666,15 @@ custom resource uses `alertmanager-email` and no pod mounts the old
 old Secret if it is still reported as out of sync. Do not remove the
 Vault-managed Secret or Alertmanager's operator-generated Secret.
 
-Watchdog, both development-namespace alerts, and informational alerts are
-discarded. Critical alerts are grouped by cluster and severity, wait two
-minutes, and send changed-group updates every 30 minutes. Other mailed alerts
-use a two-hour update interval. Unchanged groups repeat no sooner than 24 hours.
+Watchdog, InfoInhibitor, development-namespace alerts, informational alerts,
+and all unclassified alerts are discarded. Critical alerts are grouped by
+cluster and severity, wait two minutes, and send updates every 30 minutes.
+Email warnings are limited to application failures and missing production
+metrics, trace and alert delivery failures, stale Hanko backups, production
+rollout failures, node and target loss, storage exhaustion, high memory, and
+monitoring-configuration risks. Warning groups send changed-group updates no
+more often than every six hours. Unchanged groups repeat no sooner than 24
+hours.
 Each recipient consumes an email delivery quota unit. Grouping reduces mail,
 but it does not enforce OCI quota limits. The sender is shared with Authelia;
 confirm the live quota and preserve authentication mail headroom. The checked-in
@@ -676,22 +688,24 @@ The production AI metrics listener uses the private Service port 9464. Its
 ServiceMonitor target is
 `up{job="ai",namespace="disease-prediction-prod",cluster="proxmox"}`.
 `ProductionAiMetricsUnavailable` alerts if Prometheus has no successful scrape
-of the production target for 10 minutes. The metrics listener does not enable
-trace export.
+of the production target for 10 minutes. Production AI exports 10% of traces to
+the local Proxmox Alloy receiver on port 4318; its NetworkPolicy permits only
+cluster DNS and that receiver for egress.
 
 The production backend exposes its private management metrics listener on
 port 9091. The Oracle Prometheus Agent discovers backend pods in both
 application namespaces and remote-writes the selected metrics to Proxmox.
 Network policy permits only that agent to scrape the production listener.
 `ProductionBackendMetricsUnavailable` alerts if fewer than two backend targets
-scrape successfully for 10 minutes. Keep `TRACING_ENABLED=false` and do not
-open OTLP egress until the production trace gates pass.
+scrape successfully for 10 minutes. Production backend exports 10% of traces
+to the local Oracle Alloy receiver on port 4318. Its egress policy grants only
+that backend access to the receiver.
 
-The Oracle Agent scrapes once per minute and adds no new workload for these
-targets. After sync, check its remote-write queue and failures, its 128 MiB
-memory limit, and Proxmox Prometheus headroom. Prometheus briefly reached
-1,446 MiB of its 1,536 MiB limit during the development pilot; keep production
-tracing off while resource headroom is measured.
+The Oracle Agent scrapes once per minute. Tracing adds no Prometheus time
+series; check the Alloy export-failure counters, Tempo ingestion, the 24-hour
+Tempo retention, and Proxmox Prometheus headroom after rollout. Prometheus
+briefly reached 1,446 MiB of its 1,536 MiB limit during the development pilot,
+so do not enable the Tempo metrics generator without a separate capacity test.
 
 Backend image `0.1.0` has applied Flyway migrations V6–V9 in production, and
 the application and schema are healthy. That rollout occurred before a

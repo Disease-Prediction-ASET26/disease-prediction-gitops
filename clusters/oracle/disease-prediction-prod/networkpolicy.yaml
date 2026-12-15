@@ -102,6 +102,29 @@ spec:
         - protocol: TCP
           port: 9091
 ---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: backend-telemetry-egress
+  namespace: disease-prediction-prod
+spec:
+  podSelector:
+    matchLabels:
+      app.kubernetes.io/name: backend
+  policyTypes: [Egress]
+  egress:
+    - to:
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: monitoring
+          podSelector:
+            matchLabels:
+              app.kubernetes.io/name: alloy
+              app.kubernetes.io/instance: oracle-alloy
+      ports:
+        - protocol: TCP
+          port: 4318
+---
 # This is the current IPv4 address for smtp.email.eu-frankfurt-1.oci.oraclecloud.com.
 # Kubernetes NetworkPolicy cannot match hostnames; update this /32 if the endpoint changes.
 apiVersion: networking.k8s.io/v1
