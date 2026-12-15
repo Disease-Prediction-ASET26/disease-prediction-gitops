@@ -151,65 +151,107 @@ def main():
                      "/api/assessments/{assessmentId}"),
                     ("unknown_values", CANARY + "-service", CANARY + "-environment",
                      "/predict"),
+                    ("missing_resource", None, None, "/predict"),
                 )
                 for case_index, (case, service_name, environment, route) in enumerate(
                     trace_cases, start=1
                 ):
                     trace_id = f"{index * 10 + case_index:02x}" * 16
                     now = time.time_ns()
-                    payload = {"resourceSpans": [{
-                        "resource": {"attributes": [
-                            attribute("service.name", service_name),
-                            attribute("deployment.environment.name", environment),
-                            attribute("service.version", CANARY),
-                            attribute("host.name", CANARY),
-                            attribute("k8s.pod.uid", CANARY),
-                            attribute("patient", CANARY),
+                    resource_attributes = [
+                        attribute("service.version", CANARY),
+                        attribute("host.name", CANARY),
+                        attribute("k8s.pod.uid", CANARY),
+                        attribute("patient", CANARY),
+                        attribute("user.id", RAW_USER_ID),
+                    ]
+                    if service_name is not None:
+                        resource_attributes.append(attribute("service.name", service_name))
+                    if environment is not None:
+                        resource_attributes.append(
+                            attribute("deployment.environment.name", environment)
+                        )
+                    request_span = {
+                        "traceId": trace_id,
+                        "spanId": "22" * 8,
+                        "name": f"POST {route}",
+                        "kind": 2,
+                        "startTimeUnixNano": str(now - 100000000),
+                        "endTimeUnixNano": str(now),
+                        "traceState": f"vendor={CANARY}",
+                        "links": [{
+                            "traceId": "44" * 16,
+                            "spanId": "55" * 8,
+                            "traceState": f"vendor={CANARY}",
+                            "attributes": [attribute("private", CANARY)],
+                        }],
+                        "attributes": [
+                            attribute("http.method", "POST"),
+                            attribute("http.request.method", "POST"),
+                            attribute("http.status_code", "500" if case == "be_production" else "200"),
+                            attribute("http.response.status_code", 500 if case == "be_production" else 204),
+                            attribute("http.route", route),
+                            attribute("exception.type", "IllegalStateException" if case == "be_production" else CANARY),
+                            attribute("url.full", CANARY),
                             attribute("user.id", RAW_USER_ID),
-                        ]},
+                        ]
+                        + (
+                            [attribute("enduser.pseudo.id", ACTOR_PSEUDONYM)]
+                            if case == "be_production"
+                            else []
+                        ),
+                        "status": {"code": 2, "message": CANARY},
+                        "events": [{
+                            "timeUnixNano": str(now),
+                            "name": CANARY,
+                            "attributes": [attribute("private", CANARY)],
+                        }],
+                    }
+                    spans = [
+                        request_span,
+                        {
+                            "traceId": trace_id,
+                            "spanId": "33" * 8,
+                            "name": "parsing",
+                            "kind": 1,
+                            "startTimeUnixNano": str(now - 50000000),
+                            "endTimeUnixNano": str(now),
+                        },
+                    ]
+                    if case == "be_production":
+                        spans.append({
+                            "traceId": trace_id,
+                            "spanId": "77" * 8,
+                            "name": "assessment.persistence.create",
+                            "kind": 1,
+                            "startTimeUnixNano": str(now - 25000000),
+                            "endTimeUnixNano": str(now),
+                        })
+                    spans.append({
+                        "traceId": trace_id,
+                        "spanId": "66" * 8,
+                        "name": CANARY,
+                        "kind": 1,
+                        "startTimeUnixNano": str(now - 25000000),
+                        "endTimeUnixNano": str(now),
+                        "attributes": [
+                            attribute("http.route", CANARY),
+                            attribute("http.method", CANARY),
+                            attribute("http.request.method", CANARY),
+                            attribute("http.status_code", CANARY),
+                            attribute("http.response.status_code", CANARY),
+                            attribute("enduser.pseudo.id", CANARY),
+                            attribute("user.id", RAW_USER_ID),
+                        ],
+                    })
+                    payload = {"resourceSpans": [{
+                        "resource": {"attributes": resource_attributes},
                         "schemaUrl": f"https://{CANARY}.invalid/resource",
                         "scopeSpans": [{
                             "scope": {"name": CANARY, "version": CANARY,
                                       "attributes": [attribute("private", CANARY)]},
                             "schemaUrl": f"https://{CANARY}.invalid/scope",
-                            "spans": [{
-                                "traceId": trace_id, "spanId": "22" * 8,
-                                "name": f"POST {route}",
-                                "kind": 2, "startTimeUnixNano": str(now - 100000000),
-                                "endTimeUnixNano": str(now), "traceState": f"vendor={CANARY}",
-                                "links": [{"traceId": "44" * 16, "spanId": "55" * 8,
-                                           "traceState": f"vendor={CANARY}",
-                                           "attributes": [attribute("private", CANARY)]}],
-                                "attributes": [attribute("http.method", "POST"),
-                                               attribute("http.request.method", "POST"),
-                                               attribute("http.status_code", "500" if case == "be_production" else "200"),
-                                               attribute("http.response.status_code", 500 if case == "be_production" else 204),
-                                               attribute("http.route", route),
-                                               attribute("exception.type", "IllegalStateException" if case == "be_production" else CANARY),
-                                               attribute("url.full", CANARY),
-                                               attribute("user.id", RAW_USER_ID)] + (
-                                    [attribute("enduser.pseudo.id", ACTOR_PSEUDONYM)]
-                                    if case == "be_production" else []
-                                ),
-                                "status": {"code": 2, "message": CANARY},
-                                "events": [{"timeUnixNano": str(now), "name": CANARY,
-                                            "attributes": [attribute("private", CANARY)]}],
-                            }, {
-                                "traceId": trace_id, "spanId": "33" * 8, "name": "parsing",
-                                "kind": 1, "startTimeUnixNano": str(now - 50000000),
-                                "endTimeUnixNano": str(now),
-                            }, {
-                                "traceId": trace_id, "spanId": "66" * 8, "name": CANARY,
-                                "kind": 1, "startTimeUnixNano": str(now - 25000000),
-                                "endTimeUnixNano": str(now),
-                                "attributes": [attribute("http.route", CANARY),
-                                               attribute("http.method", CANARY),
-                                               attribute("http.request.method", CANARY),
-                                               attribute("http.status_code", CANARY),
-                                               attribute("http.response.status_code", CANARY),
-                                               attribute("enduser.pseudo.id", CANARY),
-                                               attribute("user.id", RAW_USER_ID)],
-                            }],
+                            "spans": spans,
                         }],
                     }]}
                     request = urllib.request.Request(
@@ -240,8 +282,16 @@ def main():
 
                     trace_data = json.loads(result)
                     resources = list(resource_attribute_sets(trace_data))
-                    expected_service = service_name if case != "unknown_values" else "unknown"
-                    expected_environment = environment if case != "unknown_values" else "unknown"
+                    expected_service = (
+                        service_name
+                        if service_name in {"disease-prediction-ai", "disease-prediction-be"}
+                        else "unknown"
+                    )
+                    expected_environment = (
+                        environment
+                        if environment in {"development", "production", "local"}
+                        else "unknown"
+                    )
                     if resources != [{"service.name", "deployment.environment.name"}]:
                         raise RuntimeError(
                             f"{cluster} {case}: unexpected resource attribute keys {resources!r}"
@@ -259,7 +309,10 @@ def main():
 
                     spans = list(span_records(trace_data))
                     span_names = sorted(span.get("name") for span in spans)
-                    if span_names != sorted([f"POST {route}", "parsing", "operation"]):
+                    expected_names = [f"POST {route}", "parsing", "operation"]
+                    if case == "be_production":
+                        expected_names.append("assessment.persistence.create")
+                    if span_names != sorted(expected_names):
                         raise RuntimeError(
                             f"{cluster} {case}: expected safe span names, got {span_names!r}"
                         )
@@ -272,8 +325,9 @@ def main():
                     span_key_sets = sorted(
                         sorted(attribute_keys(span.get("attributes", []))) for span in spans
                     )
+                    empty_span_count = 3 if case == "be_production" else 2
                     if span_key_sets != sorted(
-                        [sorted(expected_span_keys), [], []]
+                        [sorted(expected_span_keys), *([[]] * empty_span_count)]
                     ):
                         raise RuntimeError(
                             f"{cluster} {case}: unexpected span attribute keys {span_key_sets!r}"

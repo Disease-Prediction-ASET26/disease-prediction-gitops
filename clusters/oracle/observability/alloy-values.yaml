@@ -92,7 +92,9 @@ alloy:
           context = "resource"
           statements = [
             `keep_keys(attributes, ["service.name", "deployment.environment.name"])`,
+            `set(attributes["service.name"], "unknown") where attributes["service.name"] == nil`,
             `set(attributes["service.name"], "unknown") where attributes["service.name"] != nil and not IsMatch(attributes["service.name"], "^disease-prediction-(be|ai)$")`,
+            `set(attributes["deployment.environment.name"], "unknown") where attributes["deployment.environment.name"] == nil`,
             `set(attributes["deployment.environment.name"], "unknown") where attributes["deployment.environment.name"] != nil and not IsMatch(attributes["deployment.environment.name"], "^(development|production|local)$")`,
           ]
         }
@@ -118,7 +120,7 @@ alloy:
             `set(status.message, "")`,
             `set(trace_state, "")`,
             `set(links, nil)`,
-            `set(name, "operation") where not IsMatch(name, "^(parsing|extraction|negation|linking|classification|enrichment|operation|GET request|POST request|PUT request|PATCH request|DELETE request|HEAD request|OPTIONS request|POST /predict|POST /predict/followup|POST /map-symptoms|POST /red-flags/check|GET /diseases/\\{name\\}|GET unmatched|POST unmatched|OTHER unmatched|(GET|POST|PUT|PATCH|DELETE|HEAD|OPTIONS) (/api/me|/api/me/consents|/api/invitations/lookup|/api/me/invitation|/api/doctor/reports|/api/doctor/reports/\\{reportId\\}|/api/doctor/reports/\\{reportId\\}/review|/api/admin/invitations|/api/admin/invitations/\\{invitationId\\}/resend|/api/admin/invitations/\\{invitationId\\}/revoke|/api/admin/users|/api/admin/users/\\{userId\\}/deactivate|/api/admin/users/\\{userId\\}/reactivate|/api/admin/doctors/\\{userId\\}/verify|/api/admin/audit-events|/api/admin/overview|/api/assessments|/api/assessments/followup|/api/assessments/\\{assessmentId\\}/report/send|/api/assessments/\\{assessmentId\\}))$")`,
+            `set(name, "operation") where not IsMatch(name, "^(assessment[.]profile[.]lookup|assessment[.]persistence[.](create|read|update|list)|assessment[.]report[.]send|parsing|extraction|negation|linking|classification|enrichment|operation|GET request|POST request|PUT request|PATCH request|DELETE request|HEAD request|OPTIONS request|POST /predict|POST /predict/followup|POST /map-symptoms|POST /red-flags/check|GET /diseases/\\{name\\}|GET unmatched|POST unmatched|OTHER unmatched|(GET|POST|PUT|PATCH|DELETE|HEAD|OPTIONS) (/api/me|/api/me/consents|/api/invitations/lookup|/api/me/invitation|/api/doctor/reports|/api/doctor/reports/\\{reportId\\}|/api/doctor/reports/\\{reportId\\}/review|/api/admin/invitations|/api/admin/invitations/\\{invitationId\\}/resend|/api/admin/invitations/\\{invitationId\\}/revoke|/api/admin/users|/api/admin/users/\\{userId\\}/deactivate|/api/admin/users/\\{userId\\}/reactivate|/api/admin/doctors/\\{userId\\}/verify|/api/admin/audit-events|/api/admin/overview|/api/assessments|/api/assessments/followup|/api/assessments/\\{assessmentId\\}/report/send|/api/assessments/\\{assessmentId\\}))$")`,
           ]
         }
         trace_statements {

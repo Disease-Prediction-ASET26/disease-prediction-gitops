@@ -129,8 +129,10 @@ summary panels were removed from the drill-down dashboard. It links back to
 the fleet summary.
 
 The **Prediction requests and stages** dashboard shows request rates, HTTP 5xx
-errors, request latency, and model-stage durations where instrumented images are
-deployed. **Application Logs and Errors** filters
+errors, request latency, backend profile/persistence/report timings, and AI
+parsing and prediction-stage timings where instrumented images are deployed.
+Panels can be empty before a service image is updated or receives traffic.
+**Application Logs and Errors** filters
 logs by cluster, namespace, and app and shows error-like lines and sanitized
 HTTP 5xx access records. A zero in its one-hour counts means no matches among
 collected lines, not necessarily zero errors. Missing streams or unavailable
@@ -558,6 +560,11 @@ sampled parent trace. The elapsed 24-hour pilot gate was waived. Privacy
 allowlists, resource limits, bounded queues, and 24-hour retention remain in
 force. Metrics remain independent of trace sampling. Loki has a low log rate
 limit, so a trace can exist without a matching log line.
+
+Alloy preserves only the approved application service names and environments.
+Missing or invalid resource values become `unknown`; app exporters should set
+`service.name` and `deployment.environment.name` explicitly so spans remain
+grouped by service.
 
 Grafana links Prometheus exemplars to Tempo and links trace IDs in logs to
 Tempo. Tempo's trace-to-logs link searches backend and AI logs by trace ID.

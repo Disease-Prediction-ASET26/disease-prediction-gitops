@@ -3,7 +3,7 @@
   "title": "Prediction requests and stages",
   "description": "Request rates, errors and latency histograms. Exemplars link sampled requests to traces when the pilot is enabled.",
   "schemaVersion": 41,
-  "version": 2,
+  "version": 3,
   "editable": false,
   "timezone": "browser",
   "time": {"from": "now-6h", "to": "now"},
@@ -40,11 +40,21 @@
       "targets": [{"refId": "A", "expr": "histogram_quantile(0.95, sum by (le, namespace, stage) (rate(prediction_stage_duration_seconds_bucket[5m])))", "legendFormat": "{{namespace}} {{stage}}", "exemplar": true}]
     },
     {
+      "id": 7,
+      "title": "Backend assessment stage p95",
+      "description": "Profile lookup, assessment persistence, and report routing durations. These spans also appear beneath the backend request in sampled traces.",
+      "type": "timeseries",
+      "datasource": {"type": "prometheus", "uid": "prometheus"},
+      "gridPos": {"x": 0, "y": 17, "w": 24, "h": 9},
+      "fieldConfig": {"defaults": {"unit": "s"}, "overrides": []},
+      "targets": [{"refId": "A", "expr": "histogram_quantile(0.95, sum by (le, namespace, stage) (rate(disease_prediction_backend_stage_duration_seconds_bucket{job=\"oracle-backend\"}[5m])))", "legendFormat": "{{namespace}} {{stage}}", "exemplar": true}]
+    },
+    {
       "id": 4,
       "title": "Request rate",
       "type": "timeseries",
       "datasource": {"type": "prometheus", "uid": "prometheus"},
-      "gridPos": {"x": 0, "y": 17, "w": 12, "h": 8},
+      "gridPos": {"x": 0, "y": 26, "w": 12, "h": 8},
       "fieldConfig": {"defaults": {"unit": "reqps"}, "overrides": []},
       "targets": [
         {"refId": "A", "expr": "sum by (namespace) (rate(http_server_requests_seconds_count{job=\"oracle-backend\"}[5m]))", "legendFormat": "backend {{namespace}}"},
@@ -57,7 +67,7 @@
       "description": "HTTP 5xx responses per second; missing series indicate no observed requests or unavailable metrics.",
       "type": "timeseries",
       "datasource": {"type": "prometheus", "uid": "prometheus"},
-      "gridPos": {"x": 12, "y": 17, "w": 12, "h": 8},
+      "gridPos": {"x": 12, "y": 26, "w": 12, "h": 8},
       "fieldConfig": {"defaults": {"unit": "reqps"}, "overrides": []},
       "targets": [
         {"refId": "A", "expr": "sum by (namespace) (rate(http_server_requests_seconds_count{job=\"oracle-backend\",status=~\"5..\"}[5m]))", "legendFormat": "backend {{namespace}}"},
@@ -70,7 +80,7 @@
       "description": "Rate-limited Nginx access-log sample, grouped by the fixed route template and namespace. This is diagnostic only, not an SLO measurement. Upstream duration helps separate proxy time from time waiting on the upstream service; missing upstream timing means no numeric upstream duration was recorded.",
       "type": "timeseries",
       "datasource": {"type": "loki", "uid": "loki"},
-      "gridPos": {"x": 0, "y": 26, "w": 24, "h": 8},
+      "gridPos": {"x": 0, "y": 35, "w": 24, "h": 8},
       "fieldConfig": {"defaults": {"unit": "s"}, "overrides": []},
       "targets": [
         {
