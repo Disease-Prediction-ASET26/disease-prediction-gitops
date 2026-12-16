@@ -14,7 +14,7 @@ jobs:
       contents: read
   validate:
     runs-on: ubuntu-24.04
-    timeout-minutes: 5
+    timeout-minutes: 10
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -37,6 +37,7 @@ jobs:
           helm repo add grafana https://grafana.github.io/helm-charts
           python3 tests/observability/log_privacy.py
           python3 tests/observability/test_alloy_positions_seed.py
+          python3 tests/observability/trace_privacy.py
       - name: Install pinned Ansible Core
         run: |
           python3 -m venv "${RUNNER_TEMP}/ansible-venv"

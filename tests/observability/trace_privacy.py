@@ -147,6 +147,7 @@ def main():
                 receiver = f"http://127.0.0.1:{port(alloy, 4318)}/v1/traces"
                 trace_cases = (
                     ("ai_development", "disease-prediction-ai", "development", "/predict"),
+                    ("ai_handled_5xx", "disease-prediction-ai", "development", "/predict"),
                     ("be_production", "disease-prediction-be", "production",
                      "/api/assessments/{assessmentId}"),
                     ("unknown_values", CANARY + "-service", CANARY + "-environment",
@@ -188,8 +189,14 @@ def main():
                         "attributes": [
                             attribute("http.method", "POST"),
                             attribute("http.request.method", "POST"),
-                            attribute("http.status_code", "500" if case == "be_production" else "200"),
-                            attribute("http.response.status_code", 500 if case == "be_production" else 204),
+                            attribute(
+                                "http.status_code",
+                                "500" if case in {"be_production", "ai_handled_5xx"} else "200",
+                            ),
+                            attribute(
+                                "http.response.status_code",
+                                500 if case in {"be_production", "ai_handled_5xx"} else 204,
+                            ),
                             attribute("http.route", route),
                             attribute("exception.type", "IllegalStateException" if case == "be_production" else CANARY),
                             attribute(
@@ -206,6 +213,14 @@ def main():
                             ),
                             attribute("url.full", CANARY),
                             attribute("user.id", RAW_USER_ID),
+                            attribute(
+                                "error.type",
+                                "500" if case in {"be_production", "ai_handled_5xx"} else CANARY,
+                            ),
+                            attribute(
+                                "error.category",
+                                "handled_server_error" if case == "ai_handled_5xx" else CANARY,
+                            ),
                         ]
                         + (
                             [attribute("enduser.pseudo.id", ACTOR_PSEUDONYM)]
@@ -334,10 +349,13 @@ def main():
                     }
                     if case == "be_production":
                         expected_span_keys.update({
-                            "enduser.pseudo.id", "exception.type", "exception.location"
+                            "enduser.pseudo.id", "exception.type", "exception.location",
+                            "error.type",
                         })
                     elif case == "ai_development":
                         expected_span_keys.add("exception.location")
+                    elif case == "ai_handled_5xx":
+                        expected_span_keys.update({"error.type", "error.category"})
                     span_key_sets = sorted(
                         sorted(attribute_keys(span.get("attributes", []))) for span in spans
                     )
@@ -351,17 +369,31 @@ def main():
                     expected_attributes = {
                         "http.method": {"stringValue": "POST"},
                         "http.request.method": {"stringValue": "POST"},
-                        "http.status_code": {"stringValue": "500" if case == "be_production" else "200"},
-                        "http.response.status_code": {"intValue": "500" if case == "be_production" else "204"},
+                        "http.status_code": {
+                            "stringValue": "500"
+                            if case in {"be_production", "ai_handled_5xx"}
+                            else "200"
+                        },
+                        "http.response.status_code": {
+                            "intValue": "500"
+                            if case in {"be_production", "ai_handled_5xx"}
+                            else "204"
+                        },
                         "http.route": {"stringValue": route},
                     }
                     if case == "be_production":
+                        expected_attributes["error.type"] = {"stringValue": "500"}
                         expected_attributes["exception.type"] = {"stringValue": "IllegalStateException"}
                         expected_attributes["exception.location"] = {
                             "stringValue": "api/services/assessment.py:87"
                         }
                     elif case == "ai_development":
                         expected_attributes["exception.location"] = {"stringValue": "external"}
+                    elif case == "ai_handled_5xx":
+                        expected_attributes["error.type"] = {"stringValue": "500"}
+                        expected_attributes["error.category"] = {
+                            "stringValue": "handled_server_error"
+                        }
                     for key, expected_value in expected_attributes.items():
                         if list(find_attributes(trace_data, key)) != [expected_value]:
                             raise RuntimeError(
