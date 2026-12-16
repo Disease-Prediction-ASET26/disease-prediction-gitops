@@ -76,21 +76,23 @@
     },
     {
       "id": 6,
-      "title": "Sampled frontend request p95 by route",
-      "description": "Rate-limited Nginx access-log sample, grouped by the fixed route template and namespace. This is diagnostic only, not an SLO measurement. Upstream duration helps separate proxy time from time waiting on the upstream service; missing upstream timing means no numeric upstream duration was recorded.",
+      "title": "Frontend request p95 by route",
+      "description": "Nginx request_time histogram grouped by the fixed route template and namespace. It includes time sending the response to the client and is not an upstream-only duration or SLO measurement. The upstream series remains a rate-limited log sample.",
       "type": "timeseries",
-      "datasource": {"type": "loki", "uid": "loki"},
+      "datasource": {"type": "prometheus", "uid": "prometheus"},
       "gridPos": {"x": 0, "y": 35, "w": 24, "h": 8},
       "fieldConfig": {"defaults": {"unit": "s"}, "overrides": []},
       "targets": [
         {
           "refId": "A",
-          "expr": "quantile_over_time(0.95, {cluster=\"oracle\",namespace=~\"disease-prediction|disease-prediction-prod\",app=\"frontend\"} | route != \"\" | regexp \"request_time_s=(?P<request_time_s>[0-9]+(?:\\\\.[0-9]+)?)\" | unwrap request_time_s [5m]) by (namespace, route)",
-          "legendFormat": "request {{namespace}} {{route}}",
-          "queryType": "range"
+          "datasource": {"type": "prometheus", "uid": "prometheus"},
+          "expr": "histogram_quantile(0.95, sum by (le, namespace, app, route) (rate(loki_process_custom_frontend_request_duration_seconds_bucket{cluster=\"oracle\",app=\"frontend\"}[5m])))",
+          "legendFormat": "{{app}} {{namespace}} {{route}}",
+          "exemplar": false
         },
         {
           "refId": "B",
+          "datasource": {"type": "loki", "uid": "loki"},
           "expr": "quantile_over_time(0.95, {cluster=\"oracle\",namespace=~\"disease-prediction|disease-prediction-prod\",app=\"frontend\"} |= \"upstream_time_s=\" | route != \"\" | regexp \"upstream_time_s=(?P<upstream_time_s>[0-9]+(?:\\\\.[0-9]+)?)\" | unwrap upstream_time_s [5m]) by (namespace, route)",
           "legendFormat": "upstream {{namespace}} {{route}}",
           "queryType": "range"

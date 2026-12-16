@@ -130,8 +130,12 @@ the fleet summary.
 
 The **Prediction requests and stages** dashboard shows request rates, HTTP 5xx
 errors, request latency, backend profile/persistence/report timings, and AI
-parsing and prediction-stage timings where instrumented images are deployed. It
-also shows existing CloudNativePG and Hikari connection, wait, acquisition,
+parsing and prediction-stage timings where instrumented images are deployed. Its
+frontend latency panel uses a bounded Nginx request-duration histogram by
+namespace and fixed route template, alongside rate-limited log samples of
+upstream duration. The Nginx duration includes sending the response to the
+client; use it to find slow routes, not as an upstream-only measurement or SLO.
+It also shows existing CloudNativePG and Hikari connection, wait, acquisition,
 replication, and deadlock metrics without collecting SQL text. Panels can be
 empty before a service image is updated or receives traffic.
 **Application Logs and Errors** filters
@@ -235,13 +239,19 @@ the line, including nested values and any fields after it. Canaries cover
 nested, dotted, multiword, comma-separated, and bracket-containing values.
 A request log may retain `actor_id` only in the backend's `usr_` plus 32
 lowercase hexadecimal keyed pseudonym form. This pseudonym is linkable personal
-data; raw account IDs and email addresses are never used for correlation. Recognized access records
-retain supported methods, status codes, and numeric Nginx request and upstream
-durations. Durations and route templates remain line fields or structured
-metadata, not indexed labels. The frontend latency panel groups its rate-limited
-log sample by route and namespace; use backend request metrics for API latency
-and do not treat the frontend panel as an SLO measurement. Backend and AI
-records can retain trace IDs for linking.
+data; raw account IDs and email addresses are never used for correlation.
+Recognized access records retain supported methods, status codes, and numeric
+Nginx request and upstream durations. Route templates remain line fields or
+structured metadata in Loki, never Loki labels. Oracle Alloy exposes the
+validated Nginx `request_time_s` as the
+`loki_process_custom_frontend_request_duration_seconds` histogram before Loki
+rate limiting; its only application dimensions are namespace, app, and the
+fixed route template. There are 44 route templates, two namespaces, and 11
+histogram series per observed route/namespace pair (eight finite buckets, the
+infinite bucket, sum, and count), for at most about 968 such series. Idle
+histograms expire from Alloy after 10 minutes. Backend request metrics remain
+the API latency source; the frontend histogram helps find slow routes but is
+not an SLO measurement. Backend and AI records can retain trace IDs for linking.
 
 For recognized formats, Alloy adds a finite `level` value as Loki structured
 metadata, not an indexed label. It preserves backend levels and Nginx severity;
@@ -258,6 +268,8 @@ gauge, so one observed request series cannot hide missing instrumentation.
 Repeated failed model readiness checks have a separate warning alert; successful
 health and readiness probes stay quiet.
 
+Trace spans may retain a bounded exception type and a validated app-relative
+`exception.location` value (or `external`), but never exception messages.
 Pattern filters cannot guarantee removal of names or clinical data written as
 unstructured prose, including text in backend audit failures and exception
 messages. Do not log request or response bodies or clinical data. Review new
@@ -580,7 +592,8 @@ The application exporters and Alloy use bounded queues. Cross-cluster trace
 writes enter the Proxmox Alloy receiver before reaching Tempo, so they pass
 through its privacy filter. Instrumented applications omit request bodies,
 query values, clinical data, and exception messages from spans. Alloy applies a
-second allowlist before forwarding traces. The public development and production
+second allowlist before forwarding traces; it keeps only valid exception types
+and bounded exception locations. The public development and production
 routes remove incoming trace context and baggage. Development and production
 tracing are enabled at a 10% backend sampling rate; the AI service follows the
 sampled parent trace. The elapsed 24-hour pilot gate was waived. Privacy
@@ -752,12 +765,13 @@ Email is limited to critical alerts, except Watchdog, and an explicit allowlist
 of production and infrastructure warnings. Watchdog, InfoInhibitor,
 non-critical development alerts, informational alerts such as CPU throttling,
 generic `TargetDown` warnings, and unmatched warnings are discarded. Critical
-alerts are grouped by cluster and severity, wait two minutes, and send updates
-every 30 minutes. Email warnings are limited to application failures and
-missing production metrics, Alloy/Tempo/Alertmanager failures, stale Hanko
-backups, production rollout failures, node and storage risks, and monitoring-
-configuration risks. Generic target-down warnings and informational CPU-
-throttling alerts remain available in Grafana but do not send email. Warning
+alerts are grouped by cluster and severity, wait two minutes, and send changed
+group updates no more often than every two hours. Email warnings are limited
+to application failures and missing production metrics, Alloy, Tempo, and
+Alertmanager failures, stale Hanko backups, production rollout failures, node
+and storage risks, and monitoring-configuration risks. Generic target-down
+warnings and informational CPU-throttling alerts remain available in Grafana
+but do not send email. Warning
 groups send changed-group updates no more often than every six hours.
 Unchanged groups repeat no sooner than 24 hours.
 Set the `recipients` value in the Vault-managed Alertmanager secret to a

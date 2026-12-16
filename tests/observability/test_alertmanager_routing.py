@@ -2,6 +2,7 @@
 
 import os
 from pathlib import Path
+import re
 import subprocess
 import tempfile
 import textwrap
@@ -26,6 +27,7 @@ CASES = [
         "cluster=oracle",
     ),
     ("discard", "alertname=Watchdog", "severity=critical"),
+    ("email", "alertname=PrometheusRuleFailures", "severity=critical"),
     (
         "email",
         "alertname=AlloyMetricsUnavailable",
@@ -64,6 +66,11 @@ def render_test_config():
     source = SOURCE.read_text()
     if "to: {{ .recipients | quote }}" not in source:
         raise ValueError("Alert recipients must come from the Vault-managed list")
+    if not re.search(
+        r"- receiver: email\n\s+matchers: \['severity=\"critical\"'\]\n\s+group_interval: 2h",
+        source,
+    ):
+        raise ValueError("Critical email group updates must be at least two hours apart")
     lines = source.splitlines()
     start = next(
         index

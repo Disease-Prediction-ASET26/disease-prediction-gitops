@@ -256,7 +256,7 @@
       "id": 108,
       "title": "Dev \u00b7 log errors (1h)",
       "type": "stat",
-      "description": "Count of collected lines matching error, exception, fatal, critical, traceback, or panic. A zero requires at least one collected line; missing series are unknown. This is not a request error rate and may be incomplete when log lines are dropped.",
+      "description": "Count of collected log lines with structured severity classified as error, fatal, or critical. Unknown or unclassified lines are omitted. This is not a request error rate; log drops can hide events.",
       "datasource": {
         "type": "loki",
         "uid": "loki"
@@ -312,7 +312,7 @@
             "uid": "loki"
           },
           "editorMode": "code",
-          "expr": "sum(count_over_time({cluster=\"oracle\",namespace=\"disease-prediction\",app=~\"frontend|backend\"} |~ \"(?i)(error|exception|fatal|critical|traceback|panic)\" [1h]) or count_over_time({cluster=\"proxmox\",namespace=\"disease-prediction-dev\",app=\"ai\"} |~ \"(?i)(error|exception|fatal|critical|traceback|panic)\" [1h])) or (sum(count_over_time({cluster=\"oracle\",namespace=\"disease-prediction\",app=~\"frontend|backend\"}[1h]) or count_over_time({cluster=\"proxmox\",namespace=\"disease-prediction-dev\",app=\"ai\"}[1h])) * 0)",
+          "expr": "sum(count_over_time({cluster=\"oracle\",namespace=\"disease-prediction\",app=~\"frontend|backend\"} | level=~\"(?i)^(error|fatal|critical)$\" [1h]) or count_over_time({cluster=\"proxmox\",namespace=\"disease-prediction-dev\",app=\"ai\"} | level=~\"(?i)^(error|fatal|critical)$\" [1h])) or (sum(count_over_time({cluster=\"oracle\",namespace=\"disease-prediction\",app=~\"frontend|backend\"}[1h]) or count_over_time({cluster=\"proxmox\",namespace=\"disease-prediction-dev\",app=\"ai\"}[1h])) * 0)",
           "instant": true,
           "range": false,
           "refId": "A"
@@ -323,7 +323,7 @@
       "id": 124,
       "title": "Dev \u00b7 warnings (1h)",
       "type": "stat",
-      "description": "Count of collected log lines containing warn or warning, case-insensitively. A zero requires at least one collected line. Missing streams are unknown; dropped lines can hide warnings. This is not a request warning rate.",
+      "description": "Count of collected log lines with structured severity classified as warn. Unknown or unclassified lines are omitted. Log drops can hide events.",
       "datasource": {
         "type": "loki",
         "uid": "loki"
@@ -379,7 +379,7 @@
             "uid": "loki"
           },
           "editorMode": "code",
-          "expr": "sum(count_over_time({cluster=\"oracle\",namespace=\"disease-prediction\",app=~\"frontend|backend\"} |~ \"(?i)(^|[^a-z])(warn|warning)([^a-z]|$)\" [1h]) or count_over_time({cluster=\"proxmox\",namespace=\"disease-prediction-dev\",app=\"ai\"} |~ \"(?i)(^|[^a-z])(warn|warning)([^a-z]|$)\" [1h])) or (sum(count_over_time({cluster=\"oracle\",namespace=\"disease-prediction\",app=~\"frontend|backend\"}[1h]) or count_over_time({cluster=\"proxmox\",namespace=\"disease-prediction-dev\",app=\"ai\"}[1h])) * 0)",
+          "expr": "sum(count_over_time({cluster=\"oracle\",namespace=\"disease-prediction\",app=~\"frontend|backend\"} | level=~\"(?i)^warn$\" [1h]) or count_over_time({cluster=\"proxmox\",namespace=\"disease-prediction-dev\",app=\"ai\"} | level=~\"(?i)^warn$\" [1h])) or (sum(count_over_time({cluster=\"oracle\",namespace=\"disease-prediction\",app=~\"frontend|backend\"}[1h]) or count_over_time({cluster=\"proxmox\",namespace=\"disease-prediction-dev\",app=\"ai\"}[1h])) * 0)",
           "instant": true,
           "range": false,
           "refId": "A"
@@ -390,7 +390,7 @@
       "id": 109,
       "title": "Prod \u00b7 log errors (1h)",
       "type": "stat",
-      "description": "Count of collected lines matching error, exception, fatal, critical, traceback, or panic. A zero requires at least one collected line; missing series are unknown. This is not a request error rate and may be incomplete when log lines are dropped.",
+      "description": "Count of collected log lines with structured severity classified as error, fatal, or critical. Unknown or unclassified lines are omitted. This is not a request error rate; log drops can hide events.",
       "datasource": {
         "type": "loki",
         "uid": "loki"
@@ -446,7 +446,7 @@
             "uid": "loki"
           },
           "editorMode": "code",
-          "expr": "sum(count_over_time({cluster=\"oracle\",namespace=\"disease-prediction-prod\",app=~\"frontend|backend\"} |~ \"(?i)(error|exception|fatal|critical|traceback|panic)\" [1h]) or count_over_time({cluster=\"proxmox\",namespace=\"disease-prediction-prod\",app=\"ai\"} |~ \"(?i)(error|exception|fatal|critical|traceback|panic)\" [1h])) or (sum(count_over_time({cluster=\"oracle\",namespace=\"disease-prediction-prod\",app=~\"frontend|backend\"}[1h]) or count_over_time({cluster=\"proxmox\",namespace=\"disease-prediction-prod\",app=\"ai\"}[1h])) * 0)",
+          "expr": "sum(count_over_time({cluster=\"oracle\",namespace=\"disease-prediction-prod\",app=~\"frontend|backend\"} | level=~\"(?i)^(error|fatal|critical)$\" [1h]) or count_over_time({cluster=\"proxmox\",namespace=\"disease-prediction-prod\",app=\"ai\"} | level=~\"(?i)^(error|fatal|critical)$\" [1h])) or (sum(count_over_time({cluster=\"oracle\",namespace=\"disease-prediction-prod\",app=~\"frontend|backend\"}[1h]) or count_over_time({cluster=\"proxmox\",namespace=\"disease-prediction-prod\",app=\"ai\"}[1h])) * 0)",
           "instant": true,
           "range": false,
           "refId": "A"
@@ -457,7 +457,7 @@
       "id": 125,
       "title": "Prod \u00b7 warnings (1h)",
       "type": "stat",
-      "description": "Count of collected log lines containing warn or warning, case-insensitively. A zero requires at least one collected line. Missing streams are unknown; dropped lines can hide warnings. This is not a request warning rate.",
+      "description": "Count of collected log lines with structured severity classified as warn. Unknown or unclassified lines are omitted. Log drops can hide events.",
       "datasource": {
         "type": "loki",
         "uid": "loki"
@@ -513,7 +513,7 @@
             "uid": "loki"
           },
           "editorMode": "code",
-          "expr": "sum(count_over_time({cluster=\"oracle\",namespace=\"disease-prediction-prod\",app=~\"frontend|backend\"} |~ \"(?i)(^|[^a-z])(warn|warning)([^a-z]|$)\" [1h]) or count_over_time({cluster=\"proxmox\",namespace=\"disease-prediction-prod\",app=\"ai\"} |~ \"(?i)(^|[^a-z])(warn|warning)([^a-z]|$)\" [1h])) or (sum(count_over_time({cluster=\"oracle\",namespace=\"disease-prediction-prod\",app=~\"frontend|backend\"}[1h]) or count_over_time({cluster=\"proxmox\",namespace=\"disease-prediction-prod\",app=\"ai\"}[1h])) * 0)",
+          "expr": "sum(count_over_time({cluster=\"oracle\",namespace=\"disease-prediction-prod\",app=~\"frontend|backend\"} | level=~\"(?i)^warn$\" [1h]) or count_over_time({cluster=\"proxmox\",namespace=\"disease-prediction-prod\",app=\"ai\"} | level=~\"(?i)^warn$\" [1h])) or (sum(count_over_time({cluster=\"oracle\",namespace=\"disease-prediction-prod\",app=~\"frontend|backend\"}[1h]) or count_over_time({cluster=\"proxmox\",namespace=\"disease-prediction-prod\",app=\"ai\"}[1h])) * 0)",
           "instant": true,
           "range": false,
           "refId": "A"
