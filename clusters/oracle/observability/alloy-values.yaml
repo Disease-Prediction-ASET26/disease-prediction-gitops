@@ -577,6 +577,83 @@ alloy:
           stage.regex {
             expression = `Access denied: (?P<safe_denied_action>READ|CREATE|UPDATE) (?P<safe_denied_resource>PATIENT_PROFILE|CONSENT|ASSESSMENT|REPORT|INVITATION|USER_ACCOUNT|ACCESS_AUDIT) \([^)]{1,64}\)`
           }
+          // Preserve reviewed operational events with fixed categories and
+          // independently validated counts, enums, and exception details.
+          stage.regex {
+            expression = `(?P<safe_doctor_deactivated>Doctor deactivated:)`
+          }
+          stage.regex {
+            expression = `Doctor deactivated: (?P<safe_doctor_reports_handed_on>[0-9]{1,10}) report\(s\) handed on`
+          }
+          stage.regex {
+            expression = `(?P<safe_doctor_reports_back_to_draft>[0-9]{1,10}) back to DRAFT`
+          }
+          stage.regex {
+            expression = `(?P<safe_admin_notification_sent>Doctor verification pending;)`
+          }
+          stage.regex {
+            expression = `Doctor verification pending; (?P<safe_admin_emails_sent>[0-9]{1,10}) of`
+          }
+          stage.regex {
+            expression = `of (?P<safe_admin_emails_total>[0-9]{1,10}) administrator\(s\) emailed`
+          }
+          stage.regex {
+            expression = `(?P<safe_admin_notification_failure>Could not email administrator notification about pending doctor verification)`
+          }
+          stage.regex {
+            expression = `Could not email administrator notification about pending doctor verification type=(?P<safe_admin_notification_exception_type>MailException|MailSendException|MailAuthenticationException|MailParseException|MailPreparationException|MessagingException|IllegalStateException|IllegalArgumentException|RuntimeException|DataAccessException|SQLException)`
+          }
+          stage.regex {
+            expression = `(?P<safe_invitation_email_sent>Invitation email sent)`
+          }
+          stage.regex {
+            expression = `(?P<safe_invitation_email_failure>Invitation was saved but email delivery failed)`
+          }
+          stage.regex {
+            expression = `Invitation was saved but email delivery failed type=(?P<safe_invitation_email_exception_type>MailException|MailSendException|MailAuthenticationException|MailParseException|MailPreparationException|MessagingException|IllegalStateException|IllegalArgumentException|RuntimeException|DataAccessException|SQLException)`
+          }
+          stage.regex {
+            expression = `(?P<safe_bootstrap_invitation_skipped>No bootstrap invitation: ADMIN_BOOTSTRAP_EMAIL belongs to an existing account\.)`
+          }
+          stage.regex {
+            expression = `(?P<safe_bootstrap_invitation_issued>Bootstrap invitation issued for the first administrator)`
+          }
+          stage.regex {
+            expression = `(?P<safe_bootstrap_invitation_failure>Could not issue the bootstrap administrator invitation)`
+          }
+          stage.regex {
+            expression = `Could not issue the bootstrap administrator invitation type=(?P<safe_bootstrap_exception_type>(?:com[.]diseaseprediction|java|javax|jakarta|org[.]springframework|org[.]hibernate|org[.]postgresql|org[.]mariadb|org[.]apache|com[.]mysql|com[.]zaxxer|com[.]fasterxml|io[.]netty|io[.]micrometer)(?:[.][A-Za-z_$][A-Za-z0-9_$]*){1,10}(?:Exception|Error|Throwable))`
+          }
+          stage.regex {
+            expression = `Could not issue the bootstrap administrator invitation .*location=(?P<safe_bootstrap_exception_location>com[.]diseaseprediction[.](?:[A-Za-z_$][A-Za-z0-9_$]*[.]){0,10}[A-Za-z_$][A-Za-z0-9_$]*:[1-9][0-9]{0,5}|unknown)`
+          }
+          stage.regex {
+            expression = `(?P<safe_access_audit_write_failure>Could not record access audit event)`
+          }
+          stage.regex {
+            expression = `Could not record access audit event (?P<safe_audit_action>READ|CREATE|UPDATE) `
+          }
+          stage.regex {
+            expression = `Could not record access audit event .* (?P<safe_audit_resource>PATIENT_PROFILE|CONSENT|ASSESSMENT|REPORT|INVITATION|USER_ACCOUNT|ACCESS_AUDIT) `
+          }
+          stage.regex {
+            expression = `Could not record access audit event .* (?P<safe_audit_outcome>ALLOWED|DENIED|FAILED) `
+          }
+          stage.regex {
+            expression = `Could not record access audit event .*type=(?P<safe_audit_exception_type>(?:com[.]diseaseprediction|java|javax|jakarta|org[.]springframework|org[.]hibernate|org[.]postgresql|org[.]mariadb|org[.]apache|com[.]mysql|com[.]zaxxer|com[.]fasterxml|io[.]netty|io[.]micrometer)(?:[.][A-Za-z_$][A-Za-z0-9_$]*){1,10}(?:Exception|Error|Throwable))`
+          }
+          stage.regex {
+            expression = `Could not record access audit event .*location=(?P<safe_audit_exception_location>com[.]diseaseprediction[.](?:[A-Za-z_$][A-Za-z0-9_$]*[.]){0,10}[A-Za-z_$][A-Za-z0-9_$]*:[1-9][0-9]{0,5}|unknown)`
+          }
+          stage.regex {
+            expression = `(?P<safe_audit_resource_id_failure>Could not read the audited resource id)`
+          }
+          stage.regex {
+            expression = `Could not read the audited resource id type=(?P<safe_audit_resource_id_exception_type>(?:com[.]diseaseprediction|java|javax|jakarta|org[.]springframework|org[.]hibernate|org[.]postgresql|org[.]mariadb|org[.]apache|com[.]mysql|com[.]zaxxer|com[.]fasterxml|io[.]netty|io[.]micrometer)(?:[.][A-Za-z_$][A-Za-z0-9_$]*){1,10}(?:Exception|Error|Throwable))`
+          }
+          stage.regex {
+            expression = `Could not read the audited resource id .*location=(?P<safe_audit_resource_id_exception_location>com[.]diseaseprediction[.](?:[A-Za-z_$][A-Za-z0-9_$]*[.]){0,10}[A-Za-z_$][A-Za-z0-9_$]*:[1-9][0-9]{0,5}|unknown)`
+          }
           // Client telemetry is a separate fixed event. Validate each enum
           // independently and emit none of the source message or request body.
           stage.match {
@@ -608,8 +685,12 @@ alloy:
             }
           }
           stage.template {
+            source   = "safe_operational_event"
+            template = `{{ "{{" }} if .safe_doctor_deactivated {{ "}}" }}Doctor deactivated{{ "{{" }} if .safe_doctor_reports_handed_on {{ "}}" }} reports_handed_on={{ "{{" }} .safe_doctor_reports_handed_on {{ "}}" }}{{ "{{" }} end {{ "}}" }}{{ "{{" }} if .safe_doctor_reports_back_to_draft {{ "}}" }} reports_back_to_draft={{ "{{" }} .safe_doctor_reports_back_to_draft {{ "}}" }}{{ "{{" }} end {{ "}}" }}{{ "{{" }} else if .safe_admin_notification_sent {{ "}}" }}Doctor verification notification{{ "{{" }} if .safe_admin_emails_sent {{ "}}" }} admins_emailed={{ "{{" }} .safe_admin_emails_sent {{ "}}" }}{{ "{{" }} end {{ "}}" }}{{ "{{" }} if .safe_admin_emails_total {{ "}}" }} admins_total={{ "{{" }} .safe_admin_emails_total {{ "}}" }}{{ "{{" }} end {{ "}}" }}{{ "{{" }} else if .safe_admin_notification_failure {{ "}}" }}Doctor verification notification failed{{ "{{" }} if .safe_admin_notification_exception_type {{ "}}" }} type={{ "{{" }} .safe_admin_notification_exception_type {{ "}}" }}{{ "{{" }} end {{ "}}" }}{{ "{{" }} else if .safe_invitation_email_sent {{ "}}" }}Invitation email delivery sent{{ "{{" }} else if .safe_invitation_email_failure {{ "}}" }}Invitation email delivery failed{{ "{{" }} if .safe_invitation_email_exception_type {{ "}}" }} type={{ "{{" }} .safe_invitation_email_exception_type {{ "}}" }}{{ "{{" }} end {{ "}}" }}{{ "{{" }} else if .safe_bootstrap_invitation_skipped {{ "}}" }}Bootstrap invitation skipped reason=admin_email_matches_existing_account{{ "{{" }} else if .safe_bootstrap_invitation_issued {{ "}}" }}Bootstrap invitation issued{{ "{{" }} else if .safe_bootstrap_invitation_failure {{ "}}" }}Bootstrap invitation issue failed{{ "{{" }} if .safe_bootstrap_exception_type {{ "}}" }} type={{ "{{" }} .safe_bootstrap_exception_type {{ "}}" }}{{ "{{" }} end {{ "}}" }}{{ "{{" }} if .safe_bootstrap_exception_location {{ "}}" }} location={{ "{{" }} .safe_bootstrap_exception_location {{ "}}" }}{{ "{{" }} end {{ "}}" }}{{ "{{" }} else if .safe_access_audit_write_failure {{ "}}" }}Access audit write failed{{ "{{" }} if .safe_audit_action {{ "}}" }} action={{ "{{" }} .safe_audit_action {{ "}}" }}{{ "{{" }} end {{ "}}" }}{{ "{{" }} if .safe_audit_resource {{ "}}" }} resource={{ "{{" }} .safe_audit_resource {{ "}}" }}{{ "{{" }} end {{ "}}" }}{{ "{{" }} if .safe_audit_outcome {{ "}}" }} outcome={{ "{{" }} .safe_audit_outcome {{ "}}" }}{{ "{{" }} end {{ "}}" }}{{ "{{" }} if .safe_audit_exception_type {{ "}}" }} type={{ "{{" }} .safe_audit_exception_type {{ "}}" }}{{ "{{" }} end {{ "}}" }}{{ "{{" }} if .safe_audit_exception_location {{ "}}" }} location={{ "{{" }} .safe_audit_exception_location {{ "}}" }}{{ "{{" }} end {{ "}}" }}{{ "{{" }} else if .safe_audit_resource_id_failure {{ "}}" }}Access audit resource id unavailable{{ "{{" }} if .safe_audit_resource_id_exception_type {{ "}}" }} type={{ "{{" }} .safe_audit_resource_id_exception_type {{ "}}" }}{{ "{{" }} end {{ "}}" }}{{ "{{" }} if .safe_audit_resource_id_exception_location {{ "}}" }} location={{ "{{" }} .safe_audit_resource_id_exception_location {{ "}}" }}{{ "{{" }} end {{ "}}" }}{{ "{{" }} end {{ "}}" }}`
+          }
+          stage.template {
             source   = "safe_event"
-            template = `{{ "{{" }} if and .safe_followup_from .safe_followup_to {{ "}}" }}MOP assessment.followup validated from={{ "{{" }} .safe_followup_from {{ "}}" }} to={{ "{{" }} .safe_followup_to {{ "}}" }} rounds={{ "{{" }} .safe_followup_rounds {{ "}}" }}{{ "{{" }} else if .safe_followup_operation {{ "}}" }}MOP assessment.followup violation operation={{ "{{" }} .safe_followup_operation {{ "}}" }} from={{ "{{" }} .safe_followup_from {{ "}}" }}{{ "{{" }} else if and .safe_followup_expected .safe_followup_actual {{ "}}" }}MOP assessment.followup violation expected={{ "{{" }} .safe_followup_expected {{ "}}" }} actual={{ "{{" }} .safe_followup_actual {{ "}}" }} expectedRounds={{ "{{" }} .safe_followup_expected_rounds {{ "}}" }} actualRounds={{ "{{" }} .safe_followup_actual_rounds {{ "}}" }}{{ "{{" }} else if and .safe_report_operation .safe_report_to {{ "}}" }}MOP report.lifecycle validated operation={{ "{{" }} .safe_report_operation {{ "}}" }} from={{ "{{" }} .safe_report_from {{ "}}" }} to={{ "{{" }} .safe_report_to {{ "}}" }}{{ "{{" }} else if and .safe_report_operation .safe_report_expected .safe_report_actual {{ "}}" }}MOP report.lifecycle violation operation={{ "{{" }} .safe_report_operation {{ "}}" }} from={{ "{{" }} .safe_report_from {{ "}}" }} expected={{ "{{" }} .safe_report_expected {{ "}}" }} actual={{ "{{" }} .safe_report_actual {{ "}}" }}{{ "{{" }} else if .safe_report_operation {{ "}}" }}MOP report.lifecycle violation operation={{ "{{" }} .safe_report_operation {{ "}}" }} from={{ "{{" }} .safe_report_from {{ "}}" }}{{ "{{" }} else if .safe_identity_category {{ "}}" }}Request refused category={{ "{{" }} .safe_identity_category {{ "}}" }} exception_type={{ "{{" }} .safe_identity_exception_type {{ "}}" }}{{ "{{" }} else if and .safe_denied_action .safe_denied_resource {{ "}}" }}Access denied action={{ "{{" }} .safe_denied_action {{ "}}" }} resource={{ "{{" }} .safe_denied_resource {{ "}}" }}{{ "{{" }} end {{ "}}" }}`
+            template = `{{ "{{" }} if .safe_operational_event {{ "}}" }}{{ "{{" }} .safe_operational_event {{ "}}" }}{{ "{{" }} else if and .safe_followup_from .safe_followup_to {{ "}}" }}MOP assessment.followup validated from={{ "{{" }} .safe_followup_from {{ "}}" }} to={{ "{{" }} .safe_followup_to {{ "}}" }} rounds={{ "{{" }} .safe_followup_rounds {{ "}}" }}{{ "{{" }} else if .safe_followup_operation {{ "}}" }}MOP assessment.followup violation operation={{ "{{" }} .safe_followup_operation {{ "}}" }} from={{ "{{" }} .safe_followup_from {{ "}}" }}{{ "{{" }} else if and .safe_followup_expected .safe_followup_actual {{ "}}" }}MOP assessment.followup violation expected={{ "{{" }} .safe_followup_expected {{ "}}" }} actual={{ "{{" }} .safe_followup_actual {{ "}}" }} expectedRounds={{ "{{" }} .safe_followup_expected_rounds {{ "}}" }} actualRounds={{ "{{" }} .safe_followup_actual_rounds {{ "}}" }}{{ "{{" }} else if and .safe_report_operation .safe_report_to {{ "}}" }}MOP report.lifecycle validated operation={{ "{{" }} .safe_report_operation {{ "}}" }} from={{ "{{" }} .safe_report_from {{ "}}" }} to={{ "{{" }} .safe_report_to {{ "}}" }}{{ "{{" }} else if and .safe_report_operation .safe_report_expected .safe_report_actual {{ "}}" }}MOP report.lifecycle violation operation={{ "{{" }} .safe_report_operation {{ "}}" }} from={{ "{{" }} .safe_report_from {{ "}}" }} expected={{ "{{" }} .safe_report_expected {{ "}}" }} actual={{ "{{" }} .safe_report_actual {{ "}}" }}{{ "{{" }} else if .safe_report_operation {{ "}}" }}MOP report.lifecycle violation operation={{ "{{" }} .safe_report_operation {{ "}}" }} from={{ "{{" }} .safe_report_from {{ "}}" }}{{ "{{" }} else if .safe_identity_category {{ "}}" }}Request refused category={{ "{{" }} .safe_identity_category {{ "}}" }} exception_type={{ "{{" }} .safe_identity_exception_type {{ "}}" }}{{ "{{" }} else if and .safe_denied_action .safe_denied_resource {{ "}}" }}Access denied action={{ "{{" }} .safe_denied_action {{ "}}" }} resource={{ "{{" }} .safe_denied_resource {{ "}}" }}{{ "{{" }} end {{ "}}" }}`
           }
           stage.template {
             source   = "safe_output_level"
