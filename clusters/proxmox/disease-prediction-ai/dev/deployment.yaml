@@ -43,6 +43,8 @@ spec:
               value: "9464"
             - name: TRACING_ENABLED
               value: "true"
+            - name: TRACING_SAMPLE_RATE
+              value: "1.0"
             - name: TRACING_ENDPOINT
               value: http://proxmox-alloy.monitoring.svc.cluster.local:4318/v1/traces
             - name: DEPLOYMENT_ENVIRONMENT

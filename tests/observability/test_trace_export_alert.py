@@ -13,6 +13,7 @@ TEST = ROOT / "tests/observability/trace-export-alert.test.yaml"
 TARGET_TEST = ROOT / "tests/observability/production-metrics-target.test.yaml"
 APP_ERROR_TEST = ROOT / "tests/observability/application-server-errors.test.yaml"
 PIPELINE_TEST = ROOT / "tests/observability/pipeline-availability-alert.test.yaml"
+PROMETHEUS_MEMORY_TEST = ROOT / "tests/observability/prometheus-memory-alert.test.yaml"
 IMAGE = "quay.io/prometheus/prometheus:v3.15.1"
 
 
@@ -29,6 +30,7 @@ def main():
         (directory / "production-metrics-target.test.yaml").write_text(TARGET_TEST.read_text())
         (directory / "application-server-errors.test.yaml").write_text(APP_ERROR_TEST.read_text())
         (directory / "pipeline-availability-alert.test.yaml").write_text(PIPELINE_TEST.read_text())
+        (directory / "prometheus-memory-alert.test.yaml").write_text(PROMETHEUS_MEMORY_TEST.read_text())
         promtool = [
             "docker",
             "run",
@@ -59,6 +61,10 @@ def main():
         )
         subprocess.run(
             [*promtool, "test", "rules", "/checks/pipeline-availability-alert.test.yaml"],
+            check=True,
+        )
+        subprocess.run(
+            [*promtool, "test", "rules", "/checks/prometheus-memory-alert.test.yaml"],
             check=True,
         )
 

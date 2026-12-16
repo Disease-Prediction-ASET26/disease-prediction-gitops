@@ -61,8 +61,8 @@ flowchart LR
   end
   subgraph Proxmox[Proxmox K3s]
     Prometheus[Prometheus]
-    Loki[Loki, 24-hour retention]
-    Tempo[Tempo, 24-hour retention]
+    Loki[Loki, seven-day retention]
+    Tempo[Tempo, seven-day retention]
     AlloyP[Alloy]
     AI[AI service]
     TailIn[Tailscale ingress ProxyGroup]
@@ -95,7 +95,8 @@ one **Operations** folder using each ConfigMap's `grafana_folder` annotation.
 hours. **Application Logs and Errors** defaults to one hour. The other
 dashboards default to three days.
 Prometheus retains metrics for up to seven days, subject to its size limit.
-Loki retains logs for 24 hours.
+Loki and Tempo retain data for up to seven days, subject to their local volume
+capacity and asynchronous compaction.
 
 Start with **Application Overview** to compare development and production.
 Each side shows deployment capacity, observed error-like and warning-like log
@@ -295,9 +296,9 @@ histogram series per observed route/namespace pair (eight finite buckets, the
 infinite bucket, sum, and count), for at most about 968 such series. Idle
 histograms expire from Alloy after 10 minutes. Backend request metrics remain
 the API latency source; the frontend histogram helps find slow routes but is
-not an SLO measurement. Frontend API records retain `trace_sampled=true|false`
-as structured metadata so operators know whether a trace ID should appear in
-Tempo. Backend and AI records can retain trace IDs for linking.
+not an SLO measurement. Frontend API records retain `trace_sampled=true` as
+structured metadata. Nginx carries the parent context but does not export a
+Tempo span. Backend and AI records can retain trace IDs for linking.
 
 For recognized formats, Alloy adds a finite `level` value as Loki structured
 metadata, not an indexed label. It preserves backend levels and Nginx severity;
@@ -354,12 +355,12 @@ word alone does not promote a line.
 Each app and environment has a bounded log-rate budget. In production, the
 priority reserve is 0.4 lines/s and normal logs get 0.2 lines/s. In
 development, the rates are 0.07 and 0.03 lines/s. Oracle frontend uses its
-normal allocation for two buckets: sampled access records with a validated
-trace ID and `trace_sampled=true` get 0.1 lines/s in production and 0.02 in
-development; other frontend normal records get 0.1 and 0.01 lines/s. This
-keeps the frontend totals at 0.6 and 0.1 lines/s. Unsampled requests and
-unknown formats stay in the normal bucket; recognized 5xx records stay in the
-critical reserve.
+normal allocation for two buckets: access records with a validated trace ID
+and `trace_sampled=true` get 0.1 lines/s in production and 0.02 in development;
+other frontend normal records get 0.1 and 0.01 lines/s. This keeps the
+frontend totals at 0.6 and 0.1 lines/s. Other normal records and unknown
+formats stay in the normal bucket; recognized 5xx records stay in the critical
+reserve.
 
 Each bucket has one burst token. With three apps across both environments,
 the 3 KiB line ceiling bounds the theoretical app payload to 6.3 KiB/s and
@@ -518,7 +519,7 @@ sample is not a peak measurement, and tenancy-wide data-transfer use must
 still be checked in the OCI Console.
 
 Loki runs as one monolithic Proxmox pod with a 5 GiB local-path volume and
-24-hour retention. Metric queries return at most 500 series, log queries at
+seven-day retention. Metric queries return at most 500 series, log queries at
 most 5,000 entries, and a query times out after 30 seconds. Its unauthenticated
 API is reachable only from selected
 monitoring pods and the Proxmox Tailscale ingress proxies; the cross-cluster
@@ -600,7 +601,7 @@ Kubernetes pod logs on the node. Kubelet rotates them at 10 MiB and keeps up to
 five files. A daily host timer deletes rotated pod logs older than seven days
 across all namespaces, including `monitoring`. Active logs remain, and size
 rotation can remove older entries sooner. Application logs are also sent to
-Loki with 24-hour retention. This does not change local kubelet rotation or
+Loki with seven-day retention. This does not change local kubelet rotation or
 Prometheus metric retention. See the [log retention guide](log-retention.md).
 
 The local Grafana admin Secret is for recovery only. Do not commit it or use
@@ -610,12 +611,12 @@ it as the public login.
 
 Tempo is a single Proxmox pod for development and production traces. It
 requests 100m CPU and 512 MiB RAM, has a 500m CPU and 1 GiB limit, and stores
-traces in a local 5 GiB claim with 24-hour retention. Ingestion is limited to
+traces in a local 5 GiB claim with seven-day retention. Ingestion is limited to
 5,000 bytes per second with a 128 KiB burst. Local-path claims do not enforce
 a hard disk quota, and storage overhead and delayed deletion can exceed this
 estimate. Monitor node disk space and Tempo memory. This single local disk is
-not a durable or highly available trace store; keep production sampling low
-and treat trace history as short-lived diagnostic data.
+not a durable or highly available trace store; treat trace history as
+short-lived diagnostic data.
 
 Proxmox Prometheus scrapes a small set of Tempo readiness, ingestion, block,
 compaction, retention, and error metrics. In Prometheus, check
@@ -644,12 +645,12 @@ If the Job fails or the wait times out, inspect its status and logs. Delete the
 Job and NetworkPolicy with the last command before trying again. The Job also
 expires 10 minutes after it finishes; the NetworkPolicy requires cleanup.
 
-After traces have been stored for more than 24 hours, compare
+After traces have been stored for more than seven days, compare
 `increase(tempodb_retention_marked_for_deletion_total[24h])` and
 `increase(tempodb_retention_deleted_total[24h])` with retention and compaction
 errors. Retention and deletion run asynchronously; a short pilot or a period
 without trace blocks can show zero deletions. The metrics do not prove that
-every trace is removed exactly at 24 hours.
+every trace is removed exactly at seven days.
 
 The application exporters and Alloy use bounded queues. Cross-cluster trace
 writes enter the Proxmox Alloy receiver before reaching Tempo, so they pass
@@ -660,10 +661,11 @@ and bounded `error.type` values, fixed `handled_server_error` categories, and
 relative exception locations. Absolute filesystem paths are dropped. The
 public development and production
 routes remove incoming trace context and baggage. Development and production
-tracing are enabled at a 10% backend sampling rate; the AI service follows the
-sampled parent trace. The elapsed 24-hour pilot gate was waived. Privacy
-allowlists, resource limits, bounded queues, and 24-hour retention remain in
-force. Metrics remain independent of trace sampling. Loki has a low log rate
+tracing are enabled at 100% sampling; the AI service follows the sampled
+parent trace. Nginx carries the trace ID and route timing in its sanitized
+access record but does not export a span. Privacy allowlists, resource limits,
+bounded queues, and seven-day retention remain in force. Metrics remain
+independent of trace sampling. Loki has a low log rate
 limit, so a trace can exist without a matching log line.
 
 Alloy preserves only the approved application service names and environments.
@@ -682,15 +684,16 @@ spans and request-scoped log correlation. It is derived from the Hanko subject
 with `DATA_ENCRYPTION_KEY`; raw subjects, names, email, and tokens are not
 exported. The pseudonym is not added to metric labels or resource attributes.
 It lets operators link sampled logs and traces for the same account while the
-key remains unchanged. Treat it as linkable personal data; traces expire after
-24 hours and Grafana access remains restricted.
+key remains unchanged. Treat it as linkable personal data; traces are retained
+for up to seven days and Grafana access remains restricted.
 Use the development environment for synthetic end-to-end checks; do not create
 test assessments in production. Submit an invented-symptom assessment through
-an existing verified development account, then confirm the sampled trace has
-backend and AI spans, the trace ID appears in sanitized app logs, and Tempo
-links from logs and exemplars work. A Helm render does not prove that the
-private network path or data links work. Production uses normal traffic and
-the same 10% sampling policy.
+an existing verified development account, then confirm the trace has backend
+and AI spans, the trace ID appears in sanitized app logs, and Tempo links from
+logs and exemplars work. Nginx provides route timing and trace-ID correlation
+in its sanitized access log, not a Tempo span. A Helm render does not prove
+that the private network path or data links work. Production uses normal
+traffic and the same 100% sampling policy.
 
 Both Alloy scrape jobs retain trace receiver accepted, failed, and refused
 counters; memory-limiter accepted and refused counters; and Tempo exporter
@@ -737,18 +740,18 @@ python3 tests/observability/trace_privacy.py
 
 The development and production AI Deployments each have one replica and use
 `Recreate`, so a rollout briefly interrupts inference. Backend metrics use
-private port 9091, and AI metrics use port 9464. The default trace sampling
-rate is 10 percent; metrics do not depend on sampling.
+private port 9091, and AI metrics use port 9464. The deployed trace sampling
+rate is 100 percent; metrics do not depend on sampling.
 
 After both deployments roll out, check the following in Prometheus and Grafana:
 
 1. `up{job="oracle-backend",namespace="disease-prediction"}` and
    `up{app="ai",namespace="disease-prediction-dev"}` return `1`.
-2. Send synthetic predictions until a sampled trace appears. Confirm it contains
-   backend and AI spans, and check its log links and available metric exemplars.
-   Sampling and log rate limits mean that not every request has a trace or log.
+2. Send a synthetic prediction and find its trace. Confirm it contains backend
+   and AI spans, and check its log links and available metric exemplars. Export
+   queues and log rate limits mean that a trace or log can still be missing.
 3. Check Tempo and Alloy resource use, node disk space, trace privacy, and
-   request latency. Production tracing is already enabled at 10%; use normal
+   request latency. Production tracing is enabled at 100%; use normal
    production traffic to observe that path.
 
 To stop the development pilot, revert the development deployments' tracing
@@ -860,7 +863,7 @@ The production AI metrics listener uses the private Service port 9464. Its
 ServiceMonitor target is
 `up{job="ai",namespace="disease-prediction-prod",cluster="proxmox"}`.
 `ProductionAiMetricsUnavailable` alerts if Prometheus has no successful scrape
-of the production target for 10 minutes. Production AI exports 10% of traces to
+of the production target for 10 minutes. Production AI exports 100% of traces to
 the local Proxmox Alloy receiver on port 4318; its NetworkPolicy permits only
 cluster DNS and that receiver for egress.
 
@@ -869,15 +872,16 @@ port 9091. The Oracle Prometheus Agent discovers backend pods in both
 application namespaces and remote-writes the selected metrics to Proxmox.
 Network policy permits only that agent to scrape the production listener.
 `ProductionBackendMetricsUnavailable` alerts if fewer than two backend targets
-scrape successfully for 10 minutes. Production backend exports 10% of traces
+scrape successfully for 10 minutes. Production backend exports 100% of traces
 to the local Oracle Alloy receiver on port 4318. Its egress policy grants only
 that backend access to the receiver.
 
 The Oracle Agent scrapes once per minute. Tracing adds no Prometheus time
 series; check the Alloy send/queue/receiver counters, Tempo ingestion, the
-24-hour Tempo retention, and Proxmox Prometheus headroom after rollout. Prometheus
-briefly reached 1,446 MiB of its 1,536 MiB limit during the development pilot,
-so do not enable the Tempo metrics generator without a separate capacity test.
+seven-day Tempo retention, and Prometheus memory after rollout. Prometheus
+peaked at 1,485 MiB against its former 1,536 MiB limit, so its request and
+limit were raised. Do not enable the Tempo metrics generator without a separate
+capacity test.
 
 Backend image `0.1.0` has applied Flyway migrations V6–V9 in production, and
 the application and schema are healthy. That rollout occurred before a
@@ -894,8 +898,11 @@ future production releases that change the schema.
 Before the move, Oracle Grafana used up to 434 MiB and Prometheus used up to
 505 MiB.
 Grafana's request is 384 MiB, close to its earlier 364 MiB p95; its 512 MiB
-limit stays above the measured peak. Proxmox Prometheus uses a 512 MiB request
-and a 1.5 GiB limit while data builds up to its full seven-day retention.
+limit stays above the measured peak. Proxmox Prometheus requests 1,536 MiB and
+has a 2 GiB limit. It currently has about 186,500 head series, roughly 3.1 GiB
+of blocks, and a 243 MiB write-ahead log. Its working set peaked at 1,485 MiB,
+close to the former 1.5 GiB limit. The `PrometheusMemoryNearLimit` critical
+alert fires above 90% of the current limit for 10 minutes.
 
 Before the move, peaks were 18 MiB for Alertmanager, 35 MiB for the operator,
 36 MiB for kube-state-metrics, and 9 MiB for node-exporter. Proxmox uses

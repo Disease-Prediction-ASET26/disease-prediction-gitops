@@ -24,7 +24,7 @@ loki:
   limits_config:
     allow_structured_metadata: true
     discover_log_levels: true
-    retention_period: 24h
+    retention_period: 168h
     max_query_series: 500
     max_entries_limit_per_query: 5000
     query_timeout: 30s
