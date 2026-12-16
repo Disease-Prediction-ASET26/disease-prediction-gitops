@@ -454,6 +454,13 @@ alloy:
           }
         }
         stage.match {
+          selector = `{app="ai"} |~ "^WARNING:"`
+          stage.template {
+            source   = "level"
+            template = `warn`
+          }
+        }
+        stage.match {
           selector = `{app="ai"} |~ "^FATAL:"`
           stage.template {
             source   = "level"

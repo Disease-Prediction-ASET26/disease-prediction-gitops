@@ -817,6 +817,12 @@ def test_cases(cluster):
             "FutureWarning: Possible set union at position 6328",
             ("dependency warning source=spacy",), None,
         ),
+        "ai_python_warning_prefix": (
+            "ai",
+            'WARNING: optional provider unavailable detail="private-canary-detail" '
+            "patient_name=Alice Example",
+            ("WARN: unclassified application event",), None,
+        ),
     }
 
 
@@ -826,6 +832,10 @@ def extra_cases(cluster):
     request_route = "/api/assessments/{assessmentId}" if cluster == "oracle" else "/predict"
     completion = "Request completed" if cluster == "oracle" else "INFO: request completed"
     completion_label = "Request completed" if cluster == "oracle" else "request completed"
+    unknown_trace_context = (
+        f" trace_id={TRACE_ID} span_id={SPAN_ID}" if cluster == "oracle" else ""
+    )
+    unknown_trace_expected = (TRACE_ID, SPAN_ID) if cluster == "oracle" else ()
     raw_boundary = 'text="' + ("x" * (8192 - len('text=""'))) + '"'
     cases = {
         "personal_fields_json": (
@@ -934,10 +944,12 @@ def extra_cases(cluster):
         ),
         "unknown_level_fallback": (
             app,
-            f'Unexpected operation patient Alice Example symptoms=fever-canary '
-            f'method=GET route={request_route} status=500 duration_ms=21',
+            f'Unexpected operation method=GET route={request_route} status=500 '
+            f'duration_ms=21{unknown_trace_context}',
             ("unclassified application event", "method=GET",
-             f"route={request_route}", "status=500", "duration_ms=21"), None,
+             f"route={request_route}", "status=500", "duration_ms=21")
+            + unknown_trace_expected,
+            None,
         ),
         "size_pre_redaction_boundary": (app, raw_boundary,
             ("unclassified application event",), None),
@@ -964,6 +976,19 @@ def extra_cases(cluster):
         )
         client_error_prefix = SPRING_BOOT_PREFIX.replace(
             "c.d.o.request_completion", "c.d.o.client_error"
+        )
+        cases["backend_client_error_api_server_error"] = (
+            "backend",
+            client_error_prefix.format(level=" ERROR") +
+            "Client error observed kind=api_server_error error_type=UNKNOWN "
+            "route_group=PATIENT actor_id=usr_0123456789abcdef0123456789abcdef "
+            "body=client-event-body-canary",
+            ("Client error observed", "route=/api/telemetry/client-errors",
+             "kind=api_server_error", "error_type=UNKNOWN", "route_group=PATIENT",
+             TRACE_ID, SPAN_ID,
+             "actor_id=usr_0123456789abcdef0123456789abcdef",
+             "logger=c.d.o.client_error"),
+            None,
         )
         cases["backend_client_error_event"] = (
             "backend",
@@ -1196,15 +1221,23 @@ def test_kubernetes_source_normalization(cluster, pipeline, image):
             config = directory / "config.alloy"
             config.write_text("\n".join(components))
             config.chmod(0o644)
-            command(
-                "docker", "run", "--rm", "-d", "--name", name,
-                "--network=host", "--memory=256m", "--cpus=1", "--read-only",
-                "--tmpfs", "/tmp:rw,noexec,nosuid,size=64m",
-                "-v", f"{directory}:/fixtures:ro", image,
-                "run", "/fixtures/config.alloy",
-                f"--server.http.listen-addr=127.0.0.1:{metrics_port}",
-                "--storage.path=/tmp/alloy",
-            )
+            try:
+                command(
+                    "docker", "run", "--rm", "-d", "--name", name,
+                    "--network=host", "--memory=256m", "--cpus=1", "--read-only",
+                    "--tmpfs", "/tmp:rw,noexec,nosuid,size=64m",
+                    "-v", f"{directory}:/fixtures:ro", image,
+                    "run", "/fixtures/config.alloy",
+                    f"--server.http.listen-addr=127.0.0.1:{metrics_port}",
+                    "--storage.path=/tmp/alloy",
+                )
+            except subprocess.CalledProcessError as error:
+                diagnostic = (error.stderr or "").strip()[:2000]
+                detail = f": {diagnostic}" if diagnostic else ": no Docker stderr was returned"
+                raise RuntimeError(
+                    f"{cluster}: Alloy Kubernetes-source fixture failed to start "
+                    f"(docker exit {error.returncode}){detail}"
+                ) from error
             entries, metrics, ready = {}, "", False
             deadline = time.monotonic() + 15
             while time.monotonic() < deadline:
@@ -1341,6 +1374,7 @@ def expected_log_levels(cluster):
             "backend_request_completion_authenticated_actor_shape": "INFO",
             "backend_client_errors_endpoint": "INFO",
             "backend_client_error_event": "ERROR",
+            "backend_client_error_api_server_error": "ERROR",
             "backend_client_error_failed_trace_valid": "ERROR",
             "backend_client_error_failed_trace_zero": "ERROR",
             "backend_client_error_failed_trace_uppercase": "WARN",
@@ -1434,6 +1468,7 @@ def expected_log_levels(cluster):
         "ai_loading_weights": "info",
         "ai_dependency_future_warning": "warn",
         "ai_dependency_future_warning_prefixed": "warn",
+        "ai_python_warning_prefix": "warn",
         "personal_fields_logfmt": "info",
         "unquoted_multiword_sensitive": "info",
         "unquoted_comma_multiword_sensitive": "info",
@@ -1604,6 +1639,10 @@ def expected_safe_context(cluster):
             "route": "/api/telemetry/client-errors", "trace_id": TRACE_ID,
             "span_id": SPAN_ID, "actor_id": actor,
         },
+        "backend_client_error_api_server_error": {
+            "route": "/api/telemetry/client-errors", "trace_id": TRACE_ID,
+            "span_id": SPAN_ID, "actor_id": actor,
+        },
         "backend_client_error_failed_trace_valid": {
             "route": "/api/telemetry/client-errors", "trace_id": TRACE_ID,
             "span_id": SPAN_ID, "actor_id": actor,
@@ -1665,7 +1704,10 @@ def expected_safe_context(cluster):
             "route": "/api/assessments/{assessmentId}", "trace_id": TRACE_ID,
             "span_id": SPAN_ID, "actor_id": actor,
         },
-        "unknown_level_fallback": {"route": "/api/assessments/{assessmentId}"},
+        "unknown_level_fallback": {
+            "route": "/api/assessments/{assessmentId}",
+            "trace_id": TRACE_ID, "span_id": SPAN_ID,
+        },
         "backend_bounded_exception": {
             "trace_id": TRACE_ID, "span_id": SPAN_ID, "actor_id": actor,
         },
@@ -1815,18 +1857,123 @@ def frontend_fallback_dashboard():
     panel = next(
         (panel for panel in dashboard["panels"] if panel["id"] == 10), None
     )
-    if not panel or panel.get("title") != "Frontend parser fallbacks (1h)":
-        raise RuntimeError("Log triage dashboard must show the frontend fallback count")
+    if not panel or panel.get("title") != "Frontend parser fallbacks by type (1h)":
+        raise RuntimeError(
+            "Log triage dashboard must show frontend fallback counts by type"
+        )
     target = panel["targets"][0]
     if target.get("datasource", {}).get("uid") != "prometheus":
         raise RuntimeError("Frontend fallback count must query Prometheus")
     expression = target.get("expr", "")
     if "loki_process_custom_frontend_unclassified_log_records_total" not in expression:
         raise RuntimeError("Frontend fallback panel must query the bounded Alloy counter")
+    if "sum by (reason)" not in expression:
+        raise RuntimeError(
+            "Frontend fallback panel must separate access and log parser reasons"
+        )
     if any(label not in expression for label in (
         'cluster=~"$cluster"', 'namespace=~"$namespace"', 'app=~"$app"',
     )):
         raise RuntimeError("Frontend fallback panel must respect the dashboard selectors")
+
+
+def environment_dashboard_filters():
+    expected_options = {
+        "Production": "^(disease-prediction-prod|production)$",
+        "Development": "^(disease-prediction|disease-prediction-dev|development)$",
+        "All": (
+            "^(disease-prediction|disease-prediction-dev|disease-prediction-prod|"
+            "development|production)$"
+        ),
+    }
+    environment_matcher = '$' + '{environment:raw}'
+    for filename in (
+        "app-logs-triage.json", "prediction-telemetry.json", "application-traces.json",
+    ):
+        dashboard = json.loads(
+            (ROOT / "clusters/oracle/observability/dashboards" / filename).read_text()
+        )
+        variables = dashboard.get("templating", {}).get("list", [])
+        environment = next((v for v in variables if v.get("name") == "environment"), None)
+        if not environment or environment.get("type") != "custom":
+            raise RuntimeError(f"{filename}: environment must be a fixed custom selector")
+        options = {o.get("text"): o.get("value") for o in environment.get("options", [])}
+        if options != expected_options:
+            raise RuntimeError(
+                f"{filename}: environment options must map to app namespaces and trace attributes"
+            )
+        if environment.get("current") != {
+            "selected": True,
+            "text": "Production",
+            "value": expected_options["Production"],
+        }:
+            raise RuntimeError(f"{filename}: Production must be the default environment")
+        if environment.get("multi") or environment.get("includeAll"):
+            raise RuntimeError(f"{filename}: environment values must remain finite and single-select")
+
+        panels = {p["id"]: p for p in dashboard.get("panels", [])}
+        if filename == "app-logs-triage.json":
+            for panel_id in (1, 2, 3, 4, 5, 6, 8, 10, 11):
+                panel = panels.get(panel_id)
+                if not panel or not panel.get("targets"):
+                    raise RuntimeError(f"Log triage panel {panel_id} is missing")
+                if any(environment_matcher not in t.get("expr", "")
+                       for t in panel["targets"]):
+                    raise RuntimeError(
+                        f"Log triage panel {panel_id} must filter by environment"
+                    )
+            namespace = next(v for v in variables if v.get("name") == "namespace")
+            if environment_matcher not in namespace.get("query", ""):
+                raise RuntimeError("Log triage namespace choices must follow Environment")
+            backend_unknown = panels[11]["targets"][0].get("expr", "")
+            if (
+                '|= "unclassified application event"' not in backend_unknown
+                or "sum by (level)" not in backend_unknown
+                or "?P<level>TRACE|DEBUG|INFO|WARN|ERROR|FATAL|CRITICAL|UNKNOWN"
+                not in backend_unknown
+            ):
+                raise RuntimeError(
+                    "Backend fallback panel must group the fixed marker by bounded severity"
+                )
+            for panel_id in (7, 9):
+                description = panels[panel_id].get("description", "").lower()
+                if "does not carry namespace" not in description:
+                    raise RuntimeError(
+                        f"Log triage panel {panel_id} must disclose its environment-wide scope"
+                    )
+        elif filename == "prediction-telemetry.json":
+            # Application panels are environment-scoped. The shared CNPG panels
+            # intentionally remain cluster-wide and are explained in the dashboard.
+            for panel_id in (1, 2, 3, 4, 5, 6, 7, 12, 13, 14, 15, 16):
+                panel = panels.get(panel_id)
+                if not panel or not panel.get("targets"):
+                    raise RuntimeError(f"Telemetry panel {panel_id} is missing")
+                if any(environment_matcher not in t.get("expr", "")
+                       for t in panel["targets"]):
+                    raise RuntimeError(
+                        f"Telemetry panel {panel_id} must filter by environment"
+                    )
+            for panel_id in (8, 9, 10, 11):
+                for target in panels[panel_id].get("targets", []):
+                    if environment_matcher in target.get("expr", ""):
+                        raise RuntimeError(
+                            f"Shared PostgreSQL panel {panel_id} must stay cluster-wide"
+                        )
+        else:
+            panel = panels.get(1)
+            if not panel or panel.get("type") != "table" or not panel.get("targets"):
+                raise RuntimeError("Application Traces must contain a trace table")
+            target = panel["targets"][0]
+            query = target.get("query", "")
+            if (
+                target.get("queryType") != "traceqlSearch"
+                or target.get("tableType") != "traces"
+                or environment_matcher not in query
+                or 'resource.service.name =~ "^(backend|ai)$"' not in query
+            ):
+                raise RuntimeError(
+                    "Trace table must filter backend/AI traces by selected environment"
+                )
 
 
 def priority_flood_cases(cluster):
@@ -2041,6 +2188,7 @@ def main():
     runtime_dashboard_severity_filters()
     frontend_histogram_dashboard()
     frontend_fallback_dashboard()
+    environment_dashboard_filters()
     test_loki_level_discovery()
     test_failed_trace_derived_field()
     error_cases = {"probe_failure", "frontend_access", "frontend_source_access",
@@ -2064,7 +2212,8 @@ def main():
                      "probe_with_query",
                      "backend_request_completion_4xx", "backend_client_errors_endpoint",
                      "backend_request_completion_redacted_mdc",
-                     "backend_client_error_event", "backend_client_error_invalid_type",
+                     "backend_client_error_event", "backend_client_error_api_server_error",
+                     "backend_client_error_invalid_type",
                      "backend_client_error_failed_trace_uppercase",
                      "backend_client_error_failed_trace_malformed",
                      "backend_client_error_failed_trace_valid",

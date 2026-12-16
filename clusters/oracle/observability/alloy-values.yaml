@@ -449,7 +449,7 @@ alloy:
             expression = `(?i)(?P<safe_actor_seen>"?actor_id"?)\s*[:=]`
           }
           stage.regex {
-            expression = `(?:^|[[:space:],{])kind=(?P<safe_client_error_kind>react_uncaught|react_caught|react_recoverable|browser_error|unhandled_rejection)(?:[[:space:],}]|$)`
+            expression = `(?:^|[[:space:],{])kind=(?P<safe_client_error_kind>react_uncaught|react_caught|react_recoverable|browser_error|unhandled_rejection|api_server_error)(?:[[:space:],}]|$)`
           }
           stage.regex {
             expression = `(?:^|[[:space:],{])error_type=(?P<safe_client_error_type>Error|TypeError|RangeError|ReferenceError|SyntaxError|URIError|EvalError|AggregateError|DOMException|UNKNOWN)(?:[[:space:],}]|$)`
@@ -849,7 +849,7 @@ alloy:
           stage.match {
             selector = `{app="backend"} |= "Client error observed"`
             stage.regex {
-              expression = `(?:^|[[:space:],{])kind=(?P<safe_client_error_kind>react_uncaught|react_caught|react_recoverable|browser_error|unhandled_rejection)(?:[[:space:],}]|$)`
+              expression = `(?:^|[[:space:],{])kind=(?P<safe_client_error_kind>react_uncaught|react_caught|react_recoverable|browser_error|unhandled_rejection|api_server_error)(?:[[:space:],}]|$)`
             }
           }
           stage.match {

@@ -91,12 +91,28 @@ prunes obsolete chart resources after managed resources are healthy; its
 The Grafana PVC has `Prune=false`, so dashboard and monitoring configuration
 cleanup does not remove Grafana state. The sidecar places dashboards into
 one **Operations** folder using each ConfigMap's `grafana_folder` annotation.
-**Application Overview** and **Prediction requests and stages** default to six
-hours. **Application Logs and Errors** defaults to one hour. The other
-dashboards default to three days.
+**Application Overview**, **Prediction requests and stages**, and
+**Application Traces** default to six hours. **Application Logs and Errors**
+defaults to one hour. The other dashboards default to three days.
 Prometheus retains metrics for up to seven days, subject to its size limit.
 Loki and Tempo retain data for up to seven days, subject to their local volume
 capacity and asynchronous compaction.
+
+Use the **Environment** selector on **Application Logs and Errors**,
+**Prediction requests and stages**, and **Application Traces** to switch
+between **Production**, **Development**, and **All**. Each dashboard defaults
+to Production. Development combines the Oracle frontend/backend namespace
+`disease-prediction` with the Proxmox AI namespace
+`disease-prediction-dev`. Production uses `disease-prediction-prod` in both
+clusters. The PostgreSQL panels remain shared
+cluster views. Log drop and rate-limit counters also remain cluster-wide because
+their metric series do not include a namespace. Unclassified-line panels count
+only fixed sanitized fallback markers. Frontend counts split access versus log
+parser fallbacks; backend counts split the bounded source severity. Neither
+exposes the source message. The trace dashboard filters the equivalent
+`development` and `production` resource attributes. Dashboard links carry the
+selected environment between logs, request metrics, and traces. Older traces
+with missing root spans remain until Tempo retention expires.
 
 Start with **Application Overview** to compare development and production.
 Each side shows deployment capacity, observed error-like and warning-like log
@@ -351,6 +367,11 @@ and 5xx access lines, the AI app's fixed-format sanitized Uvicorn exception
 line, sanitized Uvicorn 5xx access lines, and fixed-route request-completion
 5xx lines. Unknown formats stay in the normal-log bucket; an `ERROR` or `WARN`
 word alone does not promote a line.
+
+The Proxmox AI pipeline maps both `WARN:` and Python's `WARNING:` prefix to
+the bounded warning level. Oracle client-error events preserve only approved
+event kinds, including `api_server_error`, and the bounded error type and
+route-group fields.
 
 Each app and environment has a bounded log-rate budget. In production, the
 priority reserve is 0.4 lines/s and normal logs get 0.2 lines/s. In
@@ -910,10 +931,15 @@ future production releases that change the schema.
 
 ## Resource sizing
 
-Before the move, Oracle Grafana used up to 434 MiB and Prometheus used up to
-505 MiB.
-Grafana's request is 384 MiB, close to its earlier 364 MiB p95; its 512 MiB
-limit stays above the measured peak. Proxmox Prometheus requests 1,536 MiB and
+Oracle Grafana reached about 536 MiB and the Prometheus Agent about 134 MiB,
+above their former 512 MiB and 128 MiB limits. Neither pod restarted. The Oracle
+node had about 3.83 GiB of free memory at review, and the monitoring namespace
+has no ResourceQuota. Grafana now requests 512 MiB and has a 768 MiB limit; the
+Agent requests 128 MiB and has a 192 MiB limit. Together these changes add
+192 MiB of memory requests and 320 MiB of limits. The node's aggregate pod
+memory limits are about 104% of allocatable memory after the change, so keep
+watching actual node use and memory pressure; the limit total is an overcommit
+ceiling, not reserved memory. Proxmox Prometheus requests 1,536 MiB and
 has a 2 GiB limit. It currently has about 186,500 head series, roughly 3.1 GiB
 of blocks, and a 243 MiB write-ahead log. Its working set peaked at 1,485 MiB,
 close to the former 1.5 GiB limit. The `PrometheusMemoryNearLimit` critical
@@ -924,8 +950,7 @@ Before the move, peaks were 18 MiB for Alertmanager, 35 MiB for the operator,
 request/limit pairs of 32/64, 64/128, 48/96, and 16/32 MiB for those
 components. Oracle uses the same 48/96 MiB kube-state-metrics and 16/32 MiB
 node-exporter settings. The Oracle metrics ingress and Proxmox metrics egress
-proxy each request 64 MiB. The Oracle Prometheus Agent requests 64 MiB and has
-a 128 MiB limit. The Grafana dashboard sidecar peaked at 79 MiB, so
+proxy each request 64 MiB. The Grafana dashboard sidecar peaked at 79 MiB, so
 its 64/128 MiB settings stay. Requests reserve scheduler capacity; limits cap
 use. Neither setting lowers a running process's current memory.
 

@@ -2,7 +2,7 @@
   "annotations": {
     "list": []
   },
-  "description": "Triage logs from the frontend, backend, and AI services. Alloy removes client IPs and request paths and redacts common identifiers before logs reach Loki. Logs are retained for 24 hours.",
+  "description": "Triage sanitized frontend, backend, and AI logs. Production is selected by default; Development includes the Oracle application namespace and the Proxmox AI development namespace. Alloy removes client IPs and request paths and redacts common identifiers before logs reach Loki. Logs are retained for up to seven days.",
   "editable": false,
   "fiscalYearStartMonth": 0,
   "graphTooltip": 1,
@@ -24,6 +24,15 @@
       "targetBlank": false,
       "includeVars": false,
       "keepTime": false,
+      "icon": "external link"
+    },
+    {
+      "title": "Application traces",
+      "type": "link",
+      "url": "/d/application-traces/application-traces",
+      "targetBlank": false,
+      "includeVars": true,
+      "keepTime": true,
       "icon": "external link"
     }
   ],
@@ -92,7 +101,7 @@
             "uid": "loki"
           },
           "editorMode": "code",
-          "expr": "sum(count_over_time({cluster=~\"$cluster\",namespace=~\"$namespace\",app=~\"$app\"} | level=~\"(?i)^(error|fatal|critical)$\" [1h])) or (sum(count_over_time({cluster=~\"$cluster\",namespace=~\"$namespace\",app=~\"$app\"}[1h])) * 0)",
+          "expr": "sum(count_over_time({cluster=~\"$cluster\",namespace=~\"$namespace\",namespace=~\"${environment:raw}\",app=~\"$app\"} | level=~\"(?i)^(error|fatal|critical)$\" [1h])) or (sum(count_over_time({cluster=~\"$cluster\",namespace=~\"$namespace\",namespace=~\"${environment:raw}\",app=~\"$app\"}[1h])) * 0)",
           "instant": true,
           "range": false,
           "refId": "A"
@@ -163,7 +172,7 @@
             "uid": "loki"
           },
           "editorMode": "code",
-      "expr": "sum(count_over_time({cluster=~\"$cluster\",namespace=~\"$namespace\",app=~\"$app\"} |~ \"(status=5[0-9][0-9]|\\\"status\\\":5[0-9][0-9]|HTTP/[0-9.]+. 5[0-9][0-9])\" [1h])) or (sum(count_over_time({cluster=~\"$cluster\",namespace=~\"$namespace\",app=~\"$app\"}[1h])) * 0)",
+          "expr": "sum(count_over_time({cluster=~\"$cluster\",namespace=~\"$namespace\",namespace=~\"${environment:raw}\",app=~\"$app\"} |~ \"(status=5[0-9][0-9]|\\\"status\\\":5[0-9][0-9]|HTTP/[0-9.]+. 5[0-9][0-9])\" [1h])) or (sum(count_over_time({cluster=~\"$cluster\",namespace=~\"$namespace\",namespace=~\"${environment:raw}\",app=~\"$app\"}[1h])) * 0)",
           "instant": true,
           "range": false,
           "refId": "A"
@@ -229,7 +238,7 @@
             "uid": "loki"
           },
           "editorMode": "code",
-          "expr": "{cluster=~\"$cluster\",namespace=~\"$namespace\",app=~\"$app\"}",
+          "expr": "{cluster=~\"$cluster\",namespace=~\"$namespace\",namespace=~\"${environment:raw}\",app=~\"$app\"}",
           "instant": false,
           "range": true,
           "refId": "A"
@@ -301,7 +310,7 @@
             "uid": "loki"
           },
           "editorMode": "code",
-          "expr": "sum by (app) (count_over_time({cluster=~\"$cluster\",namespace=~\"$namespace\",app=~\"$app\"} | level=~\"(?i)^(error|fatal|critical)$\" [$__interval]))",
+          "expr": "sum by (app) (count_over_time({cluster=~\"$cluster\",namespace=~\"$namespace\",namespace=~\"${environment:raw}\",app=~\"$app\"} | level=~\"(?i)^(error|fatal|critical)$\" [$__interval]))",
           "instant": false,
           "range": true,
           "refId": "A"
@@ -373,7 +382,7 @@
             "uid": "loki"
           },
           "editorMode": "code",
-      "expr": "sum by (app) (count_over_time({cluster=~\"$cluster\",namespace=~\"$namespace\",app=~\"$app\"} |~ \"(status=5[0-9][0-9]|\\\"status\\\":5[0-9][0-9]|HTTP/[0-9.]+. 5[0-9][0-9])\" [$__interval]))",
+          "expr": "sum by (app) (count_over_time({cluster=~\"$cluster\",namespace=~\"$namespace\",namespace=~\"${environment:raw}\",app=~\"$app\"} |~ \"(status=5[0-9][0-9]|\\\"status\\\":5[0-9][0-9]|HTTP/[0-9.]+. 5[0-9][0-9])\" [$__interval]))",
           "instant": false,
           "range": true,
           "refId": "A"
@@ -439,7 +448,7 @@
             "uid": "loki"
           },
           "editorMode": "code",
-          "expr": "{cluster=~\"$cluster\",namespace=~\"$namespace\",app=~\"$app\"} | level=~\"(?i)^(error|fatal|critical)$\"",
+          "expr": "{cluster=~\"$cluster\",namespace=~\"$namespace\",namespace=~\"${environment:raw}\",app=~\"$app\"} | level=~\"(?i)^(error|fatal|critical)$\"",
           "instant": false,
           "range": true,
           "refId": "A"
@@ -450,7 +459,7 @@
       "id": 7,
       "title": "Alloy dropped lines (1h)",
       "type": "stat",
-      "description": "Estimated Alloy processing-stage drops in the last hour across each selected cluster, excluding successful frontend probes. This is not filtered by namespace or app and does not include every downstream delivery failure. Missing metrics are unknown.",
+      "description": "Alloy processing drops by cluster and reason. The counter does not carry namespace, so this panel remains a cluster-wide health signal regardless of Environment.",
       "datasource": {
         "type": "prometheus",
         "uid": "prometheus"
@@ -573,7 +582,7 @@
             "uid": "loki"
           },
           "editorMode": "code",
-          "expr": "sum(count_over_time({cluster=~\"$cluster\",namespace=~\"$namespace\",app=~\"$app\"}[1h]))",
+          "expr": "sum(count_over_time({cluster=~\"$cluster\",namespace=~\"$namespace\",namespace=~\"${environment:raw}\",app=~\"$app\"}[1h]))",
           "instant": true,
           "range": false,
           "refId": "A"
@@ -584,7 +593,7 @@
       "id": 9,
       "title": "Rate-limited lines by app (1h)",
       "type": "stat",
-      "description": "Alloy rate-limit drops by cluster and app. The counter combines production and development drops when both use the same app name; missing metrics are unknown.",
+      "description": "Rate-limited lines grouped by cluster and app. The counter does not carry namespace, so this panel remains a cluster/app-wide signal regardless of Environment.",
       "datasource": {
         "type": "prometheus",
         "uid": "prometheus"
@@ -654,9 +663,9 @@
     },
     {
       "id": 10,
-      "title": "Frontend parser fallbacks (1h)",
+      "title": "Frontend parser fallbacks by type (1h)",
       "type": "stat",
-      "description": "Count of fixed unrecognized frontend access and log records. A nonzero value means input no longer matches a reviewed format; inspect the fixed placeholder lines and update the parser safely.",
+      "description": "Counts fixed frontend fallbacks by parser stage: access or log. Raw source text is discarded. The bounded reason label follows the selected cluster, namespace, app, and environment.",
       "datasource": {
         "type": "prometheus",
         "uid": "prometheus"
@@ -664,7 +673,7 @@
       "gridPos": {
         "x": 0,
         "y": 42,
-        "w": 8,
+        "w": 12,
         "h": 4
       },
       "fieldConfig": {
@@ -716,7 +725,78 @@
             "uid": "prometheus"
           },
           "editorMode": "code",
-          "expr": "sum(increase(loki_process_custom_frontend_unclassified_log_records_total{cluster=~\"$cluster\",namespace=~\"$namespace\",app=~\"$app\"}[1h])) or vector(0)",
+          "expr": "sum by (reason) (increase(loki_process_custom_frontend_unclassified_log_records_total{cluster=~\"$cluster\",namespace=~\"$namespace\",namespace=~\"${environment:raw}\",app=~\"$app\"}[1h])) or vector(0)",
+          "instant": true,
+          "range": false,
+          "refId": "A"
+        }
+      ]
+    },
+    {
+      "id": 11,
+      "title": "Backend unclassified lines (1h)",
+      "type": "stat",
+      "description": "Counts backend lines normalized to a fixed unclassified event, grouped by the bounded severity parsed from the source. Raw source text is discarded.",
+      "datasource": {
+        "type": "loki",
+        "uid": "loki"
+      },
+      "gridPos": {
+        "x": 12,
+        "y": 42,
+        "w": 12,
+        "h": 4
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "color": {
+            "mode": "palette-classic"
+          },
+          "mappings": [],
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "green",
+                "value": null
+              },
+              {
+                "color": "yellow",
+                "value": 1
+              },
+              {
+                "color": "red",
+                "value": 10
+              }
+            ]
+          },
+          "noValue": "0"
+        },
+        "overrides": []
+      },
+      "options": {
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "",
+          "values": false
+        },
+        "orientation": "auto",
+        "textMode": "auto",
+        "colorMode": "value",
+        "graphMode": "area",
+        "justifyMode": "auto"
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "loki",
+            "uid": "loki"
+          },
+          "editorMode": "code",
+          "expr": "sum by (level) (count_over_time({cluster=~\"$cluster\",namespace=~\"$namespace\",namespace=~\"${environment:raw}\",app=~\"$app\"} |= \"unclassified application event\" | regexp \"^(?P<level>TRACE|DEBUG|INFO|WARN|ERROR|FATAL|CRITICAL|UNKNOWN): unclassified application event\" [1h])) or vector(0)",
           "instant": true,
           "range": false,
           "refId": "A"
@@ -726,6 +806,7 @@
   ],
   "refresh": "1m",
   "schemaVersion": 39,
+  "version": 3,
   "tags": [
     "application",
     "logs",
@@ -733,6 +814,38 @@
   ],
   "templating": {
     "list": [
+      {
+        "name": "environment",
+        "label": "Environment",
+        "type": "custom",
+        "query": "Production : ^(disease-prediction-prod|production)$, Development : ^(disease-prediction|disease-prediction-dev|development)$, All : ^(disease-prediction|disease-prediction-dev|disease-prediction-prod|development|production)$",
+        "current": {
+          "selected": true,
+          "text": "Production",
+          "value": "^(disease-prediction-prod|production)$"
+        },
+        "options": [
+          {
+            "selected": true,
+            "text": "Production",
+            "value": "^(disease-prediction-prod|production)$"
+          },
+          {
+            "selected": false,
+            "text": "Development",
+            "value": "^(disease-prediction|disease-prediction-dev|development)$"
+          },
+          {
+            "selected": false,
+            "text": "All",
+            "value": "^(disease-prediction|disease-prediction-dev|disease-prediction-prod|development|production)$"
+          }
+        ],
+        "hide": 0,
+        "includeAll": false,
+        "multi": false,
+        "skipUrlSync": false
+      },
       {
         "name": "cluster",
         "label": "Cluster",
@@ -765,8 +878,8 @@
           "type": "loki",
           "uid": "loki"
         },
-        "definition": "label_values({cluster=~\"$cluster\"}, namespace)",
-        "query": "label_values({cluster=~\"$cluster\"}, namespace)",
+        "definition": "label_values({cluster=~\"$cluster\",namespace=~\"${environment:raw}\"}, namespace)",
+        "query": "label_values({cluster=~\"$cluster\",namespace=~\"${environment:raw}\"}, namespace)",
         "refresh": 1,
         "sort": 1,
         "multi": true,
@@ -789,8 +902,8 @@
           "type": "loki",
           "uid": "loki"
         },
-        "definition": "label_values({cluster=~\"$cluster\",namespace=~\"$namespace\"}, app)",
-        "query": "label_values({cluster=~\"$cluster\",namespace=~\"$namespace\"}, app)",
+        "definition": "label_values({cluster=~\"$cluster\",namespace=~\"$namespace\",namespace=~\"${environment:raw}\"}, app)",
+        "query": "label_values({cluster=~\"$cluster\",namespace=~\"$namespace\",namespace=~\"${environment:raw}\"}, app)",
         "refresh": 1,
         "sort": 1,
         "multi": true,
@@ -814,5 +927,5 @@
   "timezone": "browser",
   "title": "Application Logs and Errors",
   "uid": "disease-prediction-log-triage",
-  "version": 1
+  "version": 2
 }

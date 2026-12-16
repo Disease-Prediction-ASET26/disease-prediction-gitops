@@ -949,14 +949,14 @@
       },
       "options": {
         "mode": "markdown",
-        "content": "Use **Log service** and **Log text** above to filter both streams. Counts above always cover all three services in the last hour. Logs are retained for 24 hours and may be dropped during bursts; no matching lines can also mean missing data."
+        "content": "Use **Log service** and **Log text** above to filter both streams. Counts above always cover all three services in the last hour. Loki retains logs for up to seven days, subject to storage; logs may be dropped during bursts, and no matching lines can also mean missing data."
       }
     },
     {
       "id": 126,
       "title": "Dev \u00b7 application logs",
       "type": "logs",
-      "description": "Collected frontend, backend, and AI logs for dev. Use the Log service and Log text filters above. The selected dashboard time range applies; Loki retains up to 24 hours. An empty panel can also indicate missing logs.",
+      "description": "Collected frontend, backend, and AI logs for dev. Use the Log service and Log text filters above. The selected dashboard time range applies; Loki retains logs for up to seven days, subject to storage. An empty panel can also indicate missing logs.",
       "datasource": {
         "type": "loki",
         "uid": "loki"
@@ -1035,7 +1035,7 @@
       "id": 127,
       "title": "Prod \u00b7 application logs",
       "type": "logs",
-      "description": "Collected frontend, backend, and AI logs for prod. Use the Log service and Log text filters above. The selected dashboard time range applies; Loki retains up to 24 hours. An empty panel can also indicate missing logs.",
+      "description": "Collected frontend, backend, and AI logs for prod. Use the Log service and Log text filters above. The selected dashboard time range applies; Loki retains logs for up to seven days, subject to storage. An empty panel can also indicate missing logs.",
       "datasource": {
         "type": "loki",
         "uid": "loki"
@@ -1908,5 +1908,5 @@
   "timezone": "browser",
   "title": "Application Overview",
   "uid": "disease-prediction-runtime",
-  "version": 1
+  "version": 2
 }
