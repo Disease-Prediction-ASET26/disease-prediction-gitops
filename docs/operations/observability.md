@@ -242,7 +242,11 @@ lowercase hexadecimal keyed pseudonym form. This pseudonym is linkable personal
 data; raw account IDs and email addresses are never used for correlation.
 Recognized access records retain supported methods, status codes, and numeric
 Nginx request and upstream durations. Route templates remain line fields or
-structured metadata in Loki, never Loki labels. Oracle Alloy exposes the
+structured metadata in Loki, never Loki labels. The successful-probe filter
+accepts the same optional trace and upstream timing fields as the access
+parser. It drops successful kubelet probes before Loki and histogram
+processing; browser requests to `/` remain visible with their validated
+duration. Oracle Alloy exposes the
 validated Nginx `request_time_s` as the
 `loki_process_custom_frontend_request_duration_seconds` histogram before Loki
 rate limiting; its only application dimensions are namespace, app, and the
