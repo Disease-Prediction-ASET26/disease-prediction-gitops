@@ -203,6 +203,12 @@ alloy:
 
         // Remove optional console colors before strict line matching.
         stage.decolorize {}
+        // The Kubernetes source leaves a line ending on each entry. Remove
+        // only that suffix so strict access patterns match.
+        stage.replace {
+          expression = `\r?\n$`
+          replace    = ""
+        }
         stage.drop {
           expression          = `^\s*$`
           drop_counter_reason = "empty_line"

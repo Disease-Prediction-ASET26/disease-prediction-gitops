@@ -324,6 +324,51 @@ def test_cases(cluster):
                 "location=/app/private/Alice/AccessAuditAspect.java:64",
                 ("Access audit event failed", "IllegalStateException", TRACE_ID, SPAN_ID,
                  "actor_id=usr_0123456789abcdef0123456789abcdef"), None),
+            "backend_mop_followup_validated": (
+                "backend", SPRING_BOOT_PREFIX.format(level=" INFO") +
+                "MOP assessment.followup validated: from=IN_PROGRESS to=COMPLETED rounds=3 "
+                "symptoms=fever-canary patient_name=Alice Example",
+                ("MOP assessment.followup validated", "from=IN_PROGRESS", "to=COMPLETED",
+                 "rounds=3", TRACE_ID, SPAN_ID,
+                 "actor_id=usr_0123456789abcdef0123456789abcdef"), None),
+            "backend_mop_followup_violation_before": (
+                "backend", SPRING_BOOT_PREFIX.format(level=" WARN") +
+                "MOP assessment.followup violation: operation=RECORD_ANSWER from=COMPLETED "
+                "symptoms=fever-canary patient_name=Alice Example",
+                ("MOP assessment.followup violation", "operation=RECORD_ANSWER",
+                 "from=COMPLETED", TRACE_ID, SPAN_ID,
+                 "actor_id=usr_0123456789abcdef0123456789abcdef"), None),
+            "backend_mop_followup_violation_after": (
+                "backend", SPRING_BOOT_PREFIX.format(level=" WARN") +
+                "MOP assessment.followup violation: expected=IN_PROGRESS actual=COMPLETED "
+                "expectedRounds=2 actualRounds=1 symptoms=fever-canary",
+                ("MOP assessment.followup violation", "expected=IN_PROGRESS",
+                 "actual=COMPLETED", "expectedRounds=2", "actualRounds=1",
+                 TRACE_ID, SPAN_ID), None),
+            "backend_mop_report_validated": (
+                "backend", SPRING_BOOT_PREFIX.format(level=" INFO") +
+                "MOP report.lifecycle validated: operation=REVIEW from=OPENED to=REVIEWED "
+                "clinical_note=private-canary-detail",
+                ("MOP report.lifecycle validated", "operation=REVIEW", "from=OPENED",
+                 "to=REVIEWED", TRACE_ID, SPAN_ID), None),
+            "backend_mop_report_violation": (
+                "backend", SPRING_BOOT_PREFIX.format(level=" WARN") +
+                "MOP report.lifecycle violation: operation=SEND from=REVIEWED "
+                "expected=DRAFT actual=REVIEWED patient_name=Alice Example",
+                ("MOP report.lifecycle violation", "operation=SEND", "from=REVIEWED",
+                 "expected=DRAFT", "actual=REVIEWED", TRACE_ID, SPAN_ID), None),
+            "backend_identity_provider_refused": (
+                "backend", SPRING_BOOT_PREFIX.format(level=" WARN") +
+                "Request refused category=identity-unavailable "
+                "exception_type=IdentityProviderUnavailableException "
+                "patient_name=Alice Example symptoms=fever-canary",
+                ("Request refused category=identity-unavailable",
+                 "exception_type=IdentityProviderUnavailableException", TRACE_ID, SPAN_ID), None),
+            "backend_access_denied": (
+                "backend", SPRING_BOOT_PREFIX.format(level=" INFO") +
+                "Access denied: READ ASSESSMENT (not-owner) patient_name=Alice Example",
+                ("Access denied action=READ", "resource=ASSESSMENT", TRACE_ID, SPAN_ID,
+                 "actor_id=usr_0123456789abcdef0123456789abcdef"), None),
             "frontend_error": ("frontend", '2026/12/14 [error] open() "/private-path-canary" '
                 'failed, client: 192.0.2.10, request: "GET /private-path-canary?query-canary '
                 'HTTP/1.1", upstream: "http://example.invalid/private-path-canary"',
@@ -647,6 +692,13 @@ def expected_log_levels(cluster):
             "backend_absolute_audit_path": "WARN",
             "backend_audit": "WARN",
             "backend_exception": "ERROR",
+            "backend_mop_followup_validated": "INFO",
+            "backend_mop_followup_violation_before": "WARN",
+            "backend_mop_followup_violation_after": "WARN",
+            "backend_mop_report_validated": "INFO",
+            "backend_mop_report_violation": "WARN",
+            "backend_identity_provider_refused": "WARN",
+            "backend_access_denied": "INFO",
             "frontend_access": "error",
             "frontend_access_success": "info",
             "frontend_source_root_success": "info",
@@ -795,6 +847,34 @@ def expected_safe_context(cluster):
                 "trace_id": TRACE_ID, "span_id": SPAN_ID, "actor_id": actor,
             },
         "backend_audit": {"trace_id": TRACE_ID, "span_id": SPAN_ID},
+        "backend_mop_followup_validated": {
+            "trace_id": TRACE_ID, "span_id": SPAN_ID,
+            "actor_id": actor,
+        },
+        "backend_mop_followup_violation_before": {
+            "trace_id": TRACE_ID, "span_id": SPAN_ID,
+            "actor_id": actor,
+        },
+        "backend_mop_followup_violation_after": {
+            "trace_id": TRACE_ID, "span_id": SPAN_ID,
+            "actor_id": actor,
+        },
+        "backend_mop_report_validated": {
+            "trace_id": TRACE_ID, "span_id": SPAN_ID,
+            "actor_id": actor,
+        },
+        "backend_mop_report_violation": {
+            "trace_id": TRACE_ID, "span_id": SPAN_ID,
+            "actor_id": actor,
+        },
+        "backend_identity_provider_refused": {
+            "trace_id": TRACE_ID, "span_id": SPAN_ID,
+            "actor_id": actor,
+        },
+        "backend_access_denied": {
+            "trace_id": TRACE_ID, "span_id": SPAN_ID,
+            "actor_id": actor,
+        },
         "personal_fields_json": {"route": "/api/me"},
         "sensitive_json_array": {"route": "/api/me"},
         "sensitive_clinical_object": {"route": "/api/me"},

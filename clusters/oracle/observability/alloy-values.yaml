@@ -203,6 +203,12 @@ alloy:
 
         // Remove optional console colors before strict line matching.
         stage.decolorize {}
+        // The Kubernetes source leaves a line ending on each entry. Remove
+        // only that suffix so strict access and probe patterns match.
+        stage.replace {
+          expression = `\r?\n$`
+          replace    = ""
+        }
         stage.drop {
           expression          = `^\s*$`
           drop_counter_reason = "empty_line"
@@ -516,6 +522,31 @@ alloy:
           stage.regex {
             expression = `Could not (?:record access audit event|read the audited resource id).* type=(?P<safe_audit_type>[A-Za-z_$][A-Za-z0-9_.$]{0,159})(?: location=(?P<safe_audit_location>(?:unknown|[A-Za-z_$][A-Za-z0-9_.$/-]{0,159}:[0-9]{1,6})))?`
           }
+          stage.regex {
+            expression = `MOP assessment\.followup validated: from=(?P<safe_followup_from>IN_PROGRESS|COMPLETED) to=(?P<safe_followup_to>IN_PROGRESS|COMPLETED) rounds=(?P<safe_followup_rounds>[0-9]{1,10})`
+          }
+          stage.regex {
+            expression = `MOP assessment\.followup violation: operation=(?P<safe_followup_operation>RECORD_ANSWER) from=(?P<safe_followup_from>IN_PROGRESS|COMPLETED)`
+          }
+          stage.regex {
+            expression = `MOP assessment\.followup violation: expected=(?P<safe_followup_expected>IN_PROGRESS|COMPLETED) actual=(?P<safe_followup_actual>IN_PROGRESS|COMPLETED) expectedRounds=(?P<safe_followup_expected_rounds>[0-9]{1,10}) actualRounds=(?P<safe_followup_actual_rounds>[0-9]{1,10})`
+          }
+          stage.regex {
+            expression = `MOP report\.lifecycle validated: operation=(?P<safe_report_operation>SEND|OPEN|REVIEW|HAND_OVER|RETURN_TO_DRAFT) from=(?P<safe_report_from>DRAFT|SENT|OPENED|REVIEWED) to=(?P<safe_report_to>DRAFT|SENT|OPENED|REVIEWED)`
+          }
+          stage.regex {
+            expression = `MOP report\.lifecycle violation: operation=(?P<safe_report_operation>SEND|OPEN|REVIEW|HAND_OVER|RETURN_TO_DRAFT) from=(?P<safe_report_from>DRAFT|SENT|OPENED|REVIEWED)(?: expected=(?P<safe_report_expected>DRAFT|SENT|OPENED|REVIEWED) actual=(?P<safe_report_actual>DRAFT|SENT|OPENED|REVIEWED))?`
+          }
+          stage.regex {
+            expression = `Request refused category=(?P<safe_identity_category>identity-unavailable) exception_type=(?P<safe_identity_exception_type>[A-Za-z_$][A-Za-z0-9_.$]{0,159})`
+          }
+          stage.regex {
+            expression = `Access denied: (?P<safe_denied_action>READ|CREATE|UPDATE) (?P<safe_denied_resource>PATIENT_PROFILE|CONSENT|ASSESSMENT|REPORT|INVITATION|USER_ACCOUNT|ACCESS_AUDIT) \([^)]{1,64}\)`
+          }
+          stage.template {
+            source   = "safe_event"
+            template = `{{ "{{" }} if and .safe_followup_from .safe_followup_to {{ "}}" }}MOP assessment.followup validated from={{ "{{" }} .safe_followup_from {{ "}}" }} to={{ "{{" }} .safe_followup_to {{ "}}" }} rounds={{ "{{" }} .safe_followup_rounds {{ "}}" }}{{ "{{" }} else if .safe_followup_operation {{ "}}" }}MOP assessment.followup violation operation={{ "{{" }} .safe_followup_operation {{ "}}" }} from={{ "{{" }} .safe_followup_from {{ "}}" }}{{ "{{" }} else if and .safe_followup_expected .safe_followup_actual {{ "}}" }}MOP assessment.followup violation expected={{ "{{" }} .safe_followup_expected {{ "}}" }} actual={{ "{{" }} .safe_followup_actual {{ "}}" }} expectedRounds={{ "{{" }} .safe_followup_expected_rounds {{ "}}" }} actualRounds={{ "{{" }} .safe_followup_actual_rounds {{ "}}" }}{{ "{{" }} else if and .safe_report_operation .safe_report_to {{ "}}" }}MOP report.lifecycle validated operation={{ "{{" }} .safe_report_operation {{ "}}" }} from={{ "{{" }} .safe_report_from {{ "}}" }} to={{ "{{" }} .safe_report_to {{ "}}" }}{{ "{{" }} else if and .safe_report_operation .safe_report_expected .safe_report_actual {{ "}}" }}MOP report.lifecycle violation operation={{ "{{" }} .safe_report_operation {{ "}}" }} from={{ "{{" }} .safe_report_from {{ "}}" }} expected={{ "{{" }} .safe_report_expected {{ "}}" }} actual={{ "{{" }} .safe_report_actual {{ "}}" }}{{ "{{" }} else if .safe_report_operation {{ "}}" }}MOP report.lifecycle violation operation={{ "{{" }} .safe_report_operation {{ "}}" }} from={{ "{{" }} .safe_report_from {{ "}}" }}{{ "{{" }} else if .safe_identity_category {{ "}}" }}Request refused category={{ "{{" }} .safe_identity_category {{ "}}" }} exception_type={{ "{{" }} .safe_identity_exception_type {{ "}}" }}{{ "{{" }} else if and .safe_denied_action .safe_denied_resource {{ "}}" }}Access denied action={{ "{{" }} .safe_denied_action {{ "}}" }} resource={{ "{{" }} .safe_denied_resource {{ "}}" }}{{ "{{" }} end {{ "}}" }}`
+          }
           stage.template {
             source   = "safe_output_level"
             template = `{{ "{{" }} if .level {{ "}}" }}{{ "{{" }} upper .level {{ "}}" }}{{ "{{" }} else {{ "}}" }}UNKNOWN{{ "{{" }} end {{ "}}" }}`
@@ -525,8 +556,12 @@ alloy:
             template = `{{ "{{" }} if .safe_route {{ "}}" }}{{ "{{" }} .safe_route {{ "}}" }}{{ "{{" }} else if .safe_json_route {{ "}}" }}{{ "{{" }} .safe_json_route {{ "}}" }}{{ "{{" }} end {{ "}}" }}`
           }
           stage.template {
-            source   = "safe_application_line"
+            source   = "safe_normalized_line"
             template = `{{ "{{" }} if and .safe_completion_event .safe_method .safe_status {{ "}}" }}{{ "{{" }} .safe_output_level {{ "}}" }}: Request completed method={{ "{{" }} .safe_method {{ "}}" }} route={{ "{{" }} if .safe_route {{ "}}" }}{{ "{{" }} .safe_route {{ "}}" }}{{ "{{" }} else {{ "}}" }}unmatched{{ "{{" }} end {{ "}}" }} status={{ "{{" }} .safe_status {{ "}}" }}{{ "{{" }} if .safe_duration {{ "}}" }} duration_ms={{ "{{" }} .safe_duration {{ "}}" }}{{ "{{" }} end {{ "}}" }}{{ "{{" }} if .safe_trace_id {{ "}}" }} trace_id={{ "{{" }} .safe_trace_id {{ "}}" }}{{ "{{" }} end {{ "}}" }}{{ "{{" }} if .safe_span_id {{ "}}" }} span_id={{ "{{" }} .safe_span_id {{ "}}" }}{{ "{{" }} end {{ "}}" }}{{ "{{" }} if .safe_actor_seen {{ "}}" }} actor_id={{ "{{" }} if .safe_actor_id {{ "}}" }}{{ "{{" }} .safe_actor_id {{ "}}" }}{{ "{{" }} else {{ "}}" }}[redacted]{{ "{{" }} end {{ "}}" }}{{ "{{" }} end {{ "}}" }}{{ "{{" }} else if .safe_json_status {{ "}}" }}{"route":"{{ "{{" }} if .safe_json_route {{ "}}" }}{{ "{{" }} .safe_json_route {{ "}}" }}{{ "{{" }} else {{ "}}" }}unmatched{{ "{{" }} end {{ "}}" }}"{{ "{{" }} if .safe_json_method {{ "}}" }},"method":"{{ "{{" }} .safe_json_method {{ "}}" }}"{{ "{{" }} end {{ "}}" }},"status":{{ "{{" }} .safe_json_status {{ "}}" }}{{ "{{" }} if .safe_json_duration {{ "}}" }},"duration_ms":{{ "{{" }} .safe_json_duration {{ "}}" }}{{ "{{" }} end {{ "}}" }}{{ "{{" }} if .safe_trace_id {{ "}}" }},"trace_id":"{{ "{{" }} .safe_trace_id {{ "}}" }}"{{ "{{" }} end {{ "}}" }}{{ "{{" }} if .safe_span_id {{ "}}" }},"span_id":"{{ "{{" }} .safe_span_id {{ "}}" }}"{{ "{{" }} end {{ "}}" }}{{ "{{" }} if .safe_actor_seen {{ "}}" }},"actor_id":"{{ "{{" }} if .safe_actor_id {{ "}}" }}{{ "{{" }} .safe_actor_id {{ "}}" }}{{ "{{" }} else {{ "}}" }}[redacted]{{ "{{" }} end {{ "}}" }}"{{ "{{" }} end {{ "}}" }}}{{ "{{" }} else if .safe_exception_type {{ "}}" }}{{ "{{" }} .safe_output_level {{ "}}" }}: Request failed type={{ "{{" }} .safe_exception_type {{ "}}" }}{{ "{{" }} if .safe_location {{ "}}" }} location={{ "{{" }} .safe_location {{ "}}" }}{{ "{{" }} end {{ "}}" }}{{ "{{" }} if .safe_trace_id {{ "}}" }} trace_id={{ "{{" }} .safe_trace_id {{ "}}" }}{{ "{{" }} end {{ "}}" }}{{ "{{" }} if .safe_span_id {{ "}}" }} span_id={{ "{{" }} .safe_span_id {{ "}}" }}{{ "{{" }} end {{ "}}" }}{{ "{{" }} if .safe_actor_seen {{ "}}" }} actor_id={{ "{{" }} if .safe_actor_id {{ "}}" }}{{ "{{" }} .safe_actor_id {{ "}}" }}{{ "{{" }} else {{ "}}" }}[redacted]{{ "{{" }} end {{ "}}" }}{{ "{{" }} end {{ "}}" }}{{ "{{" }} else if .safe_framework_family {{ "}}" }}{{ "{{" }} .safe_output_level {{ "}}" }}: Framework event family={{ "{{" }} .safe_framework_family {{ "}}" }} category=message_suppressed{{ "{{" }} else if .safe_audit_type {{ "}}" }}{{ "{{" }} .safe_output_level {{ "}}" }}: Access audit event failed type={{ "{{" }} .safe_audit_type {{ "}}" }}{{ "{{" }} if .safe_audit_location {{ "}}" }} location={{ "{{" }} .safe_audit_location {{ "}}" }}{{ "{{" }} end {{ "}}" }}{{ "{{" }} if .safe_trace_id {{ "}}" }} trace_id={{ "{{" }} .safe_trace_id {{ "}}" }}{{ "{{" }} end {{ "}}" }}{{ "{{" }} if .safe_span_id {{ "}}" }} span_id={{ "{{" }} .safe_span_id {{ "}}" }}{{ "{{" }} end {{ "}}" }}{{ "{{" }} if .safe_actor_seen {{ "}}" }} actor_id={{ "{{" }} if .safe_actor_id {{ "}}" }}{{ "{{" }} .safe_actor_id {{ "}}" }}{{ "{{" }} else {{ "}}" }}[redacted]{{ "{{" }} end {{ "}}" }}{{ "{{" }} end {{ "}}" }}{{ "{{" }} else {{ "}}" }}{{ "{{" }} .safe_output_level {{ "}}" }}: unclassified application event{{ "{{" }} if .safe_method {{ "}}" }} method={{ "{{" }} .safe_method {{ "}}" }}{{ "{{" }} end {{ "}}" }}{{ "{{" }} if .safe_route {{ "}}" }} route={{ "{{" }} .safe_route {{ "}}" }}{{ "{{" }} end {{ "}}" }}{{ "{{" }} if .safe_status {{ "}}" }} status={{ "{{" }} .safe_status {{ "}}" }}{{ "{{" }} end {{ "}}" }}{{ "{{" }} if .safe_duration {{ "}}" }} duration_ms={{ "{{" }} .safe_duration {{ "}}" }}{{ "{{" }} end {{ "}}" }}{{ "{{" }} if .safe_trace_id {{ "}}" }} trace_id={{ "{{" }} .safe_trace_id {{ "}}" }}{{ "{{" }} end {{ "}}" }}{{ "{{" }} if .safe_span_id {{ "}}" }} span_id={{ "{{" }} .safe_span_id {{ "}}" }}{{ "{{" }} end {{ "}}" }}{{ "{{" }} if .safe_actor_seen {{ "}}" }} actor_id={{ "{{" }} if .safe_actor_id {{ "}}" }}{{ "{{" }} .safe_actor_id {{ "}}" }}{{ "{{" }} else {{ "}}" }}[redacted]{{ "{{" }} end {{ "}}" }}{{ "{{" }} end {{ "}}" }}{{ "{{" }} end {{ "}}" }}`
+          }
+          stage.template {
+            source   = "safe_application_line"
+            template = `{{ "{{" }} if .safe_event {{ "}}" }}{{ "{{" }} .safe_output_level {{ "}}" }}: {{ "{{" }} .safe_event {{ "}}" }}{{ "{{" }} if .safe_trace_id {{ "}}" }} trace_id={{ "{{" }} .safe_trace_id {{ "}}" }}{{ "{{" }} end {{ "}}" }}{{ "{{" }} if .safe_span_id {{ "}}" }} span_id={{ "{{" }} .safe_span_id {{ "}}" }}{{ "{{" }} end {{ "}}" }}{{ "{{" }} if .safe_actor_seen {{ "}}" }} actor_id={{ "{{" }} if .safe_actor_id {{ "}}" }}{{ "{{" }} .safe_actor_id {{ "}}" }}{{ "{{" }} else {{ "}}" }}[redacted]{{ "{{" }} end {{ "}}" }}{{ "{{" }} end {{ "}}" }}{{ "{{" }} else {{ "}}" }}{{ "{{" }} .safe_normalized_line {{ "}}" }}{{ "{{" }} end {{ "}}" }}`
           }
           stage.output {
             source = "safe_application_line"
