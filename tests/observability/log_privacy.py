@@ -31,6 +31,7 @@ CANARIES = (
     "diagnosis-canary", "condition-canary", "medical-history-canary",
     "medication-canary", "allergy-canary", "clinical-note-canary",
     "raw-user-id-canary", "patient-id-canary", "enduser-id-canary",
+    "private-canary-detail",
     "nested-diagnosis-canary", "nested-history-canary", "symptom-array-canary",
     "multiword-symptom-canary", "multiword-name-first-canary",
     "multiword-name-last-canary", "multiword-clinical-tail-canary",
@@ -355,6 +356,49 @@ def test_cases(cluster):
         "ai_completion_error": ("ai", 'ERROR: request completed method=POST route=/predict '
             'status=500 error=true trace_id=' + TRACE_ID
             + ' span_id=' + SPAN_ID, ("POST", "500", TRACE_ID, SPAN_ID), None),
+        "ai_readiness_4xx": (
+            "ai",
+            'INFO: readiness check failed route=/ready status=404 '
+            'error_category=client_rejected name="Alice Example" '
+            'detail="private-canary-detail" query=private-canary',
+            ("readiness check failed route=/ready status=404 "
+             "error_category=client_rejected",),
+            None,
+        ),
+        "ai_readiness_5xx": (
+            "ai",
+            'ERROR: readiness check failed route=/ready status=503 '
+            'error_category=prediction_models_not_ready detail="private-canary-detail"',
+            ("readiness check failed route=/ready status=503 "
+             "error_category=prediction_models_not_ready",),
+            None,
+        ),
+        "ai_readiness_exception": (
+            "ai",
+            'ERROR: readiness check failed route=/ready status=500 '
+            'error_category=readiness_handler_failed error_type=AttributeError '
+            'error_location=vocabulary.py:92 detail="private-canary-detail"',
+            ("readiness check failed route=/ready status=500 "
+             "error_category=readiness_handler_failed error_type=AttributeError "
+             "error_location=vocabulary.py:92",),
+            None,
+        ),
+        "ai_readiness_4xx_level": (
+            "ai",
+            'ERROR: readiness check failed route=/ready status=404 '
+            'error_category=client_rejected',
+            ("INFO: readiness check failed route=/ready status=404 "
+             "error_category=client_rejected",),
+            None,
+        ),
+        "ai_readiness_5xx_level": (
+            "ai",
+            'INFO: readiness check failed route=/ready status=503 '
+            'error_category=prediction_models_not_ready',
+            ("ERROR: readiness check failed route=/ready status=503 "
+             "error_category=prediction_models_not_ready",),
+            None,
+        ),
         "ai_exception": ("ai", 'ERROR: ASGI operation failed type=RuntimeError location=api.py:123',
             ("ASGI operation failed", "RuntimeError", "api.py:123"), None),
         "blank_line": ("ai", "", (), "empty_line"),
@@ -565,6 +609,11 @@ def expected_log_levels(cluster):
         "ai_failed_probe": "error",
         "ai_completion": "info",
         "ai_completion_error": "error",
+        "ai_readiness_4xx": "info",
+        "ai_readiness_5xx": "error",
+        "ai_readiness_exception": "error",
+        "ai_readiness_4xx_level": "info",
+        "ai_readiness_5xx_level": "error",
         "ai_exception": "error",
         "ai_loading_weights": "info",
         "ai_dependency_future_warning": "warn",
@@ -632,6 +681,11 @@ def expected_safe_context(cluster):
                               "span_id": SPAN_ID},
             "ai_completion_error": {"route": "/predict", "trace_id": TRACE_ID,
                                     "span_id": SPAN_ID},
+            "ai_readiness_4xx": {"route": "/ready"},
+            "ai_readiness_5xx": {"route": "/ready"},
+            "ai_readiness_exception": {"route": "/ready"},
+            "ai_readiness_4xx_level": {"route": "/ready"},
+            "ai_readiness_5xx_level": {"route": "/ready"},
         }
     actor = "usr_0123456789abcdef0123456789abcdef"
     return {
@@ -915,10 +969,12 @@ def main():
                    "frontend_source_invalid_trace_sampled",
                    "frontend_source_invalid_trace", "frontend_other",
                    "backend_request_completion_5xx", "ai_access", "ai_failed_probe",
-                   "ai_completion_error"}
+                   "ai_completion_error", "ai_readiness_5xx", "ai_readiness_exception",
+                   "ai_readiness_5xx_level"}
     success_cases = {"frontend_access_success", "frontend_source_root_success",
                      "frontend_source_client_error", "frontend_report_route",
-                     "backend_request_completion_4xx", "ai_completion"}
+                     "backend_request_completion_4xx", "ai_completion",
+                     "ai_readiness_4xx", "ai_readiness_4xx_level"}
     fail_closed_cases = {"frontend_malformed", "frontend_lowercase", "frontend_custom_uppercase",
                          "frontend_custom_method", "frontend_no_protocol", "frontend_unquoted",
                          "frontend_unrecognized_dynamic_route", "probe_with_query"}
