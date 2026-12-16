@@ -9,6 +9,20 @@ spec:
   groups:
     - name: prediction-telemetry
       rules:
+        - alert: PrometheusMemoryNearLimit
+          expr: |
+            (
+              100 * container_memory_working_set_bytes{namespace="monitoring",container="prometheus"}
+              / on (namespace, pod, container)
+              kube_pod_container_resource_limits{namespace="monitoring",container="prometheus",resource="memory"}
+            ) > 90
+          for: 10m
+          labels:
+            cluster: proxmox
+            severity: critical
+          annotations:
+            summary: Prometheus is close to its memory limit
+            description: Prometheus working-set memory has stayed above 90% of its container limit for 10 minutes. Check series growth and memory before it is restarted.
         - alert: AlloyMetricsUnavailable
           expr: |
             (

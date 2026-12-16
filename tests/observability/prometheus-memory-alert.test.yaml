@@ -1,0 +1,77 @@
+rule_files:
+  - prediction-alerts.rules.yaml
+
+evaluation_interval: 1m
+
+tests:
+  - name: Healthy memory remains quiet
+    interval: 1m
+    input_series:
+      - series: 'container_memory_working_set_bytes{cluster="proxmox",namespace="monitoring",pod="prometheus-0",container="prometheus"}'
+        values: '800+0x20'
+      - series: 'kube_pod_container_resource_limits{cluster="proxmox",namespace="monitoring",pod="prometheus-0",container="prometheus",resource="memory",unit="byte"}'
+        values: '1000+0x20'
+    alert_rule_test:
+      - eval_time: 20m
+        alertname: PrometheusMemoryNearLimit
+        exp_alerts: []
+
+  - name: Short memory spike remains quiet
+    interval: 1m
+    input_series:
+      - series: 'container_memory_working_set_bytes{cluster="proxmox",namespace="monitoring",pod="prometheus-0",container="prometheus"}'
+        values: '950+0x5 800+0x20'
+      - series: 'kube_pod_container_resource_limits{cluster="proxmox",namespace="monitoring",pod="prometheus-0",container="prometheus",resource="memory",unit="byte"}'
+        values: '1000+0x25'
+    alert_rule_test:
+      - eval_time: 5m
+        alertname: PrometheusMemoryNearLimit
+        exp_alerts: []
+
+  - name: Sustained memory above 90 percent alerts as critical
+    interval: 1m
+    input_series:
+      - series: 'container_memory_working_set_bytes{cluster="proxmox",namespace="monitoring",pod="prometheus-0",container="prometheus"}'
+        values: '950+0x20'
+      - series: 'kube_pod_container_resource_limits{cluster="proxmox",namespace="monitoring",pod="prometheus-0",container="prometheus",resource="memory",unit="byte"}'
+        values: '1000+0x20'
+    alert_rule_test:
+      - eval_time: 9m
+        alertname: PrometheusMemoryNearLimit
+        exp_alerts: []
+      - eval_time: 11m
+        alertname: PrometheusMemoryNearLimit
+        exp_alerts:
+          - exp_labels:
+              cluster: proxmox
+              container: prometheus
+              namespace: monitoring
+              pod: prometheus-0
+              severity: critical
+            exp_annotations:
+              summary: Prometheus is close to its memory limit
+              description: Prometheus working-set memory has stayed above 90% of its container limit for 10 minutes. Check series growth and memory before it is restarted.
+
+  - name: Memory alert clears after usage falls
+    interval: 1m
+    input_series:
+      - series: 'container_memory_working_set_bytes{cluster="proxmox",namespace="monitoring",pod="prometheus-0",container="prometheus"}'
+        values: '950+0x12 800+0x15'
+      - series: 'kube_pod_container_resource_limits{cluster="proxmox",namespace="monitoring",pod="prometheus-0",container="prometheus",resource="memory",unit="byte"}'
+        values: '1000+0x27'
+    alert_rule_test:
+      - eval_time: 11m
+        alertname: PrometheusMemoryNearLimit
+        exp_alerts:
+          - exp_labels:
+              cluster: proxmox
+              container: prometheus
+              namespace: monitoring
+              pod: prometheus-0
+              severity: critical
+            exp_annotations:
+              summary: Prometheus is close to its memory limit
+              description: Prometheus working-set memory has stayed above 90% of its container limit for 10 minutes. Check series growth and memory before it is restarted.
+      - eval_time: 15m
+        alertname: PrometheusMemoryNearLimit
+        exp_alerts: []

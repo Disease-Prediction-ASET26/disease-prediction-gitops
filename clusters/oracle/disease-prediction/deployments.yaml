@@ -50,7 +50,7 @@ spec:
             - name: TRACING_ENABLED
               value: "true"
             - name: TRACING_SAMPLE_RATE
-              value: "0.1"
+              value: "1.0"
             - name: DEPLOYMENT_ENVIRONMENT
               value: development
             - name: TRACING_ENDPOINT
