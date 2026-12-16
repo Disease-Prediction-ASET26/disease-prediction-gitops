@@ -14,7 +14,7 @@ IMAGE = "quay.io/prometheus/alertmanager:v0.34.2"
 CASES = [
     ("discard", "alertname=CPUThrottlingHigh", "severity=info"),
     ("discard", "alertname=CPUThrottlingHigh", "severity=warning"),
-    ("discard", "alertname=CPUThrottlingHigh", "severity=critical"),
+    ("email", "alertname=CPUThrottlingHigh", "severity=critical"),
     (
         "discard",
         "alertname=TargetDown",
