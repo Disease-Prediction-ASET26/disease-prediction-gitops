@@ -5,6 +5,7 @@ Run from the repository root with Helm, Python 3 and Docker. No cluster or
 Loki instance is used. A local echo receiver handles only synthetic data.
 """
 
+import http.client
 import json
 import math
 import pathlib
@@ -351,6 +352,24 @@ def test_cases(cluster):
                 ("INFO: Request completed", "method=GET", "route=/api/me",
                  "status=401", "duration_ms=8", TRACE_ID, SPAN_ID,
                  "actor_id=[redacted]", "logger=c.d.o.request_completion"), None),
+            "backend_request_completion_missing_source_level": (
+                "backend", SPRING_BOOT_PREFIX.replace(
+                    "c.d.o.request_completion", "c.d.o.unclassified"
+                ).format(level="MISSING") +
+                "Request completed method=GET route=/api/me status=401 duration_ms=8",
+                ("INFO: Request completed", "method=GET", "route=/api/me",
+                 "status=401", "duration_ms=8", TRACE_ID, SPAN_ID,
+                 "actor_id=usr_0123456789abcdef0123456789abcdef"), None),
+            "backend_request_completion_missing_source_level_5xx": (
+                "backend", SPRING_BOOT_PREFIX.replace(
+                    "c.d.o.request_completion", "c.d.o.unclassified"
+                ).format(level="MISSING") +
+                "Request completed method=POST route=/api/assessments/{assessmentId} "
+                "status=503 duration_ms=81",
+                ("ERROR: Request completed", "method=POST",
+                 "route=/api/assessments/{assessmentId}", "status=503",
+                 "duration_ms=81", TRACE_ID, SPAN_ID,
+                 "actor_id=usr_0123456789abcdef0123456789abcdef"), None),
             "backend_request_completion_5xx": (
                 "backend", SPRING_BOOT_PREFIX.format(level="ERROR") +
                 "Request completed method=POST "
@@ -718,11 +737,20 @@ def test_cases(cluster):
             ("readiness check failed route=/ready status=500 "
              "error_category=readiness_handler_failed error_type=AttributeError"), None),
         "blank_line": ("ai", "", (), "empty_line"),
-        "ai_loading_weights": ("ai", "\rLoading weights: 100%|██████████| 103/103",
+        "ai_loading_weights": (
+            "ai",
+            "\rLoading weights:   0%|          | 0/103 [00:00<?, ?it/s]"
+            "\rLoading weights: 100%|██████████| 103/103 [00:00<00:00, 5723.32it/s]",
             ("model initialization event=weights_loaded",), None),
         "ai_dependency_future_warning": (
             "ai",
             "/opt/venv/lib/python3.11/site-packages/spacy/language.py:2195: "
+            "FutureWarning: Possible set union at position 6328",
+            ("dependency warning source=spacy",), None,
+        ),
+        "ai_dependency_future_warning_prefixed": (
+            "ai",
+            "stderr warning: /usr/local/lib/python3.11/site-packages/spacy/language.py:2195: "
             "FutureWarning: Possible set union at position 6328",
             ("dependency warning source=spacy",), None,
         ),
@@ -1164,6 +1192,8 @@ def expected_log_levels(cluster):
             "backend_spring_startup": "INFO",
             "backend_request_completion_4xx": "INFO",
             "backend_request_completion_redacted_mdc": "INFO",
+            "backend_request_completion_missing_source_level": "INFO",
+            "backend_request_completion_missing_source_level_5xx": "ERROR",
             "backend_request_completion_anonymous_actor_shape": "INFO",
             "backend_request_completion_authenticated_actor_shape": "INFO",
             "backend_client_errors_endpoint": "INFO",
@@ -1176,6 +1206,10 @@ def expected_log_levels(cluster):
             "backend_request_completion_invalid_exception_details": "ERROR",
             "backend_request_completion_unstructured_name_medical": "INFO",
             "backend_unclassified_safe_context": "WARN",
+            "personal_fields_logfmt": "INFO",
+            "unquoted_multiword_sensitive": "INFO",
+            "unquoted_comma_multiword_sensitive": "INFO",
+            "complex_sensitive_array": "INFO",
             "backend_operational_doctor_deactivated": "INFO",
             "backend_operational_doctor_deactivated_partial_count": "INFO",
             "backend_operational_admin_notification_counts": "INFO",
@@ -1244,6 +1278,7 @@ def expected_log_levels(cluster):
         "ai_readiness_absolute_exception_path": "error",
         "ai_loading_weights": "info",
         "ai_dependency_future_warning": "warn",
+        "ai_dependency_future_warning_prefixed": "warn",
         "personal_fields_logfmt": "info",
         "unquoted_multiword_sensitive": "info",
         "unquoted_comma_multiword_sensitive": "info",
@@ -1259,10 +1294,9 @@ def unclassified_log_level_cases(cluster):
             "frontend_missing_prefix", "frontend_broken_timestamp", "frontend_body",
             "frontend_credential", "probe_other_app", "size_pre_redaction_boundary",
             "size_post_redaction_boundary", "frontend_unrecognized_dynamic_route",
-            "personal_fields_json", "personal_fields_logfmt",
+            "personal_fields_json",
             "sensitive_json_array", "sensitive_clinical_object",
-            "unquoted_multiword_sensitive", "unquoted_comma_multiword_sensitive",
-            "complex_sensitive_array", "unknown_level_fallback",
+            "unknown_level_fallback",
         }
     return {"size_pre_redaction_boundary", "size_post_redaction_boundary", "size_expanded",
             "personal_fields_json", "personal_fields_logfmt", "sensitive_json_array",
@@ -1339,6 +1373,14 @@ def expected_safe_context(cluster):
         },
         "backend_request_completion_redacted_mdc": {
             "route": "/api/me", "trace_id": TRACE_ID, "span_id": SPAN_ID,
+        },
+        "backend_request_completion_missing_source_level": {
+            "route": "/api/me", "trace_id": TRACE_ID, "span_id": SPAN_ID,
+            "actor_id": actor,
+        },
+        "backend_request_completion_missing_source_level_5xx": {
+            "route": "/api/assessments/{assessmentId}", "trace_id": TRACE_ID,
+            "span_id": SPAN_ID, "actor_id": actor,
         },
         "backend_request_completion_anonymous_actor_shape": {
             "route": "/api/me", "trace_id": TRACE_ID, "span_id": SPAN_ID,
@@ -1559,6 +1601,27 @@ def frontend_histogram_dashboard():
         raise RuntimeError("Frontend upstream timing must remain a Loki log sample")
 
 
+def frontend_fallback_dashboard():
+    dashboard = json.loads(
+        (ROOT / "clusters/oracle/observability/dashboards/app-logs-triage.json").read_text()
+    )
+    panel = next(
+        (panel for panel in dashboard["panels"] if panel["id"] == 10), None
+    )
+    if not panel or panel.get("title") != "Frontend parser fallbacks (1h)":
+        raise RuntimeError("Log triage dashboard must show the frontend fallback count")
+    target = panel["targets"][0]
+    if target.get("datasource", {}).get("uid") != "prometheus":
+        raise RuntimeError("Frontend fallback count must query Prometheus")
+    expression = target.get("expr", "")
+    if "loki_process_custom_frontend_unclassified_log_records_total" not in expression:
+        raise RuntimeError("Frontend fallback panel must query the bounded Alloy counter")
+    if any(label not in expression for label in (
+        'cluster=~"$cluster"', 'namespace=~"$namespace"', 'app=~"$app"',
+    )):
+        raise RuntimeError("Frontend fallback panel must respect the dashboard selectors")
+
+
 def priority_flood_cases(cluster):
     # One independent process copy per case gives each scenario fresh token
     # buckets while all scenarios share the pinned Alloy runtime.
@@ -1726,6 +1789,7 @@ def main():
     dashboard_error_pattern = dashboard_error_level_pattern()
     runtime_dashboard_severity_filters()
     frontend_histogram_dashboard()
+    frontend_fallback_dashboard()
     test_loki_level_discovery()
     error_cases = {"probe_failure", "frontend_access", "frontend_source_access",
                    "frontend_source_access_invalid_timings", "frontend_source_trace_access",
@@ -1761,6 +1825,10 @@ def main():
                        "frontend_error_custom_underscore", "frontend_error_malformed_request",
                        "frontend_error_unquoted_request", "frontend_error_directory"}
     frontend_unknown = {"frontend_missing_prefix", "frontend_broken_timestamp", "frontend_body", "frontend_credential"}
+    frontend_fallback_reasons = {
+        **{case: "access" for case in fail_closed_cases},
+        **{case: "log" for case in frontend_unknown},
+    }
     for cluster in ("oracle", "proxmox"):
         test_recreate_strategy(cluster)
         config, image = rendered_config(cluster)
@@ -1814,7 +1882,7 @@ def main():
                     try:
                         with urllib.request.urlopen(f"http://127.0.0.1:{port}/metrics", timeout=2) as r:
                             metrics = r.read().decode()
-                    except (OSError, urllib.error.URLError):
+                    except (OSError, urllib.error.URLError, http.client.HTTPException):
                         pass
                     if all((case in entries) if reason is None else
                            bool(re.search(rf'^loki_process_dropped_lines_total\{{[^\n]*'
@@ -1836,10 +1904,68 @@ def main():
                         if lines or not found:
                             errors.append(f"{case}: expected one {reason} drop and no output")
                         continue
+                    if cluster == "oracle":
+                        fallback_samples = [
+                            sample for sample in metrics.splitlines()
+                            if sample.startswith(
+                                "loki_process_custom_frontend_unclassified_log_records_total{"
+                            ) and f'component_id="loki.process.{case}"' in sample
+                        ]
+                        expected_fallback_reason = frontend_fallback_reasons.get(case)
+                        if expected_fallback_reason is None:
+                            if fallback_samples:
+                                errors.append(
+                                    f"{case}: non-placeholder frontend record incremented fallback counter"
+                                )
+                        elif len(fallback_samples) != 1:
+                            errors.append(
+                                f"{case}: expected one frontend fallback counter sample, "
+                                f"got {fallback_samples!r}"
+                            )
+                        else:
+                            sample = fallback_samples[0]
+                            labels_text = re.search(r"\{([^}]*)\}", sample)
+                            metric_labels = dict(re.findall(
+                                r'([A-Za-z_][A-Za-z0-9_]*)="([^"]*)"',
+                                labels_text.group(1) if labels_text else "",
+                            ))
+                            if (metric_labels.get("reason") != expected_fallback_reason
+                                    or metric_labels.get("app") != "frontend"
+                                    or metric_labels.get("namespace") != "synthetic"
+                                    or metric_labels.get("container") != "frontend"):
+                                errors.append(
+                                    f"{case}: fallback metric labels were not bounded to the "
+                                    f"expected values: {sample!r}"
+                                )
+                            allowed_metric_labels = {
+                                "component_id", "component_path", "app", "container",
+                                "namespace", "reason",
+                            }
+                            if set(metric_labels) - allowed_metric_labels:
+                                errors.append(
+                                    f"{case}: fallback metric has unbounded labels: {sample!r}"
+                                )
+                            if any(canary in sample for canary in CANARIES):
+                                errors.append(
+                                    f"{case}: fallback metric contains a private canary"
+                                )
+                            if float(sample.rsplit(" ", 1)[1]) != 1:
+                                errors.append(
+                                    f"{case}: fallback counter did not increment exactly once"
+                                )
                     if len(lines) != 1:
                         errors.append(f"{case}: expected one output, got {len(lines)}")
                         continue
                     line = lines[0]
+                    expected_dependency_event = {
+                        "ai_loading_weights": "INFO: model initialization event=weights_loaded",
+                        "ai_dependency_future_warning": "WARN: dependency warning source=spacy",
+                        "ai_dependency_future_warning_prefixed": "WARN: dependency warning source=spacy",
+                    }.get(case)
+                    if expected_dependency_event is not None and line != expected_dependency_event:
+                        errors.append(
+                            f"{case}: dependency output was not normalized to its fixed event"
+                        )
                     if case == "personal_fields_json":
                         try:
                             json.loads(line)
@@ -1881,6 +2007,8 @@ def main():
                                 f"{case}: expected only bounded service labels "
                                 f"{expected_labels!r}, got {emitted_labels!r}"
                             )
+                        if "pod" in emitted_labels or "pod_uid" in emitted_labels:
+                            errors.append(f"{case}: pod identity must not be a Loki label")
                         if any(canary in json.dumps(emitted_labels) for canary in CANARIES):
                             errors.append(f"{case}: synthetic pod or private label survived")
                     if cluster == "oracle" and case in {
@@ -2016,11 +2144,25 @@ def main():
                                 }
                                 else "false"
                             )
+                    if (expected_metadata is not None and
+                            ((cluster == "oracle" and cases[case][0] == "frontend") or
+                             (cluster == "proxmox" and cases[case][0] == "ai"))):
+                        expected_metadata["pod"] = "pod-private-path-canary"
                     normalized_metadata = [
                         {key: value for key, value in item.items()
                          if not (key in {"trace_id", "trace_sampled"} and value == "")}
                         for item in metadata_entries
                     ]
+                    expects_pod_metadata = (
+                        (cluster == "oracle" and cases[case][0] == "frontend") or
+                        (cluster == "proxmox" and cases[case][0] == "ai")
+                    )
+                    if expects_pod_metadata and any(
+                        item.get("pod") != "pod-private-path-canary" for item in metadata_entries
+                    ):
+                        errors.append(f"{case}: pod name is missing from structured metadata")
+                    if any("pod_uid" in item for item in metadata_entries):
+                        errors.append(f"{case}: pod UID must not be structured metadata")
                     if expected_metadata is not None and normalized_metadata != [expected_metadata]:
                         errors.append(
                             f"{case}: expected exact structured metadata "
@@ -2075,7 +2217,12 @@ def main():
                            for item in metadata_entries for key, value in item.items()
                            if key == "level"):
                         errors.append(f"{case}: structured metadata contains an unbounded log level")
-                    if any(canary in json.dumps(item) for item in metadata_entries for canary in CANARIES):
+                    safe_metadata = [
+                        {key: value for key, value in item.items() if key != "pod"}
+                        for item in metadata_entries
+                    ]
+                    if any(canary in json.dumps(item)
+                           for item in safe_metadata for canary in CANARIES):
                         errors.append(f"{case}: sensitive canary survived in structured metadata")
                 if errors:
                     raise RuntimeError(f"{cluster}: " + "; ".join(errors))

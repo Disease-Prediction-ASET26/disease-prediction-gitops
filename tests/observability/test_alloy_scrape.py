@@ -39,6 +39,7 @@ class Handler(BaseHTTPRequestHandler):
             'loki_process_custom_frontend_request_duration_seconds_bucket{component_id="loki.process.application_logs",app="frontend",namespace="disease-prediction",route="/api/me",le="0.1"} 2',
             'loki_process_custom_frontend_request_duration_seconds_sum{component_id="loki.process.application_logs",app="frontend",namespace="disease-prediction",route="/api/me"} 0.12',
             'loki_process_custom_frontend_request_duration_seconds_count{component_id="loki.process.application_logs",app="frontend",namespace="disease-prediction",route="/api/me"} 2',
+            'loki_process_custom_frontend_unclassified_log_records_total{component_id="loki.process.application_logs",app="frontend",container="frontend",namespace="disease-prediction",reason="log"} 3',
         ]
         self.send_response(200)
         self.send_header("Content-Type", "text/plain; version=0.0.4; charset=utf-8")
@@ -153,6 +154,27 @@ def main():
                 raise RuntimeError("Frontend histogram lost a bounded app/route dimension")
             if any(key in frontend_labels for key in ("trace_id", "span_id", "user_id", "actor_id")):
                 raise RuntimeError("Frontend histogram unexpectedly contains an identifier label")
+            fallback = query(
+                prom_port,
+                "loki_process_custom_frontend_unclassified_log_records_total",
+            )
+            if len(fallback) != 1:
+                raise RuntimeError("Frontend fallback counter was not kept only by Oracle")
+            fallback_labels = fallback[0]["metric"]
+            if fallback_labels.get("cluster") != "oracle":
+                raise RuntimeError("Frontend fallback counter lost its Oracle scrape identity")
+            if {key: fallback_labels[key] for key in (
+                "app", "container", "namespace", "reason"
+            )} != {
+                "app": "frontend", "container": "frontend",
+                "namespace": "disease-prediction", "reason": "log",
+            }:
+                raise RuntimeError("Frontend fallback counter lost its bounded source labels")
+            if set(fallback_labels) - {
+                "__name__", "cluster", "job", "instance", "component_id", "component_path",
+                "app", "container", "namespace", "reason",
+            }:
+                raise RuntimeError("Frontend fallback counter has an unexpected label")
             for metric in ("unrelated_metric",):
                 if query(prom_port, metric):
                     raise RuntimeError(f"Unexpected metric retained: {metric}")
