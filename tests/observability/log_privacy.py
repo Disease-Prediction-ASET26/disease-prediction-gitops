@@ -1826,6 +1826,76 @@ def frontend_fallback_dashboard():
         raise RuntimeError("Frontend fallback panel must respect the dashboard selectors")
 
 
+def environment_dashboard_filters():
+    expected_options = {
+        "Production": "^disease-prediction-prod$",
+        "Development": "^(disease-prediction|disease-prediction-dev)$",
+        "All": "^(disease-prediction|disease-prediction-dev|disease-prediction-prod)$",
+    }
+    environment_matcher = '$' + '{environment:raw}'
+    for filename in ("app-logs-triage.json", "prediction-telemetry.json"):
+        dashboard = json.loads(
+            (ROOT / "clusters/oracle/observability/dashboards" / filename).read_text()
+        )
+        variables = dashboard.get("templating", {}).get("list", [])
+        environment = next((v for v in variables if v.get("name") == "environment"), None)
+        if not environment or environment.get("type") != "custom":
+            raise RuntimeError(f"{filename}: environment must be a fixed custom selector")
+        options = {o.get("text"): o.get("value") for o in environment.get("options", [])}
+        if options != expected_options:
+            raise RuntimeError(f"{filename}: environment options must map to exact app namespaces")
+        if environment.get("current") != {
+            "selected": True,
+            "text": "Production",
+            "value": expected_options["Production"],
+        }:
+            raise RuntimeError(f"{filename}: Production must be the default environment")
+        if environment.get("multi") or environment.get("includeAll"):
+            raise RuntimeError(f"{filename}: environment values must remain finite and single-select")
+
+        panels = {p["id"]: p for p in dashboard.get("panels", [])}
+        if filename == "app-logs-triage.json":
+            for panel_id in (1, 2, 3, 4, 5, 6, 8, 10, 11):
+                panel = panels.get(panel_id)
+                if not panel or not panel.get("targets"):
+                    raise RuntimeError(f"Log triage panel {panel_id} is missing")
+                if any(environment_matcher not in t.get("expr", "")
+                       for t in panel["targets"]):
+                    raise RuntimeError(
+                        f"Log triage panel {panel_id} must filter by environment"
+                    )
+            namespace = next(v for v in variables if v.get("name") == "namespace")
+            if environment_matcher not in namespace.get("query", ""):
+                raise RuntimeError("Log triage namespace choices must follow Environment")
+            backend_unknown = panels[11]["targets"][0].get("expr", "")
+            if '|= "UNKNOWN: unclassified application event"' not in backend_unknown:
+                raise RuntimeError("Backend UNKNOWN panel must query only the fixed sanitized marker")
+            for panel_id in (7, 9):
+                description = panels[panel_id].get("description", "").lower()
+                if "does not carry namespace" not in description:
+                    raise RuntimeError(
+                        f"Log triage panel {panel_id} must disclose its environment-wide scope"
+                    )
+        else:
+            # Application panels are environment-scoped. The shared CNPG panels
+            # intentionally remain cluster-wide and are explained in the dashboard.
+            for panel_id in (1, 2, 3, 4, 5, 6, 7, 12, 13, 14, 15, 16):
+                panel = panels.get(panel_id)
+                if not panel or not panel.get("targets"):
+                    raise RuntimeError(f"Telemetry panel {panel_id} is missing")
+                if any(environment_matcher not in t.get("expr", "")
+                       for t in panel["targets"]):
+                    raise RuntimeError(
+                        f"Telemetry panel {panel_id} must filter by environment"
+                    )
+            for panel_id in (8, 9, 10, 11):
+                for target in panels[panel_id].get("targets", []):
+                    if environment_matcher in target.get("expr", ""):
+                        raise RuntimeError(
+                            f"Shared PostgreSQL panel {panel_id} must stay cluster-wide"
+                        )
+
+
 def priority_flood_cases(cluster):
     # One independent process copy per case gives each scenario fresh token
     # buckets while all scenarios share the pinned Alloy runtime.
@@ -2038,6 +2108,7 @@ def main():
     runtime_dashboard_severity_filters()
     frontend_histogram_dashboard()
     frontend_fallback_dashboard()
+    environment_dashboard_filters()
     test_loki_level_discovery()
     test_failed_trace_derived_field()
     error_cases = {"probe_failure", "frontend_access", "frontend_source_access",

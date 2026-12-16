@@ -1,14 +1,31 @@
 {
   "uid": "prediction-telemetry",
   "title": "Prediction requests and stages",
-  "description": "Request rates, errors, database and connection-pool health, and latency histograms. Exemplars link sampled requests to traces.",
+  "description": "Request rates, errors, database and connection-pool health, and latency histograms. Select Production, Development, or All; Production is the default. Shared PostgreSQL panels remain cluster-wide. Exemplars link sampled requests to traces.",
   "schemaVersion": 41,
-  "version": 6,
+  "version": 7,
   "editable": false,
   "timezone": "browser",
   "time": {"from": "now-6h", "to": "now"},
   "refresh": "1m",
-  "templating": {"list": []},
+  "templating": {
+    "list": [{
+      "name": "environment",
+      "label": "Environment",
+      "type": "custom",
+      "query": "Production : ^disease-prediction-prod$, Development : ^(disease-prediction|disease-prediction-dev)$, All : ^(disease-prediction|disease-prediction-dev|disease-prediction-prod)$",
+      "current": {"selected": true, "text": "Production", "value": "^disease-prediction-prod$"},
+      "options": [
+        {"selected": true, "text": "Production", "value": "^disease-prediction-prod$"},
+        {"selected": false, "text": "Development", "value": "^(disease-prediction|disease-prediction-dev)$"},
+        {"selected": false, "text": "All", "value": "^(disease-prediction|disease-prediction-dev|disease-prediction-prod)$"}
+      ],
+      "hide": 0,
+      "includeAll": false,
+      "multi": false,
+      "skipUrlSync": false
+    }]
+  },
   "panels": [
     {
       "id": 1,
@@ -18,7 +35,7 @@
       "datasource": {"type": "prometheus", "uid": "prometheus"},
       "gridPos": {"x": 0, "y": 0, "w": 12, "h": 8},
       "fieldConfig": {"defaults": {"unit": "s"}, "overrides": []},
-      "targets": [{"refId": "A", "expr": "histogram_quantile(0.95, sum by (le, namespace, uri) (rate(http_server_requests_seconds_bucket{job=\"oracle-backend\"}[5m])))", "legendFormat": "{{namespace}} {{uri}}", "exemplar": true}]
+      "targets": [{"refId": "A", "expr": "histogram_quantile(0.95, sum by (le, namespace, uri) (rate(http_server_requests_seconds_bucket{job=\"oracle-backend\",namespace=~\"${environment:raw}\"}[5m])))", "legendFormat": "{{namespace}} {{uri}}", "exemplar": true}]
     },
     {
       "id": 2,
@@ -27,7 +44,7 @@
       "datasource": {"type": "prometheus", "uid": "prometheus"},
       "gridPos": {"x": 12, "y": 0, "w": 12, "h": 8},
       "fieldConfig": {"defaults": {"unit": "s"}, "overrides": []},
-      "targets": [{"refId": "A", "expr": "histogram_quantile(0.95, sum by (le, namespace, route) (rate(prediction_http_request_duration_seconds_bucket[5m])))", "legendFormat": "{{namespace}} {{route}}", "exemplar": true}]
+      "targets": [{"refId": "A", "expr": "histogram_quantile(0.95, sum by (le, namespace, route) (rate(prediction_http_request_duration_seconds_bucket{namespace=~\"${environment:raw}\"}[5m])))", "legendFormat": "{{namespace}} {{route}}", "exemplar": true}]
     },
     {
       "id": 3,
@@ -37,7 +54,7 @@
       "datasource": {"type": "prometheus", "uid": "prometheus"},
       "gridPos": {"x": 0, "y": 8, "w": 24, "h": 9},
       "fieldConfig": {"defaults": {"unit": "s"}, "overrides": []},
-      "targets": [{"refId": "A", "expr": "histogram_quantile(0.95, sum by (le, namespace, stage) (rate(prediction_stage_duration_seconds_bucket[5m])))", "legendFormat": "{{namespace}} {{stage}}", "exemplar": true}]
+      "targets": [{"refId": "A", "expr": "histogram_quantile(0.95, sum by (le, namespace, stage) (rate(prediction_stage_duration_seconds_bucket{namespace=~\"${environment:raw}\"}[5m])))", "legendFormat": "{{namespace}} {{stage}}", "exemplar": true}]
     },
     {
       "id": 7,
@@ -47,7 +64,7 @@
       "datasource": {"type": "prometheus", "uid": "prometheus"},
       "gridPos": {"x": 0, "y": 17, "w": 24, "h": 9},
       "fieldConfig": {"defaults": {"unit": "s"}, "overrides": []},
-      "targets": [{"refId": "A", "expr": "histogram_quantile(0.95, sum by (le, namespace, stage) (rate(disease_prediction_backend_stage_duration_seconds_bucket{job=\"oracle-backend\"}[5m])))", "legendFormat": "{{namespace}} {{stage}}", "exemplar": true}]
+      "targets": [{"refId": "A", "expr": "histogram_quantile(0.95, sum by (le, namespace, stage) (rate(disease_prediction_backend_stage_duration_seconds_bucket{job=\"oracle-backend\",namespace=~\"${environment:raw}\"}[5m])))", "legendFormat": "{{namespace}} {{stage}}", "exemplar": true}]
     },
     {
       "id": 4,
@@ -57,8 +74,8 @@
       "gridPos": {"x": 0, "y": 26, "w": 12, "h": 8},
       "fieldConfig": {"defaults": {"unit": "reqps"}, "overrides": []},
       "targets": [
-        {"refId": "A", "expr": "sum by (namespace) (rate(http_server_requests_seconds_count{job=\"oracle-backend\"}[5m]))", "legendFormat": "backend {{namespace}}"},
-        {"refId": "B", "expr": "sum by (namespace) (rate(prediction_http_requests_total[5m]))", "legendFormat": "AI {{namespace}}"}
+        {"refId": "A", "expr": "sum by (namespace) (rate(http_server_requests_seconds_count{job=\"oracle-backend\",namespace=~\"${environment:raw}\"}[5m]))", "legendFormat": "backend {{namespace}}"},
+        {"refId": "B", "expr": "sum by (namespace) (rate(prediction_http_requests_total{namespace=~\"${environment:raw}\"}[5m]))", "legendFormat": "AI {{namespace}}"}
       ]
     },
     {
@@ -70,8 +87,8 @@
       "gridPos": {"x": 12, "y": 26, "w": 12, "h": 8},
       "fieldConfig": {"defaults": {"unit": "reqps"}, "overrides": []},
       "targets": [
-        {"refId": "A", "expr": "sum by (namespace) (rate(http_server_requests_seconds_count{job=\"oracle-backend\",status=~\"5..\"}[5m]))", "legendFormat": "backend {{namespace}}"},
-        {"refId": "B", "expr": "sum by (namespace) (rate(prediction_http_requests_total{status=\"5xx\"}[5m]))", "legendFormat": "AI {{namespace}}"}
+        {"refId": "A", "expr": "sum by (namespace) (rate(http_server_requests_seconds_count{job=\"oracle-backend\",namespace=~\"${environment:raw}\",status=~\"5..\"}[5m]))", "legendFormat": "backend {{namespace}}"},
+        {"refId": "B", "expr": "sum by (namespace) (rate(prediction_http_requests_total{status=\"5xx\",namespace=~\"${environment:raw}\"}[5m]))", "legendFormat": "AI {{namespace}}"}
       ]
     },
     {
@@ -86,14 +103,14 @@
         {
           "refId": "A",
           "datasource": {"type": "prometheus", "uid": "prometheus"},
-          "expr": "histogram_quantile(0.95, sum by (le, namespace, app, route) (rate(loki_process_custom_frontend_request_duration_seconds_bucket{cluster=\"oracle\",app=\"frontend\"}[5m])))",
+          "expr": "histogram_quantile(0.95, sum by (le, namespace, app, route) (rate(loki_process_custom_frontend_request_duration_seconds_bucket{cluster=\"oracle\",app=\"frontend\",namespace=~\"${environment:raw}\"}[5m])))",
           "legendFormat": "{{app}} {{namespace}} {{route}}",
           "exemplar": false
         },
         {
           "refId": "B",
           "datasource": {"type": "loki", "uid": "loki"},
-          "expr": "quantile_over_time(0.95, {cluster=\"oracle\",namespace=~\"disease-prediction|disease-prediction-prod\",app=\"frontend\"} |= \"upstream_time_s=\" | route != \"\" | regexp \"upstream_time_s=(?P<upstream_time_s>[0-9]+(?:\\\\.[0-9]+)?)\" | unwrap upstream_time_s [5m]) by (namespace, route)",
+          "expr": "quantile_over_time(0.95, {cluster=\"oracle\",namespace=~\"${environment:raw}\",app=\"frontend\"} |= \"upstream_time_s=\" | route != \"\" | regexp \"upstream_time_s=(?P<upstream_time_s>[0-9]+(?:\\\\.[0-9]+)?)\" | unwrap upstream_time_s [5m]) by (namespace, route)",
           "legendFormat": "upstream {{namespace}} {{route}}",
           "queryType": "range"
         }
@@ -151,10 +168,10 @@
       "gridPos": {"x": 0, "y": 51, "w": 8, "h": 8},
       "fieldConfig": {"defaults": {"unit": "short"}, "overrides": []},
       "targets": [
-        {"refId": "A", "expr": "sum by (namespace) (hikaricp_connections_active{job=\"oracle-backend\"})", "legendFormat": "active {{namespace}}"},
-        {"refId": "B", "expr": "sum by (namespace) (hikaricp_connections_idle{job=\"oracle-backend\"})", "legendFormat": "idle {{namespace}}"},
-        {"refId": "C", "expr": "sum by (namespace) (hikaricp_connections_pending{job=\"oracle-backend\"})", "legendFormat": "pending {{namespace}}"},
-        {"refId": "D", "expr": "sum by (namespace) (hikaricp_connections_max{job=\"oracle-backend\"})", "legendFormat": "maximum {{namespace}}"}
+        {"refId": "A", "expr": "sum by (namespace) (hikaricp_connections_active{job=\"oracle-backend\",namespace=~\"${environment:raw}\"})", "legendFormat": "active {{namespace}}"},
+        {"refId": "B", "expr": "sum by (namespace) (hikaricp_connections_idle{job=\"oracle-backend\",namespace=~\"${environment:raw}\"})", "legendFormat": "idle {{namespace}}"},
+        {"refId": "C", "expr": "sum by (namespace) (hikaricp_connections_pending{job=\"oracle-backend\",namespace=~\"${environment:raw}\"})", "legendFormat": "pending {{namespace}}"},
+        {"refId": "D", "expr": "sum by (namespace) (hikaricp_connections_max{job=\"oracle-backend\",namespace=~\"${environment:raw}\"})", "legendFormat": "maximum {{namespace}}"}
       ]
     },
     {
@@ -165,7 +182,7 @@
       "datasource": {"type": "prometheus", "uid": "prometheus"},
       "gridPos": {"x": 8, "y": 51, "w": 8, "h": 8},
       "fieldConfig": {"defaults": {"unit": "s"}, "overrides": []},
-      "targets": [{"refId": "A", "expr": "sum by (namespace) (rate(hikaricp_connections_acquire_seconds_sum{job=\"oracle-backend\"}[5m])) / sum by (namespace) (rate(hikaricp_connections_acquire_seconds_count{job=\"oracle-backend\"}[5m]))", "legendFormat": "{{namespace}}"}]
+      "targets": [{"refId": "A", "expr": "sum by (namespace) (rate(hikaricp_connections_acquire_seconds_sum{job=\"oracle-backend\",namespace=~\"${environment:raw}\"}[5m])) / sum by (namespace) (rate(hikaricp_connections_acquire_seconds_count{job=\"oracle-backend\",namespace=~\"${environment:raw}\"}[5m]))", "legendFormat": "{{namespace}}"}]
     },
     {
       "id": 14,
@@ -175,7 +192,7 @@
       "datasource": {"type": "prometheus", "uid": "prometheus"},
       "gridPos": {"x": 16, "y": 51, "w": 8, "h": 8},
       "fieldConfig": {"defaults": {"unit": "short"}, "overrides": []},
-      "targets": [{"refId": "A", "expr": "sum by (namespace) (increase(hikaricp_connections_timeout_total{job=\"oracle-backend\"}[1h]))", "legendFormat": "{{namespace}}"}]
+      "targets": [{"refId": "A", "expr": "sum by (namespace) (increase(hikaricp_connections_timeout_total{job=\"oracle-backend\",namespace=~\"${environment:raw}\"}[1h]))", "legendFormat": "{{namespace}}"}]
     },
     {
       "id": 15,
@@ -185,7 +202,7 @@
       "datasource": {"type": "prometheus", "uid": "prometheus"},
       "gridPos": {"x": 0, "y": 59, "w": 24, "h": 8},
       "fieldConfig": {"defaults": {"unit": "short"}, "overrides": []},
-      "targets": [{"refId": "A", "expr": "sum by (namespace, stage) (increase(disease_prediction_backend_stage_failures_total{job=\"oracle-backend\"}[5m]))", "legendFormat": "{{namespace}} {{stage}}"}]
+      "targets": [{"refId": "A", "expr": "sum by (namespace, stage) (increase(disease_prediction_backend_stage_failures_total{job=\"oracle-backend\",namespace=~\"${environment:raw}\"}[5m]))", "legendFormat": "{{namespace}} {{stage}}"}]
     },
     {
       "id": 16,
@@ -195,7 +212,7 @@
       "datasource": {"type": "prometheus", "uid": "prometheus"},
       "gridPos": {"x": 0, "y": 67, "w": 24, "h": 8},
       "fieldConfig": {"defaults": {"unit": "short"}, "overrides": []},
-      "targets": [{"refId": "A", "expr": "sum by (namespace, kind, route_group) (increase(disease_prediction_client_errors_total{job=\"oracle-backend\"}[5m]))", "legendFormat": "{{namespace}} {{kind}} {{route_group}}"}]
+      "targets": [{"refId": "A", "expr": "sum by (namespace, kind, route_group) (increase(disease_prediction_client_errors_total{job=\"oracle-backend\",namespace=~\"${environment:raw}\"}[5m]))", "legendFormat": "{{namespace}} {{kind}} {{route_group}}"}]
     }
   ]
 }
