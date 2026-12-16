@@ -137,7 +137,10 @@ upstream duration. The Nginx duration includes sending the response to the
 client; use it to find slow routes, not as an upstream-only measurement or SLO.
 It also shows existing CloudNativePG and Hikari connection, wait, acquisition,
 replication, and deadlock metrics without collecting SQL text. Panels can be
-empty before a service image is updated or receives traffic.
+empty before a service image is updated or receives traffic. The browser client
+error panel counts accepted reports over five minutes by environment namespace,
+fixed error kind, and route group; missing series can mean no reports or
+unavailable metrics.
 **Application Logs and Errors** filters
 logs by cluster, namespace, and app and shows records with error, fatal, or
 critical severity plus sanitized HTTP 5xx access records. Successful
