@@ -243,6 +243,78 @@ alloy:
           }
         }
 
+        // Capture reviewed AI request and error fields before scrubbing so a
+        // later free-text tail cannot erase useful route or trace context.
+        stage.match {
+          selector = `{app="ai"}`
+          stage.regex {
+            expression = `(?i)"?actor_id"?\s*[:=]\s*"?(?P<safe_actor_id>usr_[0-9a-f]{32})"?(?:[[:space:],}\]]|$)`
+          }
+          stage.regex {
+            expression = `(?i)(?P<safe_actor_seen>"?actor_id"?)\s*[:=]`
+          }
+          stage.regex {
+            expression = `(?P<safe_completion_event>request completed)`
+          }
+          stage.regex {
+            expression = `(?:^|[[:space:],{])"?method"?\s*[:=]\s*"?(?P<safe_method>GET|POST|PUT|PATCH|DELETE|HEAD|OPTIONS)"?(?:[[:space:],}]|$)`
+          }
+          stage.regex {
+            expression = `(?:^|[[:space:],{])"?route"?\s*[:=]\s*"?(?P<safe_route>(/predict/followup|/predict|/map-symptoms|/red-flags/check|/diseases/\{name\}))"?(?:[[:space:],}]|$)`
+          }
+          stage.regex {
+            expression = `(?:^|[[:space:],{])"?status"?\s*[:=]\s*"?(?P<safe_status>[1-5][0-9]{2})"?(?:[[:space:],}]|$)`
+          }
+          stage.regex {
+            expression = `(?:^|[[:space:],{])status=(?P<safe_request_error_status>5[0-9]{2})(?:[[:space:],}]|$)`
+          }
+          stage.regex {
+            expression = `(?:^|[[:space:],{])"?duration_ms"?\s*[:=]\s*"?(?P<safe_duration>[0-9]{1,9})"?(?:[[:space:],}]|$)`
+          }
+          stage.regex {
+            expression = `(?:^|[[:space:],{])"method"\s*:\s*"(?P<safe_json_method>GET|POST|PUT|PATCH|DELETE|HEAD|OPTIONS)"(?:[[:space:],}]|$)`
+          }
+          stage.regex {
+            expression = `(?:^|[[:space:],{])"route"\s*:\s*"(?P<safe_json_route>(/predict/followup|/predict|/map-symptoms|/red-flags/check|/diseases/\{name\}))"(?:[[:space:],}]|$)`
+          }
+          stage.regex {
+            expression = `(?:^|[[:space:],{])"status"\s*:\s*(?P<safe_json_status>[1-5][0-9]{2})(?:[[:space:],}]|$)`
+          }
+          stage.regex {
+            expression = `(?:^|[[:space:],{])"status"\s*:\s*(?P<safe_json_error_status>5[0-9]{2})(?:[[:space:],}]|$)`
+          }
+          stage.regex {
+            expression = `(?:^|[[:space:],{])"duration_ms"\s*:\s*(?P<safe_json_duration>[0-9]{1,9})(?:[[:space:],}]|$)`
+          }
+          stage.regex {
+            expression = `(?:^|[[:space:],{])"?error"?\s*[:=]\s*"?(?P<safe_error>true|false)"?(?:[[:space:],}]|$)`
+          }
+          stage.regex {
+            expression = `(?:^|[[:space:],{])"?error_category"?\s*[:=]\s*"?(?P<safe_error_category>handled_server_error)"?(?:[[:space:],}]|$)`
+          }
+          stage.regex {
+            expression = `(?:^|[[:space:],{])"error"\s*:\s*(?P<safe_json_error>true|false)(?:[[:space:],}]|$)`
+          }
+          stage.regex {
+            expression = `(?:^|[[:space:],{])"error_category"\s*:\s*"(?P<safe_json_error_category>handled_server_error)"(?:[[:space:],}]|$)`
+          }
+          stage.regex {
+            expression = `(?:^|[[:space:],{\[])trace_id=(?P<safe_trace_id>[0-9a-f]{32})(?:[[:space:],}\]]|$)`
+          }
+          stage.regex {
+            expression = `(?:^|[[:space:],{\[])span_id=(?P<safe_span_id>[0-9a-f]{16})(?:[[:space:],}\]]|$)`
+          }
+          stage.regex {
+            expression = `(?:^|[[:space:],{])"trace_id"\s*:\s*"(?P<safe_trace_id>[0-9a-f]{32})"(?:[[:space:],}]|$)`
+          }
+          stage.regex {
+            expression = `(?:^|[[:space:],{])"span_id"\s*:\s*"(?P<safe_span_id>[0-9a-f]{16})"(?:[[:space:],}]|$)`
+          }
+          stage.regex {
+            expression = `ERROR: ASGI operation failed type=(?P<safe_exception_type>(?:ArithmeticError|AssertionError|AttributeError|ConnectionError|Exception|ExceptionGroup|FileNotFoundError|ImportError|KeyError|LookupError|ModuleNotFoundError|NotImplementedError|OSError|PermissionError|RuntimeError|TimeoutError|TypeError|ValueError|UnexpectedError))(?: location=(?P<safe_location>external|[A-Za-z0-9_-][A-Za-z0-9_./-]{0,159}:[1-9][0-9]{0,5}))?`
+          }
+        }
+
         // Each replacement captures only the private value. Alloy replaces
         // capture groups, and Helm evaluates template expressions in this file.
         stage.replace {
@@ -290,12 +362,8 @@ alloy:
           expression = `(?i)(?:^|[^A-Za-z0-9_.-])"?(?:text|free_text|symptoms?|confirmed_symptoms|denied_symptoms|diagnos(?:is|es)|conditions?|diseases?|medical[_-]?history|history|clinical(?:[_-]?(?:note|comment|summary)s?)?|medications?|prescriptions?|allerg(?:y|ies)|prediction(?:[_-]?text)?|assessment[_-]?(?:answer|result|report)|source_text|authorization|access_token|refresh_token|token|password|secret|email|patient_id|patient[.]id|user_id|user[.]id|enduser[.]id|query|name|user[.]name|user[.]full[_-]?name|patient[.]name|user[_-]?name|patient[_-]?name|first[_-]?name|last[_-]?name|full[_-]?name|given[_-]?name|family[_-]?name|display[_-]?name|preferred[_-]?user[_-]?name|phone|phone[_-]?number|mobile|telephone|tel|address|home[_-]?address|street[_-]?address|postal[_-]?address|billing[_-]?address|shipping[_-]?address|address[_-]?(?:line[_-]?)?[12]|dob|date[_-]?of[_-]?birth|birth[_-]?date)"?\s*[:=]\s*([^,\s"']+)`
           replace    = `[redacted]`
         }
-        // Preserve only the backend's keyed actor pseudonym. The extracted
-        // value is written back in a fixed form; malformed or raw subjects are
-        // replaced before they can reach Loki.
-        stage.regex {
-          expression = `(?i)"?actor_id"?\s*[:=]\s*"?(?P<safe_actor_id>usr_[0-9a-f]{32})"?(?:[[:space:],}\]]|$)`
-        }
+        // Preserve only the validated keyed actor pseudonym captured above.
+        // Malformed or raw subjects are replaced before they can reach Loki.
         stage.regex {
           expression = `^(?P<raw_log_line>.*)$`
         }
@@ -311,9 +379,6 @@ alloy:
         }
         stage.regex {
           expression = `(?:^|[[:space:]\[])span_id=(?P<safe_span_id>[0-9a-f]{16})(?:[[:space:],}\]]|$)`
-        }
-        stage.regex {
-          expression = `(?i)(?P<safe_actor_seen>"?actor_id"?)\s*[:=]`
         }
         stage.replace {
           expression = `(?i)bearer\s+([A-Za-z0-9._~+/-]+=*)`
@@ -480,16 +545,19 @@ alloy:
             expression = `^[A-Z]+:\s+\S+ - "(?:GET|POST|PUT|PATCH|DELETE|HEAD|OPTIONS) (?P<safe_access_route>(/predict/followup|/predict|/map-symptoms|/red-flags/check|/diseases/\{name\})) HTTP/[0-9.]+"`
           }
           stage.regex {
-            expression = `(?:^|[{,])"?method"?\s*:\s*"?(?P<safe_json_method>GET|POST|PUT|PATCH|DELETE|HEAD|OPTIONS)"?`
+            expression = `(?:^|[[:space:],{])"method"\s*:\s*"(?P<safe_json_method>GET|POST|PUT|PATCH|DELETE|HEAD|OPTIONS)"(?:[[:space:],}]|$)`
           }
           stage.regex {
-            expression = `(?:^|[{,])"?route"?\s*:\s*"(?P<safe_json_route>(/predict/followup|/predict|/map-symptoms|/red-flags/check|/diseases/\{name\}))"`
+            expression = `(?:^|[[:space:],{])"route"\s*:\s*"(?P<safe_json_route>(/predict/followup|/predict|/map-symptoms|/red-flags/check|/diseases/\{name\}))"(?:[[:space:],}]|$)`
           }
           stage.regex {
-            expression = `(?:^|[{,])"?status"?\s*:\s*"?(?P<safe_json_status>[1-5][0-9]{2})"?`
+            expression = `(?:^|[[:space:],{])"status"\s*:\s*(?P<safe_json_status>[1-5][0-9]{2})(?:[[:space:],}]|$)`
           }
           stage.regex {
-            expression = `(?:^|[{,])"?duration_ms"?\s*:\s*"?(?P<safe_json_duration>[0-9]{1,9})"?`
+            expression = `(?:^|[[:space:],{])"status"\s*:\s*(?P<safe_json_error_status>5[0-9]{2})(?:[[:space:],}]|$)`
+          }
+          stage.regex {
+            expression = `(?:^|[[:space:],{])"duration_ms"\s*:\s*(?P<safe_json_duration>[0-9]{1,9})(?:[[:space:],}]|$)`
           }
           stage.regex {
             expression = `^ERROR: ASGI operation failed type=(?P<safe_exception_type>(?:ArithmeticError|AssertionError|AttributeError|ConnectionError|Exception|ExceptionGroup|FileNotFoundError|ImportError|KeyError|LookupError|ModuleNotFoundError|NotImplementedError|OSError|PermissionError|RuntimeError|TimeoutError|TypeError|ValueError|UnexpectedError))(?: location=(?P<safe_location>external|[A-Za-z0-9_-][A-Za-z0-9_./-]{0,159}:[0-9]{1,6}))?(?: .*)?$`
@@ -508,6 +576,13 @@ alloy:
               template = `dependency warning source=spacy`
             }
           }
+          stage.match {
+            selector = `{app="ai"}`
+            stage.template {
+              source   = "level"
+              template = `{{ "{{" }} if or .safe_completion_event .safe_json_status {{ "}}" }}{{ "{{" }} if or .safe_request_error_status .safe_json_error_status {{ "}}" }}error{{ "{{" }} else {{ "}}" }}info{{ "{{" }} end {{ "}}" }}{{ "{{" }} else if .level {{ "}}" }}{{ "{{" }} .level {{ "}}" }}{{ "{{" }} end {{ "}}" }}`
+            }
+          }
           stage.template {
             source   = "safe_output_level"
             template = `{{ "{{" }} if .level {{ "}}" }}{{ "{{" }} upper .level {{ "}}" }}{{ "{{" }} else {{ "}}" }}UNKNOWN{{ "{{" }} end {{ "}}" }}`
@@ -517,14 +592,19 @@ alloy:
             template = `{{ "{{" }} if .safe_readiness_route {{ "}}" }}{{ "{{" }} .safe_readiness_route {{ "}}" }}{{ "{{" }} else if .safe_route {{ "}}" }}{{ "{{" }} .safe_route {{ "}}" }}{{ "{{" }} else if .safe_access_route {{ "}}" }}{{ "{{" }} .safe_access_route {{ "}}" }}{{ "{{" }} else if .safe_json_route {{ "}}" }}{{ "{{" }} .safe_json_route {{ "}}" }}{{ "{{" }} end {{ "}}" }}`
           }
           stage.template {
+            source   = "safe_json_error_fields"
+            template = `{{ "{{" }} if .safe_error {{ "}}" }},"error":{{ "{{" }} .safe_error {{ "}}" }}{{ "{{" }} end {{ "}}" }}{{ "{{" }} if .safe_error_category {{ "}}" }},"error_category":"{{ "{{" }} .safe_error_category {{ "}}" }}"{{ "{{" }} end {{ "}}" }}`
+          }
+          stage.template {
             source   = "safe_application_line"
-            template = `{{ "{{" }} if .safe_readiness_status {{ "}}" }}{{ "{{" }} .safe_output_level {{ "}}" }}: readiness check failed route=/ready status={{ "{{" }} .safe_readiness_status {{ "}}" }} error_category={{ "{{" }} .safe_readiness_category {{ "}}" }}{{ "{{" }} if .safe_readiness_type {{ "}}" }} error_type={{ "{{" }} .safe_readiness_type {{ "}}" }}{{ "{{" }} end {{ "}}" }}{{ "{{" }} if .safe_readiness_location {{ "}}" }} error_location={{ "{{" }} .safe_readiness_location {{ "}}" }}{{ "{{" }} end {{ "}}" }}{{ "{{" }} else if and .safe_completion_event .safe_method .safe_status {{ "}}" }}{{ "{{" }} .safe_output_level {{ "}}" }}: request completed method={{ "{{" }} .safe_method {{ "}}" }} route={{ "{{" }} if .safe_route {{ "}}" }}{{ "{{" }} .safe_route {{ "}}" }}{{ "{{" }} else {{ "}}" }}unmatched{{ "{{" }} end {{ "}}" }} status={{ "{{" }} .safe_status {{ "}}" }}{{ "{{" }} if .safe_error {{ "}}" }} error={{ "{{" }} .safe_error {{ "}}" }}{{ "{{" }} end {{ "}}" }}{{ "{{" }} if and (eq .safe_error "true") .safe_error_category {{ "}}" }} error_category={{ "{{" }} .safe_error_category {{ "}}" }}{{ "{{" }} end {{ "}}" }}{{ "{{" }} if .safe_duration {{ "}}" }} duration_ms={{ "{{" }} .safe_duration {{ "}}" }}{{ "{{" }} end {{ "}}" }}{{ "{{" }} if .safe_trace_id {{ "}}" }} trace_id={{ "{{" }} .safe_trace_id {{ "}}" }}{{ "{{" }} end {{ "}}" }}{{ "{{" }} if .safe_span_id {{ "}}" }} span_id={{ "{{" }} .safe_span_id {{ "}}" }}{{ "{{" }} end {{ "}}" }}{{ "{{" }} if .safe_actor_seen {{ "}}" }} actor_id={{ "{{" }} if .safe_actor_id {{ "}}" }}{{ "{{" }} .safe_actor_id {{ "}}" }}{{ "{{" }} else {{ "}}" }}[redacted]{{ "{{" }} end {{ "}}" }}{{ "{{" }} end {{ "}}" }}{{ "{{" }} else if .safe_access_method {{ "}}" }}{{ "{{" }} .safe_output_level {{ "}}" }}: request access method={{ "{{" }} .safe_access_method {{ "}}" }} route={{ "{{" }} if .safe_access_route {{ "}}" }}{{ "{{" }} .safe_access_route {{ "}}" }}{{ "{{" }} else {{ "}}" }}unmatched{{ "{{" }} end {{ "}}" }} status={{ "{{" }} .safe_access_status {{ "}}" }}{{ "{{" }} if .safe_trace_id {{ "}}" }} trace_id={{ "{{" }} .safe_trace_id {{ "}}" }}{{ "{{" }} end {{ "}}" }}{{ "{{" }} if .safe_span_id {{ "}}" }} span_id={{ "{{" }} .safe_span_id {{ "}}" }}{{ "{{" }} end {{ "}}" }}{{ "{{" }} else if .safe_json_status {{ "}}" }}{"route":"{{ "{{" }} if .safe_json_route {{ "}}" }}{{ "{{" }} .safe_json_route {{ "}}" }}{{ "{{" }} else {{ "}}" }}unmatched{{ "{{" }} end {{ "}}" }}"{{ "{{" }} if .safe_json_method {{ "}}" }},"method":"{{ "{{" }} .safe_json_method {{ "}}" }}"{{ "{{" }} end {{ "}}" }},"status":{{ "{{" }} .safe_json_status {{ "}}" }}{{ "{{" }} if .safe_json_duration {{ "}}" }},"duration_ms":{{ "{{" }} .safe_json_duration {{ "}}" }}{{ "{{" }} end {{ "}}" }}{{ "{{" }} if .safe_trace_id {{ "}}" }},"trace_id":"{{ "{{" }} .safe_trace_id {{ "}}" }}"{{ "{{" }} end {{ "}}" }}{{ "{{" }} if .safe_span_id {{ "}}" }},"span_id":"{{ "{{" }} .safe_span_id {{ "}}" }}"{{ "{{" }} end {{ "}}" }}{{ "{{" }} if .safe_actor_seen {{ "}}" }},"actor_id":"{{ "{{" }} if .safe_actor_id {{ "}}" }}{{ "{{" }} .safe_actor_id {{ "}}" }}{{ "{{" }} else {{ "}}" }}[redacted]{{ "{{" }} end {{ "}}" }}"{{ "{{" }} end {{ "}}" }}}{{ "{{" }} else if .safe_exception_type {{ "}}" }}{{ "{{" }} .safe_output_level {{ "}}" }}: ASGI operation failed type={{ "{{" }} .safe_exception_type {{ "}}" }}{{ "{{" }} if .safe_location {{ "}}" }} location={{ "{{" }} .safe_location {{ "}}" }}{{ "{{" }} end {{ "}}" }}{{ "{{" }} if .safe_trace_id {{ "}}" }} trace_id={{ "{{" }} .safe_trace_id {{ "}}" }}{{ "{{" }} end {{ "}}" }}{{ "{{" }} if .safe_span_id {{ "}}" }} span_id={{ "{{" }} .safe_span_id {{ "}}" }}{{ "{{" }} end {{ "}}" }}{{ "{{" }} if .safe_actor_seen {{ "}}" }} actor_id={{ "{{" }} if .safe_actor_id {{ "}}" }}{{ "{{" }} .safe_actor_id {{ "}}" }}{{ "{{" }} else {{ "}}" }}[redacted]{{ "{{" }} end {{ "}}" }}{{ "{{" }} end {{ "}}" }}{{ "{{" }} else if .safe_event {{ "}}" }}{{ "{{" }} .safe_output_level {{ "}}" }}: {{ "{{" }} .safe_event {{ "}}" }}{{ "{{" }} else {{ "}}" }}{{ "{{" }} .safe_output_level {{ "}}" }}: unclassified application event{{ "{{" }} if .safe_method {{ "}}" }} method={{ "{{" }} .safe_method {{ "}}" }}{{ "{{" }} end {{ "}}" }}{{ "{{" }} if .safe_route {{ "}}" }} route={{ "{{" }} .safe_route {{ "}}" }}{{ "{{" }} end {{ "}}" }}{{ "{{" }} if .safe_status {{ "}}" }} status={{ "{{" }} .safe_status {{ "}}" }}{{ "{{" }} end {{ "}}" }}{{ "{{" }} if .safe_duration {{ "}}" }} duration_ms={{ "{{" }} .safe_duration {{ "}}" }}{{ "{{" }} end {{ "}}" }}{{ "{{" }} if .safe_trace_id {{ "}}" }} trace_id={{ "{{" }} .safe_trace_id {{ "}}" }}{{ "{{" }} end {{ "}}" }}{{ "{{" }} if .safe_span_id {{ "}}" }} span_id={{ "{{" }} .safe_span_id {{ "}}" }}{{ "{{" }} end {{ "}}" }}{{ "{{" }} if .safe_actor_seen {{ "}}" }} actor_id={{ "{{" }} if .safe_actor_id {{ "}}" }}{{ "{{" }} .safe_actor_id {{ "}}" }}{{ "{{" }} else {{ "}}" }}[redacted]{{ "{{" }} end {{ "}}" }}{{ "{{" }} end {{ "}}" }}{{ "{{" }} end {{ "}}" }}`
+            template = `{{ "{{" }} if .safe_readiness_status {{ "}}" }}{{ "{{" }} .safe_output_level {{ "}}" }}: readiness check failed route=/ready status={{ "{{" }} .safe_readiness_status {{ "}}" }} error_category={{ "{{" }} .safe_readiness_category {{ "}}" }}{{ "{{" }} if .safe_readiness_type {{ "}}" }} error_type={{ "{{" }} .safe_readiness_type {{ "}}" }}{{ "{{" }} end {{ "}}" }}{{ "{{" }} if .safe_readiness_location {{ "}}" }} error_location={{ "{{" }} .safe_readiness_location {{ "}}" }}{{ "{{" }} end {{ "}}" }}{{ "{{" }} else if and .safe_completion_event .safe_method .safe_status {{ "}}" }}{{ "{{" }} .safe_output_level {{ "}}" }}: request completed method={{ "{{" }} .safe_method {{ "}}" }} route={{ "{{" }} if .safe_route {{ "}}" }}{{ "{{" }} .safe_route {{ "}}" }}{{ "{{" }} else {{ "}}" }}unmatched{{ "{{" }} end {{ "}}" }} status={{ "{{" }} .safe_status {{ "}}" }}{{ "{{" }} if .safe_error {{ "}}" }} error={{ "{{" }} .safe_error {{ "}}" }}{{ "{{" }} end {{ "}}" }}{{ "{{" }} if and (eq .safe_error "true") .safe_error_category {{ "}}" }} error_category={{ "{{" }} .safe_error_category {{ "}}" }}{{ "{{" }} end {{ "}}" }}{{ "{{" }} if .safe_duration {{ "}}" }} duration_ms={{ "{{" }} .safe_duration {{ "}}" }}{{ "{{" }} end {{ "}}" }}{{ "{{" }} if .safe_trace_id {{ "}}" }} trace_id={{ "{{" }} .safe_trace_id {{ "}}" }}{{ "{{" }} end {{ "}}" }}{{ "{{" }} if .safe_span_id {{ "}}" }} span_id={{ "{{" }} .safe_span_id {{ "}}" }}{{ "{{" }} end {{ "}}" }}{{ "{{" }} if .safe_actor_seen {{ "}}" }} actor_id={{ "{{" }} if .safe_actor_id {{ "}}" }}{{ "{{" }} .safe_actor_id {{ "}}" }}{{ "{{" }} else {{ "}}" }}[redacted]{{ "{{" }} end {{ "}}" }}{{ "{{" }} end {{ "}}" }}{{ "{{" }} else if .safe_access_method {{ "}}" }}{{ "{{" }} .safe_output_level {{ "}}" }}: request access method={{ "{{" }} .safe_access_method {{ "}}" }} route={{ "{{" }} if .safe_access_route {{ "}}" }}{{ "{{" }} .safe_access_route {{ "}}" }}{{ "{{" }} else {{ "}}" }}unmatched{{ "{{" }} end {{ "}}" }} status={{ "{{" }} .safe_access_status {{ "}}" }}{{ "{{" }} if .safe_trace_id {{ "}}" }} trace_id={{ "{{" }} .safe_trace_id {{ "}}" }}{{ "{{" }} end {{ "}}" }}{{ "{{" }} if .safe_span_id {{ "}}" }} span_id={{ "{{" }} .safe_span_id {{ "}}" }}{{ "{{" }} end {{ "}}" }}{{ "{{" }} else if .safe_json_status {{ "}}" }}{"level":"{{ "{{" }} .safe_output_level {{ "}}" }}","route":"{{ "{{" }} if .safe_json_route {{ "}}" }}{{ "{{" }} .safe_json_route {{ "}}" }}{{ "{{" }} else {{ "}}" }}unmatched{{ "{{" }} end {{ "}}" }}"{{ "{{" }} if .safe_json_method {{ "}}" }},"method":"{{ "{{" }} .safe_json_method {{ "}}" }}"{{ "{{" }} end {{ "}}" }},"status":{{ "{{" }} .safe_json_status {{ "}}" }}{{ "{{" }} if .safe_json_duration {{ "}}" }},"duration_ms":{{ "{{" }} .safe_json_duration {{ "}}" }}{{ "{{" }} end {{ "}}" }}{{ "{{" }} if .safe_trace_id {{ "}}" }},"trace_id":"{{ "{{" }} .safe_trace_id {{ "}}" }}"{{ "{{" }} end {{ "}}" }}{{ "{{" }} if .safe_span_id {{ "}}" }},"span_id":"{{ "{{" }} .safe_span_id {{ "}}" }}"{{ "{{" }} end {{ "}}" }}{{ "{{" }} if .safe_actor_seen {{ "}}" }},"actor_id":"{{ "{{" }} if .safe_actor_id {{ "}}" }}{{ "{{" }} .safe_actor_id {{ "}}" }}{{ "{{" }} else {{ "}}" }}[redacted]{{ "{{" }} end {{ "}}" }}"{{ "{{" }} end {{ "}}" }}{{ "{{" }} if .safe_json_error_fields {{ "}}" }}{{ "{{" }} .safe_json_error_fields {{ "}}" }}{{ "{{" }} end {{ "}}" }}}{{ "{{" }} else if .safe_exception_type {{ "}}" }}{{ "{{" }} .safe_output_level {{ "}}" }}: ASGI operation failed type={{ "{{" }} .safe_exception_type {{ "}}" }}{{ "{{" }} if .safe_location {{ "}}" }} location={{ "{{" }} .safe_location {{ "}}" }}{{ "{{" }} end {{ "}}" }}{{ "{{" }} if .safe_trace_id {{ "}}" }} trace_id={{ "{{" }} .safe_trace_id {{ "}}" }}{{ "{{" }} end {{ "}}" }}{{ "{{" }} if .safe_span_id {{ "}}" }} span_id={{ "{{" }} .safe_span_id {{ "}}" }}{{ "{{" }} end {{ "}}" }}{{ "{{" }} if .safe_actor_seen {{ "}}" }} actor_id={{ "{{" }} if .safe_actor_id {{ "}}" }}{{ "{{" }} .safe_actor_id {{ "}}" }}{{ "{{" }} else {{ "}}" }}[redacted]{{ "{{" }} end {{ "}}" }}{{ "{{" }} end {{ "}}" }}{{ "{{" }} else if .safe_event {{ "}}" }}{{ "{{" }} .safe_output_level {{ "}}" }}: {{ "{{" }} .safe_event {{ "}}" }}{{ "{{" }} else {{ "}}" }}{{ "{{" }} .safe_output_level {{ "}}" }}: unclassified application event{{ "{{" }} if .safe_method {{ "}}" }} method={{ "{{" }} .safe_method {{ "}}" }}{{ "{{" }} end {{ "}}" }}{{ "{{" }} if .safe_route {{ "}}" }} route={{ "{{" }} .safe_route {{ "}}" }}{{ "{{" }} end {{ "}}" }}{{ "{{" }} if .safe_status {{ "}}" }} status={{ "{{" }} .safe_status {{ "}}" }}{{ "{{" }} end {{ "}}" }}{{ "{{" }} if .safe_duration {{ "}}" }} duration_ms={{ "{{" }} .safe_duration {{ "}}" }}{{ "{{" }} end {{ "}}" }}{{ "{{" }} if .safe_trace_id {{ "}}" }} trace_id={{ "{{" }} .safe_trace_id {{ "}}" }}{{ "{{" }} end {{ "}}" }}{{ "{{" }} if .safe_span_id {{ "}}" }} span_id={{ "{{" }} .safe_span_id {{ "}}" }}{{ "{{" }} end {{ "}}" }}{{ "{{" }} if .safe_actor_seen {{ "}}" }} actor_id={{ "{{" }} if .safe_actor_id {{ "}}" }}{{ "{{" }} .safe_actor_id {{ "}}" }}{{ "{{" }} else {{ "}}" }}[redacted]{{ "{{" }} end {{ "}}" }}{{ "{{" }} end {{ "}}" }}{{ "{{" }} end {{ "}}" }}`
           }
           stage.output {
             source = "safe_application_line"
           }
           stage.structured_metadata {
             values = {
+              level = "level",
               route = "safe_canonical_route",
               trace_id = "safe_trace_id",
               span_id = "safe_span_id",
@@ -552,7 +632,7 @@ alloy:
         // Each class has one burst token; the 3 KiB output cap keeps the
         // combined worst-case burst below Loki's shared ingestion burst.
         stage.match {
-          selector = `{namespace="disease-prediction-prod"} |~ "^(ERROR|FATAL|CRITICAL):"`
+          selector = `{namespace="disease-prediction-prod"} |~ "^(ERROR|FATAL|CRITICAL):|^\\{\"level\":\"(ERROR|FATAL|CRITICAL)\""`
           pipeline_name = "production_priority_logs"
           stage.limit {
             rate                = 0.4
@@ -563,7 +643,7 @@ alloy:
           }
         }
         stage.match {
-          selector = `{namespace="disease-prediction-prod"} !~ "^(ERROR|FATAL|CRITICAL):"`
+          selector = `{namespace="disease-prediction-prod"} !~ "^(ERROR|FATAL|CRITICAL):|^\\{\"level\":\"(ERROR|FATAL|CRITICAL)\""`
           pipeline_name = "production_normal_logs"
           stage.limit {
             rate                = 0.2
@@ -574,7 +654,7 @@ alloy:
           }
         }
         stage.match {
-          selector = `{namespace="disease-prediction-dev"} |~ "^(ERROR|FATAL|CRITICAL):"`
+          selector = `{namespace="disease-prediction-dev"} |~ "^(ERROR|FATAL|CRITICAL):|^\\{\"level\":\"(ERROR|FATAL|CRITICAL)\""`
           pipeline_name = "development_priority_logs"
           stage.limit {
             rate                = 0.07
@@ -585,7 +665,7 @@ alloy:
           }
         }
         stage.match {
-          selector = `{namespace="disease-prediction-dev"} !~ "^(ERROR|FATAL|CRITICAL):"`
+          selector = `{namespace="disease-prediction-dev"} !~ "^(ERROR|FATAL|CRITICAL):|^\\{\"level\":\"(ERROR|FATAL|CRITICAL)\""`
           pipeline_name = "development_normal_logs"
           stage.limit {
             rate                = 0.03

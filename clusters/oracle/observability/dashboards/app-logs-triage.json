@@ -163,7 +163,7 @@
             "uid": "loki"
           },
           "editorMode": "code",
-          "expr": "sum(count_over_time({cluster=~\"$cluster\",namespace=~\"$namespace\",app=~\"$app\"} |~ \"(status=5[0-9][0-9]|HTTP/[0-9.]+. 5[0-9][0-9])\" [1h])) or (sum(count_over_time({cluster=~\"$cluster\",namespace=~\"$namespace\",app=~\"$app\"}[1h])) * 0)",
+      "expr": "sum(count_over_time({cluster=~\"$cluster\",namespace=~\"$namespace\",app=~\"$app\"} |~ \"(status=5[0-9][0-9]|\\\"status\\\":5[0-9][0-9]|HTTP/[0-9.]+. 5[0-9][0-9])\" [1h])) or (sum(count_over_time({cluster=~\"$cluster\",namespace=~\"$namespace\",app=~\"$app\"}[1h])) * 0)",
           "instant": true,
           "range": false,
           "refId": "A"
@@ -373,7 +373,7 @@
             "uid": "loki"
           },
           "editorMode": "code",
-          "expr": "sum by (app) (count_over_time({cluster=~\"$cluster\",namespace=~\"$namespace\",app=~\"$app\"} |~ \"(status=5[0-9][0-9]|HTTP/[0-9.]+. 5[0-9][0-9])\" [$__interval]))",
+      "expr": "sum by (app) (count_over_time({cluster=~\"$cluster\",namespace=~\"$namespace\",app=~\"$app\"} |~ \"(status=5[0-9][0-9]|\\\"status\\\":5[0-9][0-9]|HTTP/[0-9.]+. 5[0-9][0-9])\" [$__interval]))",
           "instant": false,
           "range": true,
           "refId": "A"
