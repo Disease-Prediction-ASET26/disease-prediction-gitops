@@ -9,6 +9,8 @@ import textwrap
 
 ROOT = Path(__file__).resolve().parents[2]
 SOURCE = ROOT / "clusters/proxmox/external-secrets/monitoring/alertmanager-email.yaml"
+EMAIL_TEMPLATE = ROOT / "clusters/proxmox/observability/alertmanager-email.tmpl"
+EMAIL_TEMPLATE_MOUNT = "/etc/alertmanager/configmaps/alertmanager-email-template"
 IMAGE = "quay.io/prometheus/alertmanager:v0.34.2"
 
 CASES = [
@@ -84,6 +86,7 @@ def render_test_config():
             break
         block.append(line)
     config = textwrap.dedent("\n".join(block))
+    config = config.replace('{{ "{{" }}', "{{").replace('{{ "}}" }}', "}}")
     values = {
         "{{ .smtp_smarthost | quote }}": '"smtp.example.invalid:587"',
         "{{ .sender | quote }}": '"alerts@example.invalid"',
@@ -92,8 +95,14 @@ def render_test_config():
     }
     for template, value in values.items():
         config = config.replace(template, value)
-    if "{{" in config or "}}" in config:
-        raise ValueError("Unrendered Alertmanager template remains")
+    if '{{ template "email.myorg.html" . }}' not in config:
+        raise ValueError("Alertmanager must use the custom HTML email template")
+    if '{{ template "email.myorg.text" . }}' not in config:
+        raise ValueError("Alertmanager must use the custom plain-text email template")
+    if '{{ template "email.myorg.subject" . }}' not in config:
+        raise ValueError("Alertmanager must use the custom email subject template")
+    if "{{ .smtp_" in config or "{{ .recipients" in config:
+        raise ValueError("Vault values must be rendered by External Secrets Operator")
     return config
 
 
@@ -101,7 +110,24 @@ def main():
     with tempfile.TemporaryDirectory(prefix="alertmanager-routes-") as name:
         directory = Path(name)
         (directory / "alertmanager.yaml").write_text(render_test_config())
+        template_directory = directory / "email-template"
+        template_directory.mkdir()
+        (template_directory / EMAIL_TEMPLATE.name).write_text(
+            EMAIL_TEMPLATE.read_text()
+        )
         commands = ["set -eu", "amtool check-config /checks/alertmanager.yaml >/dev/null"]
+        for template_name, template_type in (
+            ("email.myorg.subject", "text"),
+            ("email.myorg.html", "html"),
+            ("email.myorg.text", "text"),
+        ):
+            commands.append(
+                "amtool template render "
+                f"--template.glob={EMAIL_TEMPLATE_MOUNT}/{EMAIL_TEMPLATE.name} "
+                f"--template.type={template_type} "
+                f"--template.text='{{{{ template \"{template_name}\" . }}}}' "
+                ">/dev/null"
+            )
         for expected, *labels in CASES:
             label_args = " ".join(labels)
             commands.append(
@@ -119,6 +145,8 @@ def main():
                 f"{os.getuid()}:{os.getgid()}",
                 "-v",
                 f"{directory}:/checks:ro",
+                "-v",
+                f"{template_directory}:{EMAIL_TEMPLATE_MOUNT}:ro",
                 "--entrypoint",
                 "/bin/sh",
                 IMAGE,

@@ -11,3 +11,12 @@ resources:
   - loki-networkpolicy.yaml
   - alertmanager-networkpolicy.yaml
   - trace-networkpolicy.yaml
+configMapGenerator:
+  - name: alertmanager-email-template
+    namespace: monitoring
+    files:
+      - alertmanager-email.tmpl
+    options:
+      disableNameSuffixHash: true
+      annotations:
+        argocd.argoproj.io/sync-wave: "-1"

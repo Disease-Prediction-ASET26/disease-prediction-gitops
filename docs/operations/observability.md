@@ -859,6 +859,21 @@ controlled email and authentication mail after setup or rotation. The
 Alertmanager ingress policy permits Prometheus to scrape both Alertmanager on
 TCP/9093 and its configuration reloader on TCP/8080.
 
+Alert email uses a shared HTML and plain-text template. The subject shows the
+state, alert count, severity, and cluster. Each alert shows its summary,
+description, start time, and selected operational labels instead of the full
+label set. The message links to Grafana's alert list, the Prometheus source
+alert when available, and a dashboard. Add a `dashboard_url` annotation to a
+Prometheus rule when a specific dashboard is available; otherwise the email
+links to the Kubernetes cluster dashboard or the monitoring scrape dashboard.
+Add `runbook_url` when a checked-in or maintained runbook exists. For example,
+the production AI alerts link to the prediction telemetry dashboard.
+
+Grafana's alerting guidance recommends a short summary, actionable description,
+and dashboard or runbook links for first responders. See [Grafana alerting best
+practices](https://grafana.com/docs/grafana/latest/alerting/guides/best-practices/)
+and the [Prometheus notification template reference](https://prometheus.io/docs/alerting/latest/notifications/).
+
 The production AI metrics listener uses the private Service port 9464. Its
 ServiceMonitor target is
 `up{job="ai",namespace="disease-prediction-prod",cluster="proxmox"}`.
@@ -1205,6 +1220,8 @@ not remove cluster-scoped CRDs.
 - [Argo CD multiple sources](https://argo-cd.readthedocs.io/en/stable/user-guide/multiple_sources/)
 - [K3s local-path storage](https://docs.k3s.io/add-ons/storage)
 - [Grafana dashboard best practices](https://grafana.com/docs/grafana/latest/visualizations/dashboards/build-dashboards/best-practices/)
+- [Grafana alerting best practices](https://grafana.com/docs/grafana/latest/alerting/guides/best-practices/)
+- [Prometheus notification template reference](https://prometheus.io/docs/alerting/latest/notifications/)
 - [Grafana Alloy Kubernetes log collection](https://grafana.com/docs/alloy/latest/collect/logs-in-kubernetes/)
 - [Grafana Loki monolithic Helm installation](https://grafana.com/docs/loki/latest/setup/install/helm/install-monolithic/)
 - [GitHub Actions exporter metrics and webhook setup](https://github.com/cpanato/github_actions_exporter)

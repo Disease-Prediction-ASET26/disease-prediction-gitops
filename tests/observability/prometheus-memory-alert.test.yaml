@@ -51,6 +51,7 @@ tests:
             exp_annotations:
               summary: Prometheus is close to its memory limit
               description: Prometheus working-set memory has stayed above 90% of its container limit for 10 minutes. Check series growth and memory before it is restarted.
+              dashboard_url: "https://grafana.pocket-doc.app/d/kubernetes-cluster-detail/kubernetes-cluster-drill-down?var-cluster=proxmox&var-namespace=monitoring"
 
   - name: Memory alert clears after usage falls
     interval: 1m
@@ -72,6 +73,7 @@ tests:
             exp_annotations:
               summary: Prometheus is close to its memory limit
               description: Prometheus working-set memory has stayed above 90% of its container limit for 10 minutes. Check series growth and memory before it is restarted.
+              dashboard_url: "https://grafana.pocket-doc.app/d/kubernetes-cluster-detail/kubernetes-cluster-drill-down?var-cluster=proxmox&var-namespace=monitoring"
       - eval_time: 15m
         alertname: PrometheusMemoryNearLimit
         exp_alerts: []

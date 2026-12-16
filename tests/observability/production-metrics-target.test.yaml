@@ -22,6 +22,7 @@ tests:
             exp_annotations:
               summary: Production backend metrics are unavailable
               description: Fewer than two production backend metrics targets have been scraped successfully for 10 minutes.
+              dashboard_url: "https://grafana.pocket-doc.app/d/prediction-telemetry/prediction-requests-and-stages"
       - eval_time: 10m
         alertname: ProductionAiMetricsUnavailable
         exp_alerts: []
@@ -45,6 +46,7 @@ tests:
             exp_annotations:
               summary: Production AI metrics are unavailable
               description: Prometheus has not scraped the production AI metrics endpoint or its telemetry readiness signal for 10 minutes. Check the ServiceMonitor, service, network policy, and rollout.
+              dashboard_url: "https://grafana.pocket-doc.app/d/prediction-telemetry/prediction-requests-and-stages"
 
   - interval: 1m
     input_series:
@@ -63,6 +65,7 @@ tests:
             exp_annotations:
               summary: Production AI model readiness is failing
               description: At least three model readiness checks failed in five minutes. Check model loading and the production rollout.
+              dashboard_url: "https://grafana.pocket-doc.app/d/prediction-telemetry/prediction-requests-and-stages"
 
   - interval: 1m
     input_series:
@@ -82,6 +85,7 @@ tests:
             exp_annotations:
               summary: Production backend metrics are unavailable
               description: Fewer than two production backend metrics targets have been scraped successfully for 10 minutes.
+              dashboard_url: "https://grafana.pocket-doc.app/d/prediction-telemetry/prediction-requests-and-stages"
       - eval_time: 10m
         alertname: ProductionAiMetricsUnavailable
         exp_alerts: []
@@ -110,6 +114,7 @@ tests:
             exp_annotations:
               summary: Production AI metrics are unavailable
               description: Prometheus has not scraped the production AI metrics endpoint or its telemetry readiness signal for 10 minutes. Check the ServiceMonitor, service, network policy, and rollout.
+              dashboard_url: "https://grafana.pocket-doc.app/d/prediction-telemetry/prediction-requests-and-stages"
 
   - interval: 1m
     alert_rule_test:
@@ -124,6 +129,7 @@ tests:
             exp_annotations:
               summary: Production backend metrics are unavailable
               description: Fewer than two production backend metrics targets have been scraped successfully for 10 minutes.
+              dashboard_url: "https://grafana.pocket-doc.app/d/prediction-telemetry/prediction-requests-and-stages"
       - eval_time: 10m
         alertname: ProductionAiMetricsUnavailable
         exp_alerts:
@@ -135,3 +141,4 @@ tests:
             exp_annotations:
               summary: Production AI metrics are unavailable
               description: Prometheus has not scraped the production AI metrics endpoint or its telemetry readiness signal for 10 minutes. Check the ServiceMonitor, service, network policy, and rollout.
+              dashboard_url: "https://grafana.pocket-doc.app/d/prediction-telemetry/prediction-requests-and-stages"
