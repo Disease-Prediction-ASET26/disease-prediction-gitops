@@ -233,7 +233,7 @@ alloy:
             expression = `^[^ ]+ - .* \[[^]]+\] "(?:GET|POST|PUT|PATCH|DELETE|HEAD|OPTIONS|CONNECT|TRACE|OTHER) (?P<safe_frontend_route>/assessment/emergency|/assessment/result|/doctor/assessments/:reportId|/doctor/assessments|/doctor/schedule|/doctor/profile|/admin/invitations|/admin/doctors|/admin/users|/admin/model|/admin/audit|/invite/accept|/invite/:token|/api/assessments/:assessmentId/report/send|/api/assessments/followup|/api/assessments/:assessmentId|/api/assessments|/api/invitations/lookup|/api/me/invitation|/api/me/consents|/api/me|/api/doctor/reports/:reportId/review|/api/doctor/reports/:reportId|/api/doctor/reports|/api/admin/invitations/:invitationId/resend|/api/admin/invitations/:invitationId/revoke|/api/admin/invitations|/api/admin/users/:userId/deactivate|/api/admin/users/:userId/reactivate|/api/admin/users|/api/admin/doctors/:userId/verify|/api/admin/doctors|/api/admin/audit-events|/api/admin/overview|/assessment|/reports/:assessmentId|/reports|/appointments|/account|/onboarding|/login|/index[.]html|/|/unmatched) HTTP/[0-9.]+" [1-5][0-9][0-9](?: |$)`
           }
           stage.regex {
-            expression = `^[^ ]+ - .* \[[^]]+\] "(?:GET|POST|PUT|PATCH|DELETE|HEAD|OPTIONS|CONNECT|TRACE|OTHER) [^"]+ HTTP/[0-9.]+" [1-5][0-9][0-9] [0-9]+ request_time_s=(?P<safe_request_time>[0-9]+(?:[.][0-9]+)?)(?: trace_id=(?:-|(?P<safe_trace_id>[0-9a-f]{32})))?(?: "[^"]*"(?: upstream_status=(?P<safe_upstream_status>[1-5][0-9][0-9]))?(?: upstream_time_s=(?P<safe_upstream_time>[0-9]+(?:[.][0-9]+)?))?)?$`
+            expression = `^[^ ]+ - .* \[[^]]+\] "(?:GET|POST|PUT|PATCH|DELETE|HEAD|OPTIONS|CONNECT|TRACE|OTHER) [^"]+ HTTP/[0-9.]+" [1-5][0-9][0-9] [0-9]+ request_time_s=(?P<safe_request_time>[0-9]+(?:[.][0-9]+)?)(?: trace_id=(?:-|(?P<safe_trace_id>[0-9a-f]{32})))?(?: trace_sampled=(?P<safe_trace_sampled>true|false))?(?: "[^"]*"(?: upstream_status=(?P<safe_upstream_status>[1-5][0-9][0-9]))?(?: upstream_time_s=(?P<safe_upstream_time>[0-9]+(?:[.][0-9]+)?))?)?$`
           }
           stage.regex {
             expression = `\[(?P<nginx_error_level>emerg|alert|crit|error|warn|notice|info|debug)\]`
@@ -248,7 +248,7 @@ alloy:
           // Helm renders Alloy's Go template delimiters in this ConfigMap.
           stage.template {
             source   = "safe_frontend_line"
-            template = `{{ "{{" }} if .nginx_access {{ "}}" }}{{ "{{" }} if and .safe_method .safe_status .safe_frontend_route {{ "}}" }}{{ "{{" }} .safe_method {{ "}}" }} route={{ "{{" }} .safe_frontend_route {{ "}}" }} status={{ "{{" }} .safe_status {{ "}}" }}{{ "{{" }} if .safe_request_time {{ "}}" }} request_time_s={{ "{{" }} .safe_request_time {{ "}}" }}{{ "{{" }} end {{ "}}" }}{{ "{{" }} if .safe_trace_id {{ "}}" }} trace_id={{ "{{" }} .safe_trace_id {{ "}}" }}{{ "{{" }} end {{ "}}" }}{{ "{{" }} if .safe_upstream_status {{ "}}" }} upstream_status={{ "{{" }} .safe_upstream_status {{ "}}" }}{{ "{{" }} end {{ "}}" }}{{ "{{" }} if .safe_upstream_time {{ "}}" }} upstream_time_s={{ "{{" }} .safe_upstream_time {{ "}}" }}{{ "{{" }} end {{ "}}" }}{{ "{{" }} else {{ "}}" }}[unrecognized frontend access record]{{ "{{" }} end {{ "}}" }}{{ "{{" }} else if .nginx_error_level {{ "}}" }}nginx [{{ "{{" }} .nginx_error_level {{ "}}" }}] [details redacted]{{ "{{" }} else {{ "}}" }}[unrecognized frontend log record]{{ "{{" }} end {{ "}}" }}`
+            template = `{{ "{{" }} if .nginx_access {{ "}}" }}{{ "{{" }} if and .safe_method .safe_status .safe_frontend_route {{ "}}" }}{{ "{{" }} .safe_method {{ "}}" }} route={{ "{{" }} .safe_frontend_route {{ "}}" }} status={{ "{{" }} .safe_status {{ "}}" }}{{ "{{" }} if .safe_request_time {{ "}}" }} request_time_s={{ "{{" }} .safe_request_time {{ "}}" }}{{ "{{" }} end {{ "}}" }}{{ "{{" }} if .safe_trace_id {{ "}}" }} trace_id={{ "{{" }} .safe_trace_id {{ "}}" }}{{ "{{" }} end {{ "}}" }}{{ "{{" }} if .safe_trace_sampled {{ "}}" }} trace_sampled={{ "{{" }} .safe_trace_sampled {{ "}}" }}{{ "{{" }} end {{ "}}" }}{{ "{{" }} if .safe_upstream_status {{ "}}" }} upstream_status={{ "{{" }} .safe_upstream_status {{ "}}" }}{{ "{{" }} end {{ "}}" }}{{ "{{" }} if .safe_upstream_time {{ "}}" }} upstream_time_s={{ "{{" }} .safe_upstream_time {{ "}}" }}{{ "{{" }} end {{ "}}" }}{{ "{{" }} else {{ "}}" }}[unrecognized frontend access record]{{ "{{" }} end {{ "}}" }}{{ "{{" }} else if .nginx_error_level {{ "}}" }}nginx [{{ "{{" }} .nginx_error_level {{ "}}" }}] [details redacted]{{ "{{" }} else {{ "}}" }}[unrecognized frontend log record]{{ "{{" }} end {{ "}}" }}`
           }
           stage.output {
             source = "safe_frontend_line"
@@ -289,6 +289,7 @@ alloy:
             values = {
               route = "safe_frontend_route",
               trace_id = "safe_trace_id",
+              trace_sampled = "safe_trace_sampled",
             }
           }
         }

@@ -251,7 +251,9 @@ histogram series per observed route/namespace pair (eight finite buckets, the
 infinite bucket, sum, and count), for at most about 968 such series. Idle
 histograms expire from Alloy after 10 minutes. Backend request metrics remain
 the API latency source; the frontend histogram helps find slow routes but is
-not an SLO measurement. Backend and AI records can retain trace IDs for linking.
+not an SLO measurement. Frontend API records retain `trace_sampled=true|false`
+as structured metadata so operators know whether a trace ID should appear in
+Tempo. Backend and AI records can retain trace IDs for linking.
 
 For recognized formats, Alloy adds a finite `level` value as Loki structured
 metadata, not an indexed label. It preserves backend levels and Nginx severity;
