@@ -269,6 +269,10 @@ Tempo. Backend and AI records can retain trace IDs for linking.
 For recognized formats, Alloy adds a finite `level` value as Loki structured
 metadata, not an indexed label. It preserves backend levels and Nginx severity;
 sanitized access records map 5xx to `error` and other valid statuses to `info`.
+Spring Boot 4 backend records are parsed from the fixed
+`timestamp LEVEL PID --- [application] [thread] [correlation] logger :`
+prefix. Alloy keeps the validated level and bounded logger token as structured
+metadata, not labels, while rebuilding the message from allowlisted fields.
 The AI pipeline preserves its fixed `INFO` and `ERROR` prefixes and marks 5xx
 records as `error`. Unrecognized formats get no guessed level. Loki explicitly
 allows structured metadata and level discovery.

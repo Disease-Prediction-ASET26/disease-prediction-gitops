@@ -51,7 +51,7 @@ DEV_PREFIX = '192.0.2.10 - - [14/Dec/2026:12:34:56 +0000] '
 PROBE = '"GET /index.html HTTP/1.1" 200 123 "kube-probe/1.33"'
 SPRING_BOOT_PREFIX = (
     "2026-12-15T12:34:56.789+02:00 {level} 123 --- "
-    "disease-prediction-be[http-nio-8080-exec-1] "
+    "[disease-prediction-be] [http-nio-8080-exec-1] "
     f"[trace_id={TRACE_ID} span_id={SPAN_ID} "
     "actor_id=usr_0123456789abcdef0123456789abcdef] "
     "c.d.o.request_completion : "
@@ -61,6 +61,12 @@ SPRING_BOOT_FAILURE_PREFIX = SPRING_BOOT_PREFIX.replace(
 )
 SPRING_BOOT_STARTUP_PREFIX = SPRING_BOOT_PREFIX.replace(
     "c.d.o.request_completion", "o.s.b.SpringApplication"
+)
+SPRING_BOOT_LOGGERS = (
+    "c.d.o.request_completion",
+    "c.d.o.request_failure",
+    "c.d.o.client_error",
+    "o.s.b.SpringApplication",
 )
 
 
@@ -317,6 +323,16 @@ def test_cases(cluster):
                  "status=404", "duration_ms=17", TRACE_ID, SPAN_ID,
                  "actor_id=usr_0123456789abcdef0123456789abcdef",
                  "logger=c.d.o.request_completion"), None),
+            "backend_request_completion_redacted_mdc": (
+                "backend",
+                SPRING_BOOT_PREFIX.replace(
+                    "actor_id=usr_0123456789abcdef0123456789abcdef]",
+                    "actor_id=unknown]",
+                ).format(level=" INFO") +
+                "Request completed method=GET route=/api/me status=401 duration_ms=8",
+                ("INFO: Request completed", "method=GET", "route=/api/me",
+                 "status=401", "duration_ms=8", TRACE_ID, SPAN_ID,
+                 "actor_id=[redacted]", "logger=c.d.o.request_completion"), None),
             "backend_request_completion_5xx": (
                 "backend", SPRING_BOOT_PREFIX.format(level="ERROR") +
                 "Request completed method=POST "
@@ -1010,6 +1026,7 @@ def expected_log_levels(cluster):
             "spring_boot_error": "ERROR",
             "backend_spring_startup": "INFO",
             "backend_request_completion_4xx": "INFO",
+            "backend_request_completion_redacted_mdc": "INFO",
             "backend_client_errors_endpoint": "INFO",
             "backend_client_error_event": "ERROR",
             "backend_client_error_invalid_type": "WARN",
@@ -1166,6 +1183,9 @@ def expected_safe_context(cluster):
             "route": "/api/assessments/{assessmentId}", "trace_id": TRACE_ID,
             "span_id": SPAN_ID, "actor_id": actor,
         },
+        "backend_request_completion_redacted_mdc": {
+            "route": "/api/me", "trace_id": TRACE_ID, "span_id": SPAN_ID,
+        },
         "backend_client_errors_endpoint": {
             "route": "/api/telemetry/client-errors", "trace_id": TRACE_ID,
             "span_id": SPAN_ID, "actor_id": actor,
@@ -1261,6 +1281,13 @@ def expected_safe_context(cluster):
             "route": "/api/assessments/{assessmentId}", "actor_id": actor,
         },
     }
+
+
+def expected_spring_logger(line):
+    if not line.startswith("2026-12-15T12:34:56.789+02:00 "):
+        return None
+    return next((logger for logger in SPRING_BOOT_LOGGERS
+                 if f" {logger} : " in line), None)
 
 
 def dashboard_5xx_patterns():
@@ -1513,6 +1540,7 @@ def main():
                      "frontend_source_client_errors_endpoint",
                      "probe_with_query",
                      "backend_request_completion_4xx", "backend_client_errors_endpoint",
+                     "backend_request_completion_redacted_mdc",
                      "backend_client_error_event", "backend_client_error_invalid_type",
                      "backend_client_error_invalid_kind_route",
                      "backend_client_error_unknown_actor",
@@ -1591,7 +1619,7 @@ def main():
                 errors = []
                 expected_levels = expected_log_levels(cluster)
                 safe_context = expected_safe_context(cluster)
-                for case, (_, _, expected, reason) in cases.items():
+                for case, (_, input_line, expected, reason) in cases.items():
                     lines = entries.get(case, [])
                     metadata_entries = metadata.get(case, [])
                     label_entries = labels.get(case, [])
@@ -1758,6 +1786,9 @@ def main():
                         expected_metadata = None
                     if expected_metadata is not None:
                         expected_metadata.update(safe_context.get(case, {}))
+                        spring_logger = expected_spring_logger(input_line)
+                        if spring_logger:
+                            expected_metadata["logger"] = spring_logger
                     route = expected_frontend_routes().get(case)
                     if route is not None and expected_metadata is not None:
                         expected_metadata["route"] = route
@@ -1789,6 +1820,22 @@ def main():
                             f"{case}: expected exact structured metadata "
                             f"{expected_metadata!r}, got {metadata_entries!r}"
                         )
+                    if case == "backend_request_completion_redacted_mdc":
+                        if (not line.startswith("INFO: Request completed")
+                                or "route=/api/me" not in line
+                                or "status=401" not in line
+                                or "logger=c.d.o.request_completion" not in line
+                                or metadata_entries != [{
+                                    "level": "INFO",
+                                    "logger": "c.d.o.request_completion",
+                                    "route": "/api/me",
+                                    "trace_id": TRACE_ID,
+                                    "span_id": SPAN_ID,
+                                }]):
+                            errors.append(
+                                f"{case}: Spring Boot 4 completion lost safe level, route, "
+                                "logger, or correlation metadata"
+                            )
                     if expected_metadata is not None and "level" in expected_metadata:
                         level = expected_metadata["level"]
                         counted_as_error = dashboard_error_pattern.fullmatch(level) is not None
