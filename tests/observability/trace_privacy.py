@@ -192,6 +192,18 @@ def main():
                             attribute("http.response.status_code", 500 if case == "be_production" else 204),
                             attribute("http.route", route),
                             attribute("exception.type", "IllegalStateException" if case == "be_production" else CANARY),
+                            attribute(
+                                "exception.location",
+                                "api/services/assessment.py:87"
+                                if case == "be_production"
+                                else "external"
+                                if case == "ai_development"
+                                else (
+                                    "/home/Alice-Example/assessment.py:87"
+                                    if case == "unknown_values"
+                                    else CANARY
+                                ),
+                            ),
                             attribute("url.full", CANARY),
                             attribute("user.id", RAW_USER_ID),
                         ]
@@ -321,7 +333,11 @@ def main():
                         "http.response.status_code", "http.route",
                     }
                     if case == "be_production":
-                        expected_span_keys.update({"enduser.pseudo.id", "exception.type"})
+                        expected_span_keys.update({
+                            "enduser.pseudo.id", "exception.type", "exception.location"
+                        })
+                    elif case == "ai_development":
+                        expected_span_keys.add("exception.location")
                     span_key_sets = sorted(
                         sorted(attribute_keys(span.get("attributes", []))) for span in spans
                     )
@@ -341,6 +357,11 @@ def main():
                     }
                     if case == "be_production":
                         expected_attributes["exception.type"] = {"stringValue": "IllegalStateException"}
+                        expected_attributes["exception.location"] = {
+                            "stringValue": "api/services/assessment.py:87"
+                        }
+                    elif case == "ai_development":
+                        expected_attributes["exception.location"] = {"stringValue": "external"}
                     for key, expected_value in expected_attributes.items():
                         if list(find_attributes(trace_data, key)) != [expected_value]:
                             raise RuntimeError(
@@ -369,6 +390,16 @@ def main():
                         )
                     if list(find_attributes(trace_data, "user.id")):
                         raise RuntimeError(f"{cluster} {case}: raw user ID was retained in the trace")
+                    if case not in {"be_production", "ai_development"} and list(
+                        find_attributes(trace_data, "exception.location")
+                    ):
+                        raise RuntimeError(
+                            f"{cluster} {case}: invalid exception location was retained"
+                        )
+                    if "/home/Alice-Example/assessment.py:87" in result:
+                        raise RuntimeError(
+                            f"{cluster} {case}: absolute personal exception path was retained"
+                        )
                     if RAW_USER_ID in result:
                         raise RuntimeError(f"{cluster} {case}: raw user ID was retained in Tempo output")
                     if any(span.get("status", {}).get("message") for span in spans):

@@ -54,7 +54,7 @@ spec:
                 matchers: ['severity="info"']
               - receiver: email
                 matchers: ['severity="critical"']
-                group_interval: 30m
+                group_interval: 2h
               - receiver: email
                 matchers:
                   - 'severity="warning"'

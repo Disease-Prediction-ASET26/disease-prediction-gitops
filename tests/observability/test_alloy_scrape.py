@@ -36,6 +36,9 @@ class Handler(BaseHTTPRequestHandler):
             'otelcol_processor_memory_limiter_accepted_spans_total{component_id="otelcol.processor.memory_limiter.traces"} 11',
             'otelcol_processor_memory_limiter_refused_spans_total{component_id="otelcol.processor.memory_limiter.traces"} 12',
             'unrelated_metric{component_id="otelcol.receiver.otlp.traces"} 13',
+            'loki_process_custom_frontend_request_duration_seconds_bucket{component_id="loki.process.application_logs",app="frontend",namespace="disease-prediction",route="/api/me",le="0.1"} 2',
+            'loki_process_custom_frontend_request_duration_seconds_sum{component_id="loki.process.application_logs",app="frontend",namespace="disease-prediction",route="/api/me"} 0.12',
+            'loki_process_custom_frontend_request_duration_seconds_count{component_id="loki.process.application_logs",app="frontend",namespace="disease-prediction",route="/api/me"} 2',
         ]
         self.send_response(200)
         self.send_header("Content-Type", "text/plain; version=0.0.4; charset=utf-8")
@@ -135,6 +138,21 @@ def main():
                     raise RuntimeError(f"Unexpected retained series for {metric}")
                 if {r["metric"]["cluster"] for r in result} != {"oracle", "proxmox"}:
                     raise RuntimeError(f"Missing cluster label for {metric}")
+            frontend_buckets = query(
+                prom_port, "loki_process_custom_frontend_request_duration_seconds_bucket"
+            )
+            if len(frontend_buckets) != 1:
+                raise RuntimeError("Frontend histogram was not kept only by the Oracle allowlist")
+            frontend_labels = frontend_buckets[0]["metric"]
+            if frontend_labels.get("cluster") != "oracle":
+                raise RuntimeError("Frontend histogram lost its Oracle scrape identity")
+            if {key: frontend_labels[key] for key in ("app", "namespace", "route", "le")} != {
+                "app": "frontend", "namespace": "disease-prediction",
+                "route": "/api/me", "le": "0.1",
+            }:
+                raise RuntimeError("Frontend histogram lost a bounded app/route dimension")
+            if any(key in frontend_labels for key in ("trace_id", "span_id", "user_id", "actor_id")):
+                raise RuntimeError("Frontend histogram unexpectedly contains an identifier label")
             for metric in ("unrelated_metric",):
                 if query(prom_port, metric):
                     raise RuntimeError(f"Unexpected metric retained: {metric}")

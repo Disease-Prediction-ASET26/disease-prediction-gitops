@@ -34,6 +34,7 @@ CANARIES = (
     "nested-diagnosis-canary", "nested-history-canary", "symptom-array-canary",
     "multiword-symptom-canary", "multiword-name-first-canary",
     "multiword-name-last-canary", "multiword-clinical-tail-canary",
+    "Alice Example", "severe chest pain",
     "bracket-symptom-canary", "comma-separated-symptom-canary",
     "structured-array-object-canary", "must-be-truncated-canary",
 )
@@ -221,18 +222,19 @@ def test_cases(cluster):
             "spring_boot_warn": ("backend", SPRING_BOOT_PREFIX.format(level=" WARN") +
                 'assessment failed text="fever-canary" email="alice-canary@example.invalid" '
                 'user_id="550e8400-e29b-41d4-a716-446655440000"',
-                ("WARN", TRACE_ID, SPAN_ID,
-                 "actor_id=usr_0123456789abcdef0123456789abcdef]", "assessment failed"), None),
+                ("WARN", TRACE_ID, SPAN_ID, "unclassified application event",
+                 "actor_id=usr_0123456789abcdef0123456789abcdef"), None),
             "spring_boot_error": ("backend", SPRING_BOOT_PREFIX.format(level="ERROR") +
                 'prediction failed text="fever-canary" patient_id=patient-canary',
-                ("ERROR", TRACE_ID, SPAN_ID, "prediction failed"), None),
+                ("ERROR", TRACE_ID, SPAN_ID, "unclassified application event",
+                 "actor_id=usr_0123456789abcdef0123456789abcdef"), None),
             "backend_request_completion_4xx": (
                 "backend", SPRING_BOOT_PREFIX.format(level=" INFO") +
                 "Request completed method=GET route=/api/assessments/{assessmentId} "
                 "status=404 duration_ms=17",
                 ("Request completed", "method=GET", "route=/api/assessments/{assessmentId}",
                  "status=404", "duration_ms=17", TRACE_ID, SPAN_ID,
-                 "actor_id=usr_0123456789abcdef0123456789abcdef]"), None),
+                 "actor_id=usr_0123456789abcdef0123456789abcdef"), None),
             "backend_request_completion_5xx": (
                 "backend", SPRING_BOOT_PREFIX.format(level="ERROR") +
                 "Request completed method=POST "
@@ -240,7 +242,28 @@ def test_cases(cluster):
                 ("Request completed", "method=POST",
                  "route=/api/assessments/{assessmentId}/report/send", "status=503",
                  "duration_ms=91", TRACE_ID, SPAN_ID,
-                 "actor_id=usr_0123456789abcdef0123456789abcdef]"), None),
+                 "actor_id=usr_0123456789abcdef0123456789abcdef"), None),
+            "backend_request_completion_unstructured_name_medical": (
+                "backend", SPRING_BOOT_PREFIX.format(level=" INFO") +
+                "Request completed method=POST route=/api/assessments/{assessmentId} "
+                "status=400 duration_ms=31 patient Alice Example reported severe chest pain",
+                ("Request completed", "method=POST", "route=/api/assessments/{assessmentId}",
+                 "status=400", "duration_ms=31", TRACE_ID, SPAN_ID,
+                 "actor_id=usr_0123456789abcdef0123456789abcdef"), None),
+            "backend_unclassified_safe_context": (
+                "backend", SPRING_BOOT_PREFIX.format(level=" WARN") +
+                "patient Alice Example reported severe chest pain method=GET "
+                "route=/api/assessments/{assessmentId} status=400 duration_ms=21",
+                ("unclassified application event", "method=GET",
+                 "route=/api/assessments/{assessmentId}", "status=400",
+                 "duration_ms=21", TRACE_ID, SPAN_ID,
+                 "actor_id=usr_0123456789abcdef0123456789abcdef"), None),
+            "backend_bounded_exception": (
+                "backend", SPRING_BOOT_PREFIX.format(level="ERROR") +
+                "Request failed type=IllegalStateException "
+                "location=com.diseaseprediction.AssessmentService:42",
+                ("Request failed", "IllegalStateException",
+                 "com.diseaseprediction.AssessmentService:42", TRACE_ID, SPAN_ID), None),
             "frontend_error": ("frontend", '2026/12/14 [error] open() "/private-path-canary" '
                 'failed, client: 192.0.2.10, request: "GET /private-path-canary?query-canary '
                 'HTTP/1.1", upstream: "http://example.invalid/private-path-canary"',
@@ -278,7 +301,8 @@ def test_cases(cluster):
             "frontend_credential": ("frontend", 'malformed Authorization: Bearer bearer-canary '
                 'url=/private-path-canary?query-canary',
                 ("[unrecognized frontend log record]",), None),
-            "probe_other_app": ("backend", DEV_PREFIX + PROBE, ("GET", "200"), None),
+            "probe_other_app": ("backend", DEV_PREFIX + PROBE,
+                ("unclassified application event",), None),
             "blank_line": ("backend", "", (), "empty_line"),
             "backend_audit": ("backend", 'WARN access audit failure trace_id=' + TRACE_ID +
                 ' span_id=' + SPAN_ID + ' {"text":"fever-canary with spaces", '
@@ -286,12 +310,12 @@ def test_cases(cluster):
                 '"email":"alice-canary@example.invalid", '
                 '"authorization":"Bearer bearer-canary", '
                 '"patient_id":"550e8400-e29b-41d4-a716-446655440000"}',
-                (TRACE_ID, SPAN_ID, "access audit failure"), None),
+                (TRACE_ID, SPAN_ID, "WARN", "unclassified application event"), None),
             "backend_exception": ("backend", 'ERROR prediction failed url='
                 'https://example.invalid/private-path-canary?query-canary '
                 'client=192.0.2.10 ipv6=2001:db8::1 Bearer bearer-canary '
                 'symptoms=fever-canary email=alice-canary@example.invalid',
-                ("ERROR", "prediction failed"), None),
+                ("ERROR", "unclassified application event"), None),
         }
     return {
         "ai_access": ("ai", 'INFO:  192.0.2.10:12345 - "POST '
@@ -310,23 +334,27 @@ def test_cases(cluster):
             ("ASGI operation failed", "RuntimeError", "api.py:123"), None),
         "blank_line": ("ai", "", (), "empty_line"),
         "ai_loading_weights": ("ai", "Loading weights: 100%|██████████| 103/103",
-            ("Loading weights:",), None),
+            ("model initialization event=weights_loaded",), None),
         "ai_dependency_future_warning": (
             "ai",
             "/opt/venv/lib/python3.11/site-packages/spacy/language.py:2195: "
             "FutureWarning: Possible set union at position 6328",
-            ("FutureWarning:",), None,
+            ("dependency warning source=spacy",), None,
         ),
     }
 
 
 def extra_cases(cluster):
     app = "backend" if cluster == "oracle" else "ai"
+    json_route = "/api/me" if cluster == "oracle" else "/predict"
+    request_route = "/api/assessments/{assessmentId}" if cluster == "oracle" else "/predict"
+    completion = "Request completed" if cluster == "oracle" else "INFO: request completed"
+    completion_label = "Request completed" if cluster == "oracle" else "request completed"
     raw_boundary = 'text="' + ("x" * (8192 - len('text=""'))) + '"'
     return {
         "personal_fields_json": (
             app,
-            '{"route":"/api/me","method":"GET","status":200,'
+            f'{{"route":"{json_route}","method":"GET","status":200,'
             '"name":"name-value-canary","userName":"username-value-canary",'
             '"patientName":"patient-name-canary","firstName":"first-name-canary",'
             '"lastName":"last-name-canary","fullName":"full-name-canary",'
@@ -342,33 +370,31 @@ def extra_cases(cluster):
             '"medication":"medication-canary","allergy":"allergy-canary",'
             '"clinicalNote":"clinical-note-canary",'
             '"actor_id":"raw-json-subject-canary"}',
-            ('"route":"/api/me"', '"method":"GET"', '"status":200',
+            (f'"route":"{json_route}"', '"method":"GET"', '"status":200',
              '"actor_id":"[redacted]"'), None,
         ),
         "sensitive_json_array": (
             app,
-            '{"route":"/api/me","status":200,'
+            f'{{"route":"{json_route}","status":200,'
             '"actor_id":"raw-json-subject-canary",'
             '"symptoms":["bracket-symptom-canary ] embedded"],'
             '"after_array":"must-be-truncated-canary"}',
-            ('"route":"/api/me"', '"status":200',
-             '"actor_id":"[redacted]"',
-             '[sensitive structured value redacted]'), None,
+            (f'"route":"{json_route}"', '"status":200',
+             '"actor_id":"[redacted]"'), None,
         ),
         "sensitive_clinical_object": (
             app,
-            '{"route":"/api/me","status":200,'
+            f'{{"route":"{json_route}","status":200,'
             '"actor_id":"raw-json-subject-canary",'
             '"clinical":{"diagnosis":"nested-diagnosis-canary",'
             '"history":["nested-history-canary"]},'
             '"after_array":"must-be-truncated-canary"}',
-            ('"route":"/api/me"', '"status":200',
-             '"actor_id":"[redacted]"',
-             '[sensitive structured value redacted]'), None,
+            (f'"route":"{json_route}"', '"status":200',
+             '"actor_id":"[redacted]"'), None,
         ),
         "personal_fields_logfmt": (
             app,
-            'Request completed method=GET route=/api/assessments/{assessmentId} '
+            f'{completion} method=GET route={request_route} '
             'status=200 name="name-value-canary" username="username-value-canary" '
             'patient_name="patient-name-canary" first_name=first-name-canary '
             'last_name=last-name-canary full_name=full-name-canary '
@@ -380,47 +406,46 @@ def extra_cases(cluster):
             'diagnosis=diagnosis-canary medicalHistory=medical-history-canary '
             'clinicalNote=clinical-note-canary user.name=multiword-name-first-canary '
             'actor_id=raw-logfmt-subject-canary service.name=disease-prediction-ai',
-            ('Request completed', 'method=GET',
-             'route=/api/assessments/{assessmentId}', 'status=200',
-             'actor_id=[redacted]', 'service.name=disease-prediction-ai'), None,
+            (completion_label, 'method=GET',
+             f'route={request_route}', 'status=200',
+             'actor_id=[redacted]'), None,
         ),
         "unquoted_multiword_sensitive": (
             app,
-            'Request completed method=POST route=/api/assessments status=400 '
+            f'{completion} method=POST route={request_route if cluster == "oracle" else "/predict"} status=400 '
             'duration_ms=17 trace_id=' + TRACE_ID + ' span_id=' + SPAN_ID +
             ' actor_id=usr_0123456789abcdef0123456789abcdef '
             'symptoms=multiword-symptom-canary severe chest pain '
             'name=multiword-name-first-canary multiword-name-last-canary '
             'medical_history=medical-history-canary multiword-clinical-tail-canary',
-            ('Request completed', 'method=POST', 'route=/api/assessments',
+            (completion_label, 'method=POST', f'route={request_route if cluster == "oracle" else "/predict"}',
              'status=400', 'duration_ms=17', TRACE_ID, SPAN_ID,
-             'actor_id=usr_0123456789abcdef0123456789abcdef',
-             '[sensitive tail redacted]'), None,
+             'actor_id=usr_0123456789abcdef0123456789abcdef'), None,
         ),
         "unquoted_comma_multiword_sensitive": (
             app,
-            'Request completed method=POST route=/api/assessments status=400 '
+            f'{completion} method=POST route={request_route if cluster == "oracle" else "/predict"} status=400 '
             'duration_ms=18 trace_id=' + TRACE_ID + ' span_id=' + SPAN_ID +
             ' actor_id=usr_0123456789abcdef0123456789abcdef '
             'symptoms=comma-separated-symptom-canary, severe chest pain',
-            ('Request completed', 'method=POST', 'route=/api/assessments',
+            (completion_label, 'method=POST', f'route={request_route if cluster == "oracle" else "/predict"}',
              'status=400', 'duration_ms=18', TRACE_ID, SPAN_ID,
-             'actor_id=usr_0123456789abcdef0123456789abcdef',
-             '[sensitive tail redacted]'), None,
+             'actor_id=usr_0123456789abcdef0123456789abcdef'), None,
         ),
         "complex_sensitive_array": (
             app,
-            'Request completed method=POST route=/api/assessments status=400 '
+            f'{completion} method=POST route={request_route if cluster == "oracle" else "/predict"} status=400 '
             'duration_ms=19 actor_id=usr_0123456789abcdef0123456789abcdef '
             'symptoms=[{"term":"structured-array-object-canary ] embedded"}] '
             'after_array=must-be-truncated-canary',
-            ('Request completed', 'route=/api/assessments', 'status=400',
-             'actor_id=usr_0123456789abcdef0123456789abcdef',
-             '[sensitive structured value redacted]'), None,
+            (completion_label, f'route={request_route if cluster == "oracle" else "/predict"}', 'status=400',
+             'actor_id=usr_0123456789abcdef0123456789abcdef'), None,
         ),
-        "size_pre_redaction_boundary": (app, raw_boundary, ("text=", "[redacted]"), None),
+        "size_pre_redaction_boundary": (app, raw_boundary,
+            ("unclassified application event",), None),
         "size_exceeded": (app, "x" * 8193, (), "line_too_large"),
-        "size_post_redaction_boundary": (app, "x" * 3072, ("x" * 32,), None),
+        "size_post_redaction_boundary": (app, "x" * 3072,
+            ("unclassified application event",), None),
         "size_post_redaction_exceeded": (app, "x" * 3073, (),
             "line_too_large_after_redaction"),
         # Redacting many short email addresses expands the line beyond 3 KiB.
@@ -479,10 +504,16 @@ def parse_echo_labels(value):
 def expected_log_levels(cluster):
     if cluster == "oracle":
         return {
+            "unmatched_format": "WARN",
             "spring_boot_warn": "WARN",
             "spring_boot_error": "ERROR",
             "backend_request_completion_4xx": "INFO",
             "backend_request_completion_5xx": "ERROR",
+            "backend_request_completion_unstructured_name_medical": "INFO",
+            "backend_unclassified_safe_context": "WARN",
+            "backend_bounded_exception": "ERROR",
+            "backend_audit": "WARN",
+            "backend_exception": "ERROR",
             "frontend_access": "error",
             "frontend_access_success": "info",
             "frontend_report_route": "info",
@@ -507,13 +538,16 @@ def expected_log_levels(cluster):
         "ai_exception": "error",
         "ai_loading_weights": "info",
         "ai_dependency_future_warning": "warn",
+        "personal_fields_logfmt": "info",
+        "unquoted_multiword_sensitive": "info",
+        "unquoted_comma_multiword_sensitive": "info",
+        "complex_sensitive_array": "info",
     }
 
 
 def unclassified_log_level_cases(cluster):
     if cluster == "oracle":
         return {
-            "unmatched_format", "backend_audit", "backend_exception",
             "frontend_malformed", "frontend_lowercase", "frontend_custom_uppercase",
             "frontend_custom_method", "frontend_no_protocol", "frontend_unquoted",
             "frontend_missing_prefix", "frontend_broken_timestamp", "frontend_body",
@@ -527,8 +561,8 @@ def unclassified_log_level_cases(cluster):
     return {"size_pre_redaction_boundary", "size_post_redaction_boundary", "size_expanded",
             "personal_fields_json", "personal_fields_logfmt", "sensitive_json_array",
             "sensitive_clinical_object",
-            "unquoted_multiword_sensitive",
-            "unquoted_comma_multiword_sensitive", "complex_sensitive_array"}
+            "unquoted_multiword_sensitive", "unquoted_comma_multiword_sensitive",
+            "complex_sensitive_array"}
 
 
 def expected_frontend_routes():
@@ -542,6 +576,71 @@ def expected_frontend_routes():
         "frontend_source_access": "/reports/:assessmentId",
         "frontend_source_access_invalid_timings": "/reports/:assessmentId",
         "frontend_other": "/reports/:assessmentId",
+    }
+
+
+def expected_safe_context(cluster):
+    if cluster != "oracle":
+        actor = "usr_0123456789abcdef0123456789abcdef"
+        return {
+            "personal_fields_json": {"route": "/predict"},
+            "sensitive_json_array": {"route": "/predict"},
+            "sensitive_clinical_object": {"route": "/predict"},
+            "personal_fields_logfmt": {"route": "/predict"},
+            "unquoted_multiword_sensitive": {"route": "/predict", "trace_id": TRACE_ID,
+                                              "span_id": SPAN_ID, "actor_id": actor},
+            "unquoted_comma_multiword_sensitive": {
+                "route": "/predict", "trace_id": TRACE_ID,
+                "span_id": SPAN_ID, "actor_id": actor,
+            },
+            "complex_sensitive_array": {"route": "/predict", "actor_id": actor},
+            "ai_completion": {"route": "/predict", "trace_id": TRACE_ID,
+                              "span_id": SPAN_ID},
+            "ai_completion_error": {"route": "/predict", "trace_id": TRACE_ID,
+                                    "span_id": SPAN_ID},
+        }
+    actor = "usr_0123456789abcdef0123456789abcdef"
+    return {
+        "unmatched_format": {"trace_id": TRACE_ID},
+        "spring_boot_warn": {"trace_id": TRACE_ID, "span_id": SPAN_ID,
+                             "actor_id": actor},
+        "spring_boot_error": {"trace_id": TRACE_ID, "span_id": SPAN_ID,
+                              "actor_id": actor},
+        "backend_request_completion_4xx": {
+            "route": "/api/assessments/{assessmentId}", "trace_id": TRACE_ID,
+            "span_id": SPAN_ID, "actor_id": actor,
+        },
+        "backend_request_completion_5xx": {
+            "route": "/api/assessments/{assessmentId}/report/send",
+            "trace_id": TRACE_ID, "span_id": SPAN_ID, "actor_id": actor,
+        },
+        "backend_request_completion_unstructured_name_medical": {
+            "route": "/api/assessments/{assessmentId}", "trace_id": TRACE_ID,
+            "span_id": SPAN_ID, "actor_id": actor,
+        },
+        "backend_unclassified_safe_context": {
+            "route": "/api/assessments/{assessmentId}", "trace_id": TRACE_ID,
+            "span_id": SPAN_ID, "actor_id": actor,
+        },
+        "backend_bounded_exception": {
+            "trace_id": TRACE_ID, "span_id": SPAN_ID, "actor_id": actor,
+        },
+        "backend_audit": {"trace_id": TRACE_ID, "span_id": SPAN_ID},
+        "personal_fields_json": {"route": "/api/me"},
+        "sensitive_json_array": {"route": "/api/me"},
+        "sensitive_clinical_object": {"route": "/api/me"},
+        "personal_fields_logfmt": {"route": "/api/assessments/{assessmentId}"},
+        "unquoted_multiword_sensitive": {
+            "route": "/api/assessments/{assessmentId}", "trace_id": TRACE_ID,
+            "span_id": SPAN_ID, "actor_id": actor,
+        },
+        "unquoted_comma_multiword_sensitive": {
+            "route": "/api/assessments/{assessmentId}", "trace_id": TRACE_ID,
+            "span_id": SPAN_ID, "actor_id": actor,
+        },
+        "complex_sensitive_array": {
+            "route": "/api/assessments/{assessmentId}", "actor_id": actor,
+        },
     }
 
 
@@ -570,6 +669,42 @@ def dashboard_error_level_pattern():
         if "(?i)(error|exception|fatal|critical|traceback|panic)" in expression:
             raise RuntimeError(f"Dashboard panel {panel_id} still counts arbitrary error words")
     return pattern
+
+
+def runtime_dashboard_severity_filters():
+    dashboard = json.loads((ROOT / "clusters/oracle/observability/dashboards/app-runtime.json").read_text())
+    panels = {panel["id"]: panel for panel in dashboard["panels"]}
+    expected = {
+        108: '| level=~"(?i)^(error|fatal|critical)$"',
+        109: '| level=~"(?i)^(error|fatal|critical)$"',
+        124: '| level=~"(?i)^warn$"',
+        125: '| level=~"(?i)^warn$"',
+    }
+    for panel_id, filter_text in expected.items():
+        expression = panels[panel_id]["targets"][0]["expr"]
+        if filter_text not in expression:
+            raise RuntimeError(f"Runtime dashboard panel {panel_id} must use structured severity")
+        if '|~ "(?i)' in expression:
+            raise RuntimeError(f"Runtime dashboard panel {panel_id} must not infer severity from text")
+
+
+def frontend_histogram_dashboard():
+    dashboard = json.loads(
+        (ROOT / "clusters/oracle/observability/dashboards/prediction-telemetry.json").read_text()
+    )
+    panel = next(panel for panel in dashboard["panels"] if panel["id"] == 6)
+    request_target = panel["targets"][0]
+    if request_target.get("datasource", {}).get("uid") != "prometheus":
+        raise RuntimeError("Frontend request histogram must query Prometheus")
+    expression = request_target["expr"]
+    if "loki_process_custom_frontend_request_duration_seconds_bucket" not in expression:
+        raise RuntimeError("Frontend latency panel must query the bounded Alloy histogram")
+    if "sum by (le, namespace, app, route)" not in expression:
+        raise RuntimeError("Frontend latency histogram must aggregate by app, route, and namespace")
+    if "user_id" in expression or "trace_id" in expression or "actor_id" in expression:
+        raise RuntimeError("Frontend latency histogram query must not use identifier labels")
+    if panel["targets"][1].get("datasource", {}).get("uid") != "loki":
+        raise RuntimeError("Frontend upstream timing must remain a Loki log sample")
 
 
 def priority_flood_cases(cluster):
@@ -648,7 +783,7 @@ def priority_flood_cases(cluster):
             "ai", "disease-prediction-prod", normal_ai,
             'INFO:  192.0.2.10:12345 - "GET /private-path-canary?query-canary '
             'HTTP/1.1" 503 Service Unavailable',
-            "503 [details redacted]",
+            "status=503",
         ),
     }
 
@@ -737,6 +872,8 @@ def test_priority_survives_normal_budget(cluster, pipeline, image):
 def main():
     dashboard_patterns = dashboard_5xx_patterns()
     dashboard_error_pattern = dashboard_error_level_pattern()
+    runtime_dashboard_severity_filters()
+    frontend_histogram_dashboard()
     test_loki_level_discovery()
     error_cases = {"probe_failure", "frontend_access", "frontend_source_access",
                    "frontend_source_access_invalid_timings", "frontend_source_trace_access",
@@ -815,6 +952,7 @@ def main():
                         break
                 errors = []
                 expected_levels = expected_log_levels(cluster)
+                safe_context = expected_safe_context(cluster)
                 for case, (_, _, expected, reason) in cases.items():
                     lines = entries.get(case, [])
                     metadata_entries = metadata.get(case, [])
@@ -867,6 +1005,52 @@ def main():
                             )
                         if any(canary in json.dumps(emitted_labels) for canary in CANARIES):
                             errors.append(f"{case}: synthetic pod or private label survived")
+                    if cluster == "oracle" and case == "frontend_source_trace_access":
+                        histogram = [
+                            line for line in metrics.splitlines()
+                            if line.startswith(
+                                "loki_process_custom_frontend_request_duration_seconds_"
+                            )
+                        ]
+                        if not histogram:
+                            errors.append("frontend request histogram was not exported")
+                        observed_routes = set()
+                        for sample in histogram:
+                            label_text = re.search(r"\{([^}]*)\}", sample)
+                            metric_labels = dict(re.findall(
+                                r'([A-Za-z_][A-Za-z0-9_]*)="([^"]*)"',
+                                label_text.group(1) if label_text else "",
+                            ))
+                            expected_metric_labels = {
+                                "app": "frontend", "namespace": "synthetic"
+                            }
+                            if any(metric_labels.get(key) != value
+                                   for key, value in expected_metric_labels.items()):
+                                errors.append(
+                                    "frontend histogram must use the validated app and namespace "
+                                    f"labels: {sample!r}"
+                                )
+                            route = metric_labels.get("route")
+                            if route not in set(expected_frontend_routes().values()):
+                                errors.append(f"frontend histogram has a noncanonical route: {sample!r}")
+                            elif route:
+                                observed_routes.add(route)
+                            allowed_label_keys = {
+                                "app", "namespace", "route", "le", "component_id", "component_path"
+                            }
+                            if set(metric_labels) - allowed_label_keys:
+                                errors.append(f"frontend histogram has extra labels: {sample!r}")
+                            if any(key in metric_labels for key in (
+                                "trace_id", "span_id", "actor_id", "user_id", "container",
+                                "filename", "pod", "pod_uid", "private", "service_version"
+                            )):
+                                errors.append(
+                                    f"frontend histogram contains an identifier or extra dimension: {sample!r}"
+                                )
+                            if any(canary in sample for canary in CANARIES):
+                                errors.append("frontend histogram contains a synthetic private canary")
+                        if "/api/me" not in observed_routes:
+                            errors.append("frontend histogram did not preserve the canonical /api/me route")
                     if case in error_cases and not all(pattern.search(line) for pattern in dashboard_patterns):
                         errors.append(f"{case}: dashboard 5xx filters missed the sanitized record")
                     if case in success_cases and any(pattern.search(line) for pattern in dashboard_patterns):
@@ -878,6 +1062,8 @@ def main():
                     else:
                         errors.append(f"{case}: structured metadata expectation is missing")
                         expected_metadata = None
+                    if expected_metadata is not None:
+                        expected_metadata.update(safe_context.get(case, {}))
                     route = expected_frontend_routes().get(case)
                     if route is not None and expected_metadata is not None:
                         expected_metadata["route"] = route
