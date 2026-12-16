@@ -565,6 +565,13 @@ def extra_cases(cluster):
             (completion_label, f'route={request_route if cluster == "oracle" else "/predict"}', 'status=400',
              'actor_id=usr_0123456789abcdef0123456789abcdef'), None,
         ),
+        "unknown_level_fallback": (
+            app,
+            f'Unexpected operation patient Alice Example symptoms=fever-canary '
+            f'method=GET route={request_route} status=500 duration_ms=21',
+            ("unclassified application event", "method=GET",
+             f"route={request_route}", "status=500", "duration_ms=21"), None,
+        ),
         "size_pre_redaction_boundary": (app, raw_boundary,
             ("unclassified application event",), None),
         "size_exceeded": (app, "x" * 8193, (), "line_too_large"),
@@ -696,13 +703,13 @@ def unclassified_log_level_cases(cluster):
             "probe_with_query", "personal_fields_json", "personal_fields_logfmt",
             "sensitive_json_array", "sensitive_clinical_object",
             "unquoted_multiword_sensitive", "unquoted_comma_multiword_sensitive",
-            "complex_sensitive_array",
+            "complex_sensitive_array", "unknown_level_fallback",
         }
     return {"size_pre_redaction_boundary", "size_post_redaction_boundary", "size_expanded",
             "personal_fields_json", "personal_fields_logfmt", "sensitive_json_array",
             "sensitive_clinical_object",
             "unquoted_multiword_sensitive", "unquoted_comma_multiword_sensitive",
-            "complex_sensitive_array"}
+            "complex_sensitive_array", "unknown_level_fallback"}
 
 
 def expected_frontend_routes():
@@ -739,6 +746,7 @@ def expected_safe_context(cluster):
                 "span_id": SPAN_ID, "actor_id": actor,
             },
             "complex_sensitive_array": {"route": "/predict", "actor_id": actor},
+            "unknown_level_fallback": {"route": "/predict"},
             "ai_completion": {"route": "/predict", "trace_id": TRACE_ID,
                               "span_id": SPAN_ID},
             "ai_completion_error": {"route": "/predict", "trace_id": TRACE_ID,
@@ -776,6 +784,7 @@ def expected_safe_context(cluster):
             "route": "/api/assessments/{assessmentId}", "trace_id": TRACE_ID,
             "span_id": SPAN_ID, "actor_id": actor,
         },
+        "unknown_level_fallback": {"route": "/api/assessments/{assessmentId}"},
         "backend_bounded_exception": {
             "trace_id": TRACE_ID, "span_id": SPAN_ID, "actor_id": actor,
         },
@@ -1157,6 +1166,10 @@ def main():
                     if any(value not in line for value in expected):
                         missing = [value for value in expected if value not in line]
                         errors.append(f"{case}: useful fields {missing!r} did not survive: {line!r}")
+                    if case == "unknown_level_fallback" and not line.startswith("UNKNOWN:"):
+                        errors.append(
+                            f"{case}: an unparsed source level must use the UNKNOWN prefix: {line!r}"
+                        )
                     if len(label_entries) != 1:
                         errors.append(
                             f"{case}: expected one Loki label set, got {len(label_entries)}"

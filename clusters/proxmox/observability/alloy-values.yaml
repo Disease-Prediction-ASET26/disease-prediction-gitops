@@ -495,7 +495,7 @@ alloy:
           }
           stage.template {
             source   = "safe_output_level"
-            template = `{{ "{{" }} if .level {{ "}}" }}{{ "{{" }} upper .level {{ "}}" }}{{ "{{" }} else {{ "}}" }}INFO{{ "{{" }} end {{ "}}" }}`
+            template = `{{ "{{" }} if .level {{ "}}" }}{{ "{{" }} upper .level {{ "}}" }}{{ "{{" }} else {{ "}}" }}UNKNOWN{{ "{{" }} end {{ "}}" }}`
           }
           stage.template {
             source   = "safe_canonical_route"
