@@ -265,6 +265,9 @@ sanitized access records map 5xx to `error` and other valid statuses to `info`.
 The AI pipeline preserves its fixed `INFO` and `ERROR` prefixes and marks 5xx
 records as `error`. Unrecognized formats get no guessed level. Loki explicitly
 allows structured metadata and level discovery.
+Sanitized backend and AI fallback records use a display-only `UNKNOWN` prefix
+when Alloy cannot parse the source level; they do not get a `level` metadata
+value.
 The app-log error panels filter `level` metadata for error, fatal, and critical
 records; they do not count a successful `error=false` field as an error. HTTP
 5xx panels remain separate so unclassified records can still be found by
