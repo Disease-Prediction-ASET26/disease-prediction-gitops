@@ -23,6 +23,8 @@ spec:
             smtp_auth_username: {{ .username | quote }}
             smtp_auth_password_file: /etc/alertmanager/secrets/alertmanager-email/password
             smtp_require_tls: true
+          templates:
+            - /etc/alertmanager/configmaps/alertmanager-email-template/alertmanager-email.tmpl
           inhibit_rules:
             - source_matchers: ['severity="critical"']
               target_matchers: ['severity=~"warning|info"']
@@ -77,6 +79,10 @@ spec:
               email_configs:
                 - to: {{ .recipients | quote }}
                   send_resolved: false
+                  headers:
+                    subject: '{{ "{{" }} template "email.myorg.subject" . {{ "}}" }}'
+                  html: '{{ "{{" }} template "email.myorg.html" . {{ "}}" }}'
+                  text: '{{ "{{" }} template "email.myorg.text" . {{ "}}" }}'
   dataFrom:
     - extract:
         key: proxmox/monitoring/alertmanager

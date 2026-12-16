@@ -2,6 +2,8 @@ alertmanager:
   enabled: true
   alertmanagerSpec:
     replicas: 1
+    configMaps:
+      - alertmanager-email-template
     # The Vault-backed ExternalSecret must be Ready before this is enabled.
     useExistingSecret: true
     configSecret: alertmanager-email

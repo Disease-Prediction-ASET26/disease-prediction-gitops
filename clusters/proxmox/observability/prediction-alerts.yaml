@@ -23,6 +23,7 @@ spec:
           annotations:
             summary: Prometheus is close to its memory limit
             description: Prometheus working-set memory has stayed above 90% of its container limit for 10 minutes. Check series growth and memory before it is restarted.
+            dashboard_url: "https://grafana.pocket-doc.app/d/kubernetes-cluster-detail/kubernetes-cluster-drill-down?var-cluster=proxmox&var-namespace=monitoring"
         - alert: AlloyMetricsUnavailable
           expr: |
             (
@@ -40,6 +41,7 @@ spec:
           annotations:
             summary: Alloy telemetry metrics are unavailable
             description: Prometheus has not scraped one of the Alloy telemetry collectors successfully for 10 minutes. Check the collector and its cluster-local monitoring path.
+            dashboard_url: "https://grafana.pocket-doc.app/d/monitoring-scrape-health/monitoring-scrape-health"
         - alert: TempoMetricsUnavailable
           expr: |
             up{job="tempo",cluster="proxmox",namespace="monitoring"} == 0
@@ -51,6 +53,7 @@ spec:
           annotations:
             summary: Tempo metrics are unavailable
             description: Prometheus has not scraped Tempo successfully for 10 minutes. Check the Tempo pod, service, and monitoring scrape path.
+            dashboard_url: "https://grafana.pocket-doc.app/d/monitoring-scrape-health/monitoring-scrape-health"
         - alert: GitHubActionsExporterScrapeFailed
           expr: |
             up{job="oracle-github-actions",cluster="oracle"} == 0
@@ -62,6 +65,7 @@ spec:
           annotations:
             summary: GitHub Actions exporter metrics are unavailable
             description: Check the exporter, Oracle Prometheus Agent and remote write. The bounded scrape sample limit rejects an oversized scrape in full.
+            dashboard_url: "https://grafana.pocket-doc.app/d/monitoring-scrape-health/monitoring-scrape-health"
         - alert: AlloyTraceExportFailing
           expr: |
             (
@@ -81,6 +85,7 @@ spec:
           annotations:
             summary: Alloy trace exports are failing repeatedly
             description: Trace send attempts or queue insertions have failed repeatedly. Check Alloy, Tempo, and the private network path.
+            dashboard_url: "https://grafana.pocket-doc.app/d/monitoring-scrape-health/monitoring-scrape-health"
         - alert: AlloyTraceReceiverFailing
           expr: |
             (
@@ -106,6 +111,7 @@ spec:
           annotations:
             summary: Alloy trace receivers are failing repeatedly
             description: Trace receipt or processing has failed, or the memory limiter has refused spans repeatedly. Check Alloy memory, logs, and downstream components.
+            dashboard_url: "https://grafana.pocket-doc.app/d/monitoring-scrape-health/monitoring-scrape-health"
         - alert: BackendServerErrors
           expr: sum(increase(http_server_requests_seconds_count{job="oracle-backend",namespace="disease-prediction-prod",status=~"5.."}[15m])) >= 5
           for: 5m
@@ -115,6 +121,7 @@ spec:
           annotations:
             summary: Production backend is returning server errors
             description: At least five backend HTTP 5xx responses occurred in the last 15 minutes.
+            dashboard_url: "https://grafana.pocket-doc.app/d/prediction-telemetry/prediction-requests-and-stages"
         - alert: ProductionBackendMetricsUnavailable
           expr: |
             count(up{job="oracle-backend",namespace="disease-prediction-prod",cluster="oracle"} == 1) < 2
@@ -126,6 +133,7 @@ spec:
           annotations:
             summary: Production backend metrics are unavailable
             description: Fewer than two production backend metrics targets have been scraped successfully for 10 minutes.
+            dashboard_url: "https://grafana.pocket-doc.app/d/prediction-telemetry/prediction-requests-and-stages"
         - alert: AiServerErrors
           expr: sum(increase(prediction_http_requests_total{namespace="disease-prediction-prod",status="5xx"}[15m])) >= 5
           for: 5m
@@ -135,6 +143,7 @@ spec:
           annotations:
             summary: Production AI service is returning server errors
             description: At least five AI HTTP 5xx responses occurred in the last 15 minutes.
+            dashboard_url: "https://grafana.pocket-doc.app/d/prediction-telemetry/prediction-requests-and-stages"
         - alert: ProductionAiMetricsUnavailable
           expr: |
             (
@@ -156,6 +165,7 @@ spec:
           annotations:
             summary: Production AI metrics are unavailable
             description: Prometheus has not scraped the production AI metrics endpoint or its telemetry readiness signal for 10 minutes. Check the ServiceMonitor, service, network policy, and rollout.
+            dashboard_url: "https://grafana.pocket-doc.app/d/prediction-telemetry/prediction-requests-and-stages"
         - alert: ProductionAiNotReady
           expr: increase(prediction_readiness_failures_total{job="ai",namespace="disease-prediction-prod",cluster="proxmox"}[5m]) >= 3
           for: 2m
@@ -165,3 +175,4 @@ spec:
           annotations:
             summary: Production AI model readiness is failing
             description: At least three model readiness checks failed in five minutes. Check model loading and the production rollout.
+            dashboard_url: "https://grafana.pocket-doc.app/d/prediction-telemetry/prediction-requests-and-stages"

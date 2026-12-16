@@ -122,7 +122,10 @@ def rendered_config(cluster):
     config = "".join(lines).rstrip("\n")  # YAML |- strips trailing line breaks.
     if not config:
         raise RuntimeError(f"{cluster}: rendered ConfigMap is empty")
-    return config, "grafana/alloy@" + digest.group(1)
+    # GitHub-hosted runners share Docker Hub's anonymous pull quota. Use the
+    # Google-hosted Docker Hub cache for this public image while retaining the
+    # exact digest configured for the cluster.
+    return config, "mirror.gcr.io/grafana/alloy@" + digest.group(1)
 
 
 def test_recreate_strategy(cluster):
