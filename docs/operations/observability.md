@@ -250,6 +250,11 @@ and span IDs, the backend's keyed actor pseudonym, and bounded error fields.
 The event formatter rebuilds the safe request summary from those fields, so
 their position after a sensitive value does not erase them. Unknown fields and
 free-form message text are still excluded.
+Tomcat and Spring MVC failure records also retain their fixed source family,
+canonical route, method, status, exception class, and application-relative
+source location. A 5xx failure is classified as `ERROR`; other records keep
+their validated source severity. Suppressed framework messages retain the
+family, route, method, and status without the original message.
 If an unquoted sensitive value contains more than one word, Alloy keeps the
 safe prefix and replaces the rest of that line so later words cannot leak.
 Alloy does not try to parse sensitive arrays or objects with regular
