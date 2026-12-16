@@ -1812,14 +1812,20 @@ def frontend_fallback_dashboard():
     panel = next(
         (panel for panel in dashboard["panels"] if panel["id"] == 10), None
     )
-    if not panel or panel.get("title") != "Frontend parser fallbacks (1h)":
-        raise RuntimeError("Log triage dashboard must show the frontend fallback count")
+    if not panel or panel.get("title") != "Frontend parser fallbacks by type (1h)":
+        raise RuntimeError(
+            "Log triage dashboard must show frontend fallback counts by type"
+        )
     target = panel["targets"][0]
     if target.get("datasource", {}).get("uid") != "prometheus":
         raise RuntimeError("Frontend fallback count must query Prometheus")
     expression = target.get("expr", "")
     if "loki_process_custom_frontend_unclassified_log_records_total" not in expression:
         raise RuntimeError("Frontend fallback panel must query the bounded Alloy counter")
+    if "sum by (reason)" not in expression:
+        raise RuntimeError(
+            "Frontend fallback panel must separate access and log parser reasons"
+        )
     if any(label not in expression for label in (
         'cluster=~"$cluster"', 'namespace=~"$namespace"', 'app=~"$app"',
     )):
@@ -1828,12 +1834,17 @@ def frontend_fallback_dashboard():
 
 def environment_dashboard_filters():
     expected_options = {
-        "Production": "^disease-prediction-prod$",
-        "Development": "^(disease-prediction|disease-prediction-dev)$",
-        "All": "^(disease-prediction|disease-prediction-dev|disease-prediction-prod)$",
+        "Production": "^(disease-prediction-prod|production)$",
+        "Development": "^(disease-prediction|disease-prediction-dev|development)$",
+        "All": (
+            "^(disease-prediction|disease-prediction-dev|disease-prediction-prod|"
+            "development|production)$"
+        ),
     }
     environment_matcher = '$' + '{environment:raw}'
-    for filename in ("app-logs-triage.json", "prediction-telemetry.json"):
+    for filename in (
+        "app-logs-triage.json", "prediction-telemetry.json", "application-traces.json",
+    ):
         dashboard = json.loads(
             (ROOT / "clusters/oracle/observability/dashboards" / filename).read_text()
         )
@@ -1843,7 +1854,9 @@ def environment_dashboard_filters():
             raise RuntimeError(f"{filename}: environment must be a fixed custom selector")
         options = {o.get("text"): o.get("value") for o in environment.get("options", [])}
         if options != expected_options:
-            raise RuntimeError(f"{filename}: environment options must map to exact app namespaces")
+            raise RuntimeError(
+                f"{filename}: environment options must map to app namespaces and trace attributes"
+            )
         if environment.get("current") != {
             "selected": True,
             "text": "Production",
@@ -1868,15 +1881,22 @@ def environment_dashboard_filters():
             if environment_matcher not in namespace.get("query", ""):
                 raise RuntimeError("Log triage namespace choices must follow Environment")
             backend_unknown = panels[11]["targets"][0].get("expr", "")
-            if '|= "UNKNOWN: unclassified application event"' not in backend_unknown:
-                raise RuntimeError("Backend UNKNOWN panel must query only the fixed sanitized marker")
+            if (
+                '|= "unclassified application event"' not in backend_unknown
+                or "sum by (level)" not in backend_unknown
+                or "?P<level>TRACE|DEBUG|INFO|WARN|ERROR|FATAL|CRITICAL|UNKNOWN"
+                not in backend_unknown
+            ):
+                raise RuntimeError(
+                    "Backend fallback panel must group the fixed marker by bounded severity"
+                )
             for panel_id in (7, 9):
                 description = panels[panel_id].get("description", "").lower()
                 if "does not carry namespace" not in description:
                     raise RuntimeError(
                         f"Log triage panel {panel_id} must disclose its environment-wide scope"
                     )
-        else:
+        elif filename == "prediction-telemetry.json":
             # Application panels are environment-scoped. The shared CNPG panels
             # intentionally remain cluster-wide and are explained in the dashboard.
             for panel_id in (1, 2, 3, 4, 5, 6, 7, 12, 13, 14, 15, 16):
@@ -1894,6 +1914,21 @@ def environment_dashboard_filters():
                         raise RuntimeError(
                             f"Shared PostgreSQL panel {panel_id} must stay cluster-wide"
                         )
+        else:
+            panel = panels.get(1)
+            if not panel or panel.get("type") != "table" or not panel.get("targets"):
+                raise RuntimeError("Application Traces must contain a trace table")
+            target = panel["targets"][0]
+            query = target.get("query", "")
+            if (
+                target.get("queryType") != "traceqlSearch"
+                or target.get("tableType") != "traces"
+                or environment_matcher not in query
+                or 'resource.service.name =~ "^(backend|ai)$"' not in query
+            ):
+                raise RuntimeError(
+                    "Trace table must filter backend/AI traces by selected environment"
+                )
 
 
 def priority_flood_cases(cluster):

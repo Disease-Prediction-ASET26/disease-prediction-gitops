@@ -25,6 +25,15 @@
       "includeVars": false,
       "keepTime": false,
       "icon": "external link"
+    },
+    {
+      "title": "Application traces",
+      "type": "link",
+      "url": "/d/application-traces/application-traces",
+      "targetBlank": false,
+      "includeVars": true,
+      "keepTime": true,
+      "icon": "external link"
     }
   ],
   "panels": [
@@ -654,9 +663,9 @@
     },
     {
       "id": 10,
-      "title": "Frontend parser fallbacks (1h)",
+      "title": "Frontend parser fallbacks by type (1h)",
       "type": "stat",
-      "description": "Count of fixed unrecognized frontend access and log records. A nonzero value means input no longer matches a reviewed format; inspect the fixed placeholder lines and update the parser safely.",
+      "description": "Counts fixed frontend fallbacks by parser stage: access or log. Raw source text is discarded. The bounded reason label follows the selected cluster, namespace, app, and environment.",
       "datasource": {
         "type": "prometheus",
         "uid": "prometheus"
@@ -716,7 +725,7 @@
             "uid": "prometheus"
           },
           "editorMode": "code",
-          "expr": "sum(increase(loki_process_custom_frontend_unclassified_log_records_total{cluster=~\"$cluster\",namespace=~\"$namespace\",namespace=~\"${environment:raw}\",app=~\"$app\"}[1h])) or vector(0)",
+          "expr": "sum by (reason) (increase(loki_process_custom_frontend_unclassified_log_records_total{cluster=~\"$cluster\",namespace=~\"$namespace\",namespace=~\"${environment:raw}\",app=~\"$app\"}[1h])) or vector(0)",
           "instant": true,
           "range": false,
           "refId": "A"
@@ -727,7 +736,7 @@
       "id": 11,
       "title": "Backend unclassified lines (1h)",
       "type": "stat",
-      "description": "Count of backend lines normalized to the fixed UNKNOWN unclassified event. This query exposes no source message and follows the selected cluster, namespace, app, and environment.",
+      "description": "Counts backend lines normalized to a fixed unclassified event, grouped by the bounded severity parsed from the source. Raw source text is discarded.",
       "datasource": {
         "type": "loki",
         "uid": "loki"
@@ -787,7 +796,7 @@
             "uid": "loki"
           },
           "editorMode": "code",
-          "expr": "sum(count_over_time({cluster=~\"$cluster\",namespace=~\"$namespace\",namespace=~\"${environment:raw}\",app=~\"$app\"} |= \"UNKNOWN: unclassified application event\" [1h])) or vector(0)",
+          "expr": "sum by (level) (count_over_time({cluster=~\"$cluster\",namespace=~\"$namespace\",namespace=~\"${environment:raw}\",app=~\"$app\"} |= \"unclassified application event\" | regexp \"^(?P<level>TRACE|DEBUG|INFO|WARN|ERROR|FATAL|CRITICAL|UNKNOWN): unclassified application event\" [1h])) or vector(0)",
           "instant": true,
           "range": false,
           "refId": "A"
@@ -797,6 +806,7 @@
   ],
   "refresh": "1m",
   "schemaVersion": 39,
+  "version": 3,
   "tags": [
     "application",
     "logs",
@@ -808,27 +818,27 @@
         "name": "environment",
         "label": "Environment",
         "type": "custom",
-        "query": "Production : ^disease-prediction-prod$, Development : ^(disease-prediction|disease-prediction-dev)$, All : ^(disease-prediction|disease-prediction-dev|disease-prediction-prod)$",
+        "query": "Production : ^(disease-prediction-prod|production)$, Development : ^(disease-prediction|disease-prediction-dev|development)$, All : ^(disease-prediction|disease-prediction-dev|disease-prediction-prod|development|production)$",
         "current": {
           "selected": true,
           "text": "Production",
-          "value": "^disease-prediction-prod$"
+          "value": "^(disease-prediction-prod|production)$"
         },
         "options": [
           {
             "selected": true,
             "text": "Production",
-            "value": "^disease-prediction-prod$"
+            "value": "^(disease-prediction-prod|production)$"
           },
           {
             "selected": false,
             "text": "Development",
-            "value": "^(disease-prediction|disease-prediction-dev)$"
+            "value": "^(disease-prediction|disease-prediction-dev|development)$"
           },
           {
             "selected": false,
             "text": "All",
-            "value": "^(disease-prediction|disease-prediction-dev|disease-prediction-prod)$"
+            "value": "^(disease-prediction|disease-prediction-dev|disease-prediction-prod|development|production)$"
           }
         ],
         "hide": 0,

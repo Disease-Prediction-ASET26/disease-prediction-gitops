@@ -62,6 +62,15 @@ configMapGenerator:
         grafana_dashboard_managed: "1"
       annotations:
         grafana_folder: Operations
+  - name: grafana-dashboard-application-traces
+    files:
+      - dashboards/application-traces.json
+    options:
+      disableNameSuffixHash: true
+      labels:
+        grafana_dashboard_managed: "1"
+      annotations:
+        grafana_folder: Operations
   - name: grafana-dashboard-ci-pipeline
     files:
       - dashboards/ci-pipeline-health.json

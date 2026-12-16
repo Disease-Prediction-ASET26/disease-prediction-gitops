@@ -1,0 +1,82 @@
+{
+  "uid": "application-traces",
+  "title": "Application traces",
+  "description": "Search backend and AI traces by environment. Production is selected by default; select Development or All to inspect development traffic.",
+  "schemaVersion": 41,
+  "version": 1,
+  "editable": false,
+  "timezone": "browser",
+  "time": {"from": "now-6h", "to": "now"},
+  "refresh": "1m",
+  "templating": {
+    "list": [{
+      "name": "environment",
+      "label": "Environment",
+      "type": "custom",
+      "query": "Production : ^(disease-prediction-prod|production)$, Development : ^(disease-prediction|disease-prediction-dev|development)$, All : ^(disease-prediction|disease-prediction-dev|disease-prediction-prod|development|production)$",
+      "current": {"selected": true, "text": "Production", "value": "^(disease-prediction-prod|production)$"},
+      "options": [
+        {"selected": true, "text": "Production", "value": "^(disease-prediction-prod|production)$"},
+        {"selected": false, "text": "Development", "value": "^(disease-prediction|disease-prediction-dev|development)$"},
+        {"selected": false, "text": "All", "value": "^(disease-prediction|disease-prediction-dev|disease-prediction-prod|development|production)$"}
+      ],
+      "hide": 0,
+      "includeAll": false,
+      "multi": false,
+      "skipUrlSync": false
+    }]
+  },
+  "links": [
+    {
+      "title": "Application logs and errors",
+      "type": "link",
+      "url": "/d/disease-prediction-log-triage/application-logs-and-errors",
+      "targetBlank": false,
+      "includeVars": true,
+      "keepTime": true,
+      "icon": "external link"
+    },
+    {
+      "title": "Prediction requests and stages",
+      "type": "link",
+      "url": "/d/prediction-telemetry/prediction-requests-and-stages",
+      "targetBlank": false,
+      "includeVars": true,
+      "keepTime": true,
+      "icon": "external link"
+    }
+  ],
+  "panels": [
+    {
+      "id": 1,
+      "title": "Backend and AI traces",
+      "description": "Select a trace to inspect its spans. New backend requests have a named backend root span. Older incomplete traces remain visible until the seven-day Tempo retention expires.",
+      "type": "table",
+      "datasource": {"type": "tempo", "uid": "tempo"},
+      "gridPos": {"x": 0, "y": 0, "w": 24, "h": 16},
+      "fieldConfig": {"defaults": {}, "overrides": []},
+      "options": {"showHeader": true, "cellHeight": "sm", "footer": {"show": false}},
+      "targets": [{
+        "refId": "A",
+        "datasource": {"type": "tempo", "uid": "tempo"},
+        "queryType": "traceqlSearch",
+        "query": "{ resource.deployment.environment.name =~ \"${environment:raw}\" && resource.service.name =~ \"^(backend|ai)$\" }",
+        "tableType": "traces",
+        "limit": 50,
+        "spss": 10
+      }]
+    },
+    {
+      "id": 2,
+      "title": "Reading trace results",
+      "type": "text",
+      "datasource": {"type": "grafana", "uid": "-- Grafana --"},
+      "gridPos": {"x": 0, "y": 16, "w": 24, "h": 3},
+      "options": {
+        "mode": "markdown",
+        "content": "**Environment** defaults to Production. Choose Development to see development traces or All to compare both. Trace names and services come from the trace root span. Historical traces with a missing root cannot be repaired; they age out under Tempo's seven-day retention."
+      }
+    }
+  ],
+  "tags": ["application", "traces", "observability"]
+}

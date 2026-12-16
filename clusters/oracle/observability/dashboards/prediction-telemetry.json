@@ -3,7 +3,7 @@
   "title": "Prediction requests and stages",
   "description": "Request rates, errors, database and connection-pool health, and latency histograms. Select Production, Development, or All; Production is the default. Shared PostgreSQL panels remain cluster-wide. Exemplars link sampled requests to traces.",
   "schemaVersion": 41,
-  "version": 7,
+  "version": 8,
   "editable": false,
   "timezone": "browser",
   "time": {"from": "now-6h", "to": "now"},
@@ -13,12 +13,12 @@
       "name": "environment",
       "label": "Environment",
       "type": "custom",
-      "query": "Production : ^disease-prediction-prod$, Development : ^(disease-prediction|disease-prediction-dev)$, All : ^(disease-prediction|disease-prediction-dev|disease-prediction-prod)$",
-      "current": {"selected": true, "text": "Production", "value": "^disease-prediction-prod$"},
+      "query": "Production : ^(disease-prediction-prod|production)$, Development : ^(disease-prediction|disease-prediction-dev|development)$, All : ^(disease-prediction|disease-prediction-dev|disease-prediction-prod|development|production)$",
+      "current": {"selected": true, "text": "Production", "value": "^(disease-prediction-prod|production)$"},
       "options": [
-        {"selected": true, "text": "Production", "value": "^disease-prediction-prod$"},
-        {"selected": false, "text": "Development", "value": "^(disease-prediction|disease-prediction-dev)$"},
-        {"selected": false, "text": "All", "value": "^(disease-prediction|disease-prediction-dev|disease-prediction-prod)$"}
+        {"selected": true, "text": "Production", "value": "^(disease-prediction-prod|production)$"},
+        {"selected": false, "text": "Development", "value": "^(disease-prediction|disease-prediction-dev|development)$"},
+        {"selected": false, "text": "All", "value": "^(disease-prediction|disease-prediction-dev|disease-prediction-prod|development|production)$"}
       ],
       "hide": 0,
       "includeAll": false,

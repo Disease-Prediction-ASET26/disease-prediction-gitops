@@ -91,22 +91,28 @@ prunes obsolete chart resources after managed resources are healthy; its
 The Grafana PVC has `Prune=false`, so dashboard and monitoring configuration
 cleanup does not remove Grafana state. The sidecar places dashboards into
 one **Operations** folder using each ConfigMap's `grafana_folder` annotation.
-**Application Overview** and **Prediction requests and stages** default to six
-hours. **Application Logs and Errors** defaults to one hour. The other
-dashboards default to three days.
+**Application Overview**, **Prediction requests and stages**, and
+**Application Traces** default to six hours. **Application Logs and Errors**
+defaults to one hour. The other dashboards default to three days.
 Prometheus retains metrics for up to seven days, subject to its size limit.
 Loki and Tempo retain data for up to seven days, subject to their local volume
 capacity and asynchronous compaction.
 
-Use the **Environment** selector on **Application Logs and Errors** and
-**Prediction requests and stages** to switch between **Production**,
-**Development**, and **All**. Both dashboards default to Production. Development
-includes the Oracle frontend/backend namespace `disease-prediction` and the
-Proxmox AI namespace `disease-prediction-dev`; Production uses
-`disease-prediction-prod` in both clusters. The PostgreSQL panels remain shared
+Use the **Environment** selector on **Application Logs and Errors**,
+**Prediction requests and stages**, and **Application Traces** to switch
+between **Production**, **Development**, and **All**. Each dashboard defaults
+to Production. Development combines the Oracle frontend/backend namespace
+`disease-prediction` with the Proxmox AI namespace
+`disease-prediction-dev`. Production uses `disease-prediction-prod` in both
+clusters. The PostgreSQL panels remain shared
 cluster views. Log drop and rate-limit counters also remain cluster-wide because
 their metric series do not include a namespace. Unclassified-line panels count
-only the fixed sanitized fallback marker; they do not expose source text.
+only fixed sanitized fallback markers. Frontend counts split access versus log
+parser fallbacks; backend counts split the bounded source severity. Neither
+exposes the source message. The trace dashboard filters the equivalent
+`development` and `production` resource attributes. Dashboard links carry the
+selected environment between logs, request metrics, and traces. Older traces
+with missing root spans remain until Tempo retention expires.
 
 Start with **Application Overview** to compare development and production.
 Each side shows deployment capacity, observed error-like and warning-like log
