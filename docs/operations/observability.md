@@ -351,15 +351,22 @@ line, sanitized Uvicorn 5xx access lines, and fixed-route request-completion
 5xx lines. Unknown formats stay in the normal-log bucket; an `ERROR` or `WARN`
 word alone does not promote a line.
 
-Each app and environment has separate priority and normal token buckets. In
-production, priority logs get 0.4 lines/s and normal logs 0.2 lines/s. In
-development, the rates are 0.07 and 0.03 lines/s. Their sums preserve the
-existing 0.6 production and 0.1 development limits. Each bucket has one burst
-token. With three apps across both environments, the 3 KiB line ceiling bounds
-the theoretical app payload to 6.3 KiB/s and the combined priority-plus-normal
-burst to 36 KiB. Loki allows about 20 KiB/s and a 62,914-byte burst. The
-remaining room is for push encoding and labels; observed traffic can also
-include protocol overhead.
+Each app and environment has a bounded log-rate budget. In production, the
+priority reserve is 0.4 lines/s and normal logs get 0.2 lines/s. In
+development, the rates are 0.07 and 0.03 lines/s. Oracle frontend uses its
+normal allocation for two buckets: sampled access records with a validated
+trace ID and `trace_sampled=true` get 0.1 lines/s in production and 0.02 in
+development; other frontend normal records get 0.1 and 0.01 lines/s. This
+keeps the frontend totals at 0.6 and 0.1 lines/s. Unsampled requests and
+unknown formats stay in the normal bucket; recognized 5xx records stay in the
+critical reserve.
+
+Each bucket has one burst token. With three apps across both environments,
+the 3 KiB line ceiling bounds the theoretical app payload to 6.3 KiB/s and
+the combined burst to 42 KiB, including the two Oracle sampled-frontend
+buckets. Loki allows about 20 KiB/s and a 62,914-byte burst. The remaining
+room is for push encoding and labels; observed traffic can also include
+protocol overhead.
 
 This is a bounded reserve, not a guarantee to retain every error during an
 error storm. High-priority records above their per-app rate or one-line burst
