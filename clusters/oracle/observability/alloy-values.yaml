@@ -438,7 +438,11 @@ alloy:
         stage.match {
           selector = `{app="frontend"} |~ "^nginx \\[(emerg|alert|crit|error|warn|notice|info|debug)\\] \\[details redacted\\]$"`
           stage.regex {
-            expression = `^nginx \[(?P<level>emerg|alert|crit|error|warn|notice|info|debug)\] \[details redacted\]$`
+            expression = `^nginx \[(?P<nginx_error_level>emerg|alert|crit|error|warn|notice|info|debug)\] \[details redacted\]$`
+          }
+          stage.template {
+            source   = "level"
+            template = `{{ "{{" }} if or (eq .nginx_error_level "emerg") (eq .nginx_error_level "alert") (eq .nginx_error_level "crit") {{ "}}" }}critical{{ "{{" }} else if eq .nginx_error_level "error" {{ "}}" }}error{{ "{{" }} else if eq .nginx_error_level "warn" {{ "}}" }}warn{{ "{{" }} else {{ "}}" }}info{{ "{{" }} end {{ "}}" }}`
           }
         }
         stage.match {

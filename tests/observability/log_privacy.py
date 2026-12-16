@@ -268,6 +268,10 @@ def test_cases(cluster):
                 'failed, client: 192.0.2.10, request: "GET /private-path-canary?query-canary '
                 'HTTP/1.1", upstream: "http://example.invalid/private-path-canary"',
                 ("nginx [error] [details redacted]",), None),
+            "frontend_emerg": ("frontend", '2026/12/14 [emerg] open() "/private-path-canary" '
+                'failed, client: 192.0.2.10, request: "GET /private-path-canary?query-canary '
+                'HTTP/1.1", upstream: "http://example.invalid/private-path-canary"',
+                ("nginx [emerg] [details redacted]",), None),
             "frontend_error_custom_method": ("frontend", '2026/12/14 [error] upstream '
                 'failed, client: 192.0.2.10, server: _, request: "CUSTOM-METHOD '
                 '/private-path-canary?query-canary HTTP/1.1", upstream: '
@@ -524,6 +528,7 @@ def expected_log_levels(cluster):
             "frontend_source_invalid_trace": "error",
             "frontend_other": "error",
             "frontend_error": "error",
+            "frontend_emerg": "critical",
             "frontend_error_custom_method": "error",
             "frontend_error_custom_underscore": "error",
             "frontend_error_malformed_request": "error",
@@ -887,8 +892,9 @@ def main():
                          "frontend_unrecognized_dynamic_route", "probe_with_query"}
     error_methods = {"frontend_error_custom_method": "CUSTOM-METHOD",
                      "frontend_error_custom_underscore": "CUSTOM_METHOD"}
-    frontend_errors = {"frontend_error", "frontend_error_custom_method", "frontend_error_custom_underscore",
-                       "frontend_error_malformed_request", "frontend_error_unquoted_request", "frontend_error_directory"}
+    frontend_errors = {"frontend_error", "frontend_emerg", "frontend_error_custom_method",
+                       "frontend_error_custom_underscore", "frontend_error_malformed_request",
+                       "frontend_error_unquoted_request", "frontend_error_directory"}
     frontend_unknown = {"frontend_missing_prefix", "frontend_broken_timestamp", "frontend_body", "frontend_credential"}
     for cluster in ("oracle", "proxmox"):
         test_recreate_strategy(cluster)
@@ -977,8 +983,10 @@ def main():
                         errors.append(f"{case}: sensitive canary survived")
                     if case in fail_closed_cases and line != "[unrecognized frontend access record]":
                         errors.append(f"{case}: unrecognized access line did not fail closed")
-                    if case in frontend_errors and line != "nginx [error] [details redacted]":
-                        errors.append(f"{case}: frontend error details did not fail closed")
+                    if case in frontend_errors:
+                        error_level = "emerg" if case == "frontend_emerg" else "error"
+                        if line != f"nginx [{error_level}] [details redacted]":
+                            errors.append(f"{case}: frontend error details did not fail closed")
                     if case in frontend_unknown and line != "[unrecognized frontend log record]":
                         errors.append(f"{case}: unknown frontend line did not fail closed")
                     if case in error_methods and error_methods[case] in line:
