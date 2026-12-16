@@ -146,12 +146,15 @@ def main():
                     "--server.http.listen-addr=0.0.0.0:12345", "--storage.path=/tmp/alloy")
                 receiver = f"http://127.0.0.1:{port(alloy, 4318)}/v1/traces"
                 trace_cases = (
-                    ("ai_development", "disease-prediction-ai", "development", "/predict"),
-                    ("ai_handled_5xx", "disease-prediction-ai", "development", "/predict"),
-                    ("be_production", "disease-prediction-be", "production",
+                    ("ai_development", "ai", "development", "/predict"),
+                    ("ai_handled_5xx", "ai", "development", "/predict"),
+                    ("ai_legacy", "disease-prediction-ai", "development", "/predict"),
+                    ("be_production", "backend", "production",
                      "/api/assessments/{assessmentId}"),
-                    ("be_client_errors", "disease-prediction-be", "production",
+                    ("be_client_errors", "backend", "production",
                      "/api/telemetry/client-errors"),
+                    ("be_legacy", "disease-prediction-be", "production",
+                     "/api/assessments/{assessmentId}"),
                     ("unknown_values", CANARY + "-service", CANARY + "-environment",
                      "/predict"),
                     ("missing_resource", None, None, "/predict"),
@@ -312,11 +315,12 @@ def main():
 
                     trace_data = json.loads(result)
                     resources = list(resource_attribute_sets(trace_data))
-                    expected_service = (
-                        service_name
-                        if service_name in {"disease-prediction-ai", "disease-prediction-be"}
-                        else "unknown"
-                    )
+                    expected_service = {
+                        "ai": "ai",
+                        "backend": "backend",
+                        "disease-prediction-ai": "ai",
+                        "disease-prediction-be": "backend",
+                    }.get(service_name, "unknown")
                     expected_environment = (
                         environment
                         if environment in {"development", "production", "local"}

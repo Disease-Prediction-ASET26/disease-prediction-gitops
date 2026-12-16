@@ -92,8 +92,10 @@ alloy:
           context = "resource"
           statements = [
             `keep_keys(attributes, ["service.name", "deployment.environment.name"])`,
+            `set(attributes["service.name"], "backend") where attributes["service.name"] == "disease-prediction-be"`,
+            `set(attributes["service.name"], "ai") where attributes["service.name"] == "disease-prediction-ai"`,
             `set(attributes["service.name"], "unknown") where attributes["service.name"] == nil`,
-            `set(attributes["service.name"], "unknown") where attributes["service.name"] != nil and not IsMatch(attributes["service.name"], "^disease-prediction-(be|ai)$")`,
+            `set(attributes["service.name"], "unknown") where attributes["service.name"] != nil and not IsMatch(attributes["service.name"], "^(backend|ai)$")`,
             `set(attributes["deployment.environment.name"], "unknown") where attributes["deployment.environment.name"] == nil`,
             `set(attributes["deployment.environment.name"], "unknown") where attributes["deployment.environment.name"] != nil and not IsMatch(attributes["deployment.environment.name"], "^(development|production|local)$")`,
           ]
@@ -184,6 +186,13 @@ alloy:
         rule {
           source_labels = ["__meta_kubernetes_pod_container_name"]
           target_label  = "container"
+        }
+
+        // Keep the pod name available for log investigation without indexing
+        // it in Loki. The processing pipeline moves it to structured metadata.
+        rule {
+          source_labels = ["__meta_kubernetes_pod_name"]
+          target_label  = "pod"
         }
       }
 
@@ -305,6 +314,7 @@ alloy:
               route = "safe_frontend_route",
               trace_id = "safe_trace_id",
               trace_sampled = "safe_trace_sampled",
+              pod = "pod",
             }
           }
         }
@@ -472,6 +482,13 @@ alloy:
           }
         }
         stage.match {
+          selector = `{app="backend"} |~ "Request completed method=(GET|POST|PUT|PATCH|DELETE|HEAD|OPTIONS) route=[^ ]+ status=[1-4][0-9]{2}( |$)"`
+          stage.template {
+            source   = "level"
+            template = `{{ "{{" }} if .level {{ "}}" }}{{ "{{" }} .level {{ "}}" }}{{ "{{" }} else {{ "}}" }}INFO{{ "{{" }} end {{ "}}" }}`
+          }
+        }
+        stage.match {
           selector = `{app="frontend"} |~ "^nginx \\[(emerg|alert|crit|error|warn|notice|info|debug)\\] \\[details redacted\\]$"`
           stage.regex {
             expression = `^nginx \[(?P<nginx_error_level>emerg|alert|crit|error|warn|notice|info|debug)\] \[details redacted\]$`
@@ -498,6 +515,35 @@ alloy:
         stage.structured_metadata {
           values = {
             level = "level",
+          }
+        }
+
+        // Count only the two fixed frontend parser fallbacks. The reason is a
+        // finite enum; pod identity stays in structured metadata, never labels.
+        stage.match {
+          selector = `{app="frontend"} |~ "^\\[unrecognized frontend (access|log) record\\]$"`
+          stage.regex {
+            expression = `^\[unrecognized frontend (?P<safe_frontend_fallback>access|log) record\]$`
+          }
+          stage.labels {
+            values = {
+              reason = "safe_frontend_fallback",
+            }
+          }
+          stage.label_keep {
+            values = ["namespace", "app", "container", "reason"]
+          }
+          stage.metrics {
+            metric.counter {
+              name              = "frontend_unclassified_log_records_total"
+              description       = "Frontend log records that did not match a reviewed format"
+              match_all         = true
+              action            = "inc"
+              max_idle_duration = "24h"
+            }
+          }
+          stage.label_drop {
+            values = ["reason"]
           }
         }
 

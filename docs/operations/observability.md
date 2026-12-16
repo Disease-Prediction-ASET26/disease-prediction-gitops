@@ -216,8 +216,9 @@ Alloy reads container logs only from the app namespaces. Oracle Alloy reads
 backend pods. Proxmox Alloy reads `disease-prediction-dev` and
 `disease-prediction-prod` and keeps only AI pods. The Kubernetes API source
 avoids privileged host log mounts. Alloy uses the `cluster`, `namespace`,
-`app`, and `container` labels; it drops pod names and UIDs to keep Loki label
-cardinality bounded.
+`app`, and `container` labels; it keeps Loki label cardinality bounded. The pod
+name is retained as structured metadata for frontend and AI log investigation,
+never as an indexed label. Pod UIDs remain dropped.
 
 Before writing logs, frontend Nginx maps request URIs to reviewed route
 templates, such as `/reports/:assessmentId`; it replaces unknown paths with
@@ -227,6 +228,13 @@ finite route list and stores `route` as structured metadata, never as a Loki
 label. Alloy trims the record-ending line break returned by the Kubernetes log
 source before strict parsing. A malformed or unrecognized access record becomes
 a fixed placeholder.
+Oracle Alloy counts these fixed frontend placeholders in
+`frontend_unclassified_log_records_total`, with the bounded reason `access` or
+`log`. Its application dimensions are app, container, namespace, and reason;
+standard Alloy and Prometheus scrape labels identify the collector. The Oracle
+scrape allowlist retains it. The Application Logs and Errors dashboard shows
+the one-hour count. A nonzero value signals format drift; review and test the
+parser before accepting a new input format.
 Nginx writes only emergency-level internal errors to container logs because
 its normal error format can contain raw request paths. HTTP failures remain
 visible in sanitized access records with route, status, and request/upstream
@@ -285,6 +293,9 @@ Spring Boot 4 backend records are parsed from the fixed
 `timestamp LEVEL PID --- [application] [thread] [correlation] logger :`
 prefix. Alloy keeps the validated level and bounded logger token as structured
 metadata, not labels, while rebuilding the message from allowlisted fields.
+If the source level is missing on a validated `Request completed` event, its
+numeric HTTP status supplies a bounded severity: 1xx–4xx is INFO and 5xx is ERROR.
+Other unrecognized events keep no guessed level.
 The AI pipeline preserves its fixed `INFO` and `ERROR` prefixes and marks 5xx
 records as `error`. Unrecognized formats get no guessed level. Loki explicitly
 allows structured metadata and level discovery.
