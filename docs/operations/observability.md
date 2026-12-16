@@ -795,19 +795,18 @@ custom resource uses `alertmanager-email` and no pod mounts the old
 old Secret if it is still reported as out of sync. Do not remove the
 Vault-managed Secret or Alertmanager's operator-generated Secret.
 
-Email is limited to critical alerts, except Watchdog, and an explicit allowlist
-of production and infrastructure warnings. Watchdog, InfoInhibitor,
-non-critical development alerts, informational alerts such as CPU throttling,
-generic `TargetDown` warnings, and unmatched warnings are discarded. Critical
-alerts are grouped by cluster and severity, wait two minutes, and send changed
-group updates no more often than every two hours. Email warnings are limited
-to application failures and missing production metrics, Alloy, Tempo, and
-Alertmanager failures, stale Hanko backups, production rollout failures, node
-and storage risks, and monitoring-configuration risks. Generic target-down
-warnings and informational CPU-throttling alerts remain available in Grafana
-but do not send email. Warning
-groups send changed-group updates no more often than every six hours.
-Unchanged groups repeat no sooner than 24 hours.
+Email includes critical alerts and a fixed allowlist of production and
+infrastructure warnings. Watchdog, `CPUThrottlingHigh` at every severity,
+InfoInhibitor, non-critical development alerts, generic `TargetDown` warnings,
+and unmatched warnings are discarded. CPU throttling remains visible in Grafana
+but never sends email because this generic quota-ratio alert can fire on short
+scrape bursts without host CPU pressure. Critical alerts are grouped by cluster
+and severity, wait two minutes, and send changed group updates no more often
+than every two hours. Email warnings cover application failures and missing
+production metrics, Alloy, Tempo, and Alertmanager failures, stale Hanko
+backups, production rollout failures, node and storage risks, and monitoring
+configuration risks. Warning groups send changed-group updates no more often
+than every six hours; unchanged groups repeat no sooner than 24 hours.
 Set the `recipients` value in the Vault-managed Alertmanager secret to a
 comma-separated list; Alertmanager supports multiple RFC 5322 addresses in one
 `to` field ([configuration](https://prometheus.io/docs/alerting/latest/configuration/#email_config)).

@@ -48,6 +48,11 @@ spec:
                 matchers: ['alertname="Watchdog"']
               - receiver: discard
                 matchers: ['alertname="InfoInhibitor"']
+              # Keep generic quota-ratio alerts visible in Grafana, but never
+              # email them. They can fire on short scrape bursts without host
+              # CPU pressure and are not an application-availability signal.
+              - receiver: discard
+                matchers: ['alertname="CPUThrottlingHigh"']
               - receiver: discard
                 matchers: ['namespace=~"disease-prediction|disease-prediction-dev"', 'severity!="critical"']
               - receiver: discard
