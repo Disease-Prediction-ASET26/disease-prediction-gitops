@@ -238,6 +238,13 @@ alloy:
           stage.regex {
             expression = `\[(?P<nginx_error_level>emerg|alert|crit|error|warn|notice|info|debug)\]`
           }
+          // Classify validated access records from extracted fields before the
+          // original Nginx line is replaced. The later 5xx matcher upgrades
+          // these to error; expected 4xx responses remain informational.
+          stage.template {
+            source   = "level"
+            template = `{{ "{{" }} if and .safe_method .safe_status .safe_frontend_route {{ "}}" }}info{{ "{{" }} end {{ "}}" }}`
+          }
           // Helm renders Alloy's Go template delimiters in this ConfigMap.
           stage.template {
             source   = "safe_frontend_line"
