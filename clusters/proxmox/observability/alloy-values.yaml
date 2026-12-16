@@ -114,7 +114,7 @@ alloy:
             `delete_key(attributes, "http.request.method") where attributes["http.request.method"] != nil and not IsMatch(attributes["http.request.method"], "^(GET|POST|PUT|PATCH|DELETE|HEAD|OPTIONS|OTHER)$")`,
             `delete_key(attributes, "http.status_code") where attributes["http.status_code"] != nil and not IsMatch(attributes["http.status_code"], "^[1-5][0-9][0-9]$")`,
             `delete_key(attributes, "http.response.status_code") where attributes["http.response.status_code"] != nil and not IsMatch(attributes["http.response.status_code"], "^[1-5][0-9][0-9]$")`,
-            `delete_key(attributes, "http.route") where attributes["http.route"] != nil and not IsMatch(attributes["http.route"], "^(/predict|/predict/followup|/map-symptoms|/red-flags/check|/diseases/[{]name[}]|/api/me|/api/me/consents|/api/invitations/lookup|/api/me/invitation|/api/doctor/reports|/api/doctor/reports/[{]reportId[}]|/api/doctor/reports/[{]reportId[}]/review|/api/admin/invitations|/api/admin/invitations/[{]invitationId[}]/resend|/api/admin/invitations/[{]invitationId[}]/revoke|/api/admin/users|/api/admin/users/[{]userId[}]/deactivate|/api/admin/users/[{]userId[}]/reactivate|/api/admin/doctors/[{]userId[}]/verify|/api/admin/audit-events|/api/admin/overview|/api/assessments|/api/assessments/followup|/api/assessments/[{]assessmentId[}]/report/send|/api/assessments/[{]assessmentId[}]|unmatched)$")`,
+            `delete_key(attributes, "http.route") where attributes["http.route"] != nil and not IsMatch(attributes["http.route"], "^(/predict|/predict/followup|/map-symptoms|/red-flags/check|/diseases/[{]name[}]|/api/me|/api/telemetry/client-errors|/api/me/consents|/api/invitations/lookup|/api/me/invitation|/api/doctor/reports|/api/doctor/reports/[{]reportId[}]|/api/doctor/reports/[{]reportId[}]/review|/api/admin/invitations|/api/admin/invitations/[{]invitationId[}]/resend|/api/admin/invitations/[{]invitationId[}]/revoke|/api/admin/users|/api/admin/users/[{]userId[}]/deactivate|/api/admin/users/[{]userId[}]/reactivate|/api/admin/doctors/[{]userId[}]/verify|/api/admin/audit-events|/api/admin/overview|/api/assessments|/api/assessments/followup|/api/assessments/[{]assessmentId[}]/report/send|/api/assessments/[{]assessmentId[}]|unmatched)$")`,
             `delete_key(attributes, "enduser.pseudo.id") where attributes["enduser.pseudo.id"] != nil and not IsMatch(attributes["enduser.pseudo.id"], "^usr_[0-9a-f]{32}$")`,
             `delete_key(attributes, "exception.type") where attributes["exception.type"] != nil and not IsMatch(attributes["exception.type"], "^[A-Za-z_$][A-Za-z0-9_$.]{0,127}$")`,
             `delete_key(attributes, "exception.location") where attributes["exception.location"] != nil and not IsMatch(attributes["exception.location"], "^(external|[A-Za-z0-9_-][A-Za-z0-9_./-]{0,159}:[0-9]{1,6})$")`,
@@ -123,7 +123,7 @@ alloy:
             `set(status.message, "")`,
             `set(trace_state, "")`,
             `set(links, nil)`,
-            `set(name, "operation") where not IsMatch(name, "^(assessment[.]profile[.]lookup|assessment[.]persistence[.](create|read|update|list)|assessment[.]report[.]send|parsing|extraction|negation|linking|classification|enrichment|operation|GET request|POST request|PUT request|PATCH request|DELETE request|HEAD request|OPTIONS request|POST /predict|POST /predict/followup|POST /map-symptoms|POST /red-flags/check|GET /diseases/[{]name[}]|GET unmatched|POST unmatched|OTHER unmatched|(GET|POST|PUT|PATCH|DELETE|HEAD|OPTIONS) (/api/me|/api/me/consents|/api/invitations/lookup|/api/me/invitation|/api/doctor/reports|/api/doctor/reports/\\{reportId\\}|/api/doctor/reports/\\{reportId\\}/review|/api/admin/invitations|/api/admin/invitations/\\{invitationId\\}/resend|/api/admin/invitations/\\{invitationId\\}/revoke|/api/admin/users|/api/admin/users/\\{userId\\}/deactivate|/api/admin/users/\\{userId\\}/reactivate|/api/admin/doctors/\\{userId\\}/verify|/api/admin/audit-events|/api/admin/overview|/api/assessments|/api/assessments/followup|/api/assessments/\\{assessmentId\\}/report/send|/api/assessments/\\{assessmentId\\}))$")`,
+            `set(name, "operation") where not IsMatch(name, "^(assessment[.]profile[.]lookup|assessment[.]persistence[.](create|read|update|list)|assessment[.]report[.]send|parsing|extraction|negation|linking|classification|enrichment|operation|GET request|POST request|PUT request|PATCH request|DELETE request|HEAD request|OPTIONS request|POST /predict|POST /predict/followup|POST /map-symptoms|POST /red-flags/check|GET /diseases/[{]name[}]|GET unmatched|POST unmatched|OTHER unmatched|(GET|POST|PUT|PATCH|DELETE|HEAD|OPTIONS) (/api/me|/api/telemetry/client-errors|/api/me/consents|/api/invitations/lookup|/api/me/invitation|/api/doctor/reports|/api/doctor/reports/\\{reportId\\}|/api/doctor/reports/\\{reportId\\}/review|/api/admin/invitations|/api/admin/invitations/\\{invitationId\\}/resend|/api/admin/invitations/\\{invitationId\\}/revoke|/api/admin/users|/api/admin/users/\\{userId\\}/deactivate|/api/admin/users/\\{userId\\}/reactivate|/api/admin/doctors/\\{userId\\}/verify|/api/admin/audit-events|/api/admin/overview|/api/assessments|/api/assessments/followup|/api/assessments/\\{assessmentId\\}/report/send|/api/assessments/\\{assessmentId\\}))$")`,
           ]
         }
         trace_statements {
@@ -203,6 +203,12 @@ alloy:
 
         // Remove optional console colors before strict line matching.
         stage.decolorize {}
+        // The Kubernetes source leaves a line ending on each entry. Capture
+        // and remove only that suffix so strict access patterns match.
+        stage.replace {
+          expression = `(\r?\n)$`
+          replace    = ""
+        }
         stage.drop {
           expression          = `^\s*$`
           drop_counter_reason = "empty_line"

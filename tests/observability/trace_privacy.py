@@ -150,6 +150,8 @@ def main():
                     ("ai_handled_5xx", "disease-prediction-ai", "development", "/predict"),
                     ("be_production", "disease-prediction-be", "production",
                      "/api/assessments/{assessmentId}"),
+                    ("be_client_errors", "disease-prediction-be", "production",
+                     "/api/telemetry/client-errors"),
                     ("unknown_values", CANARY + "-service", CANARY + "-environment",
                      "/predict"),
                     ("missing_resource", None, None, "/predict"),
@@ -191,7 +193,8 @@ def main():
                             attribute("http.request.method", "POST"),
                             attribute(
                                 "http.status_code",
-                                "500" if case in {"be_production", "ai_handled_5xx"} else "200",
+                                "500" if case in {"be_production", "ai_handled_5xx"}
+                                else "204" if case == "be_client_errors" else "200",
                             ),
                             attribute(
                                 "http.response.status_code",
@@ -372,6 +375,8 @@ def main():
                         "http.status_code": {
                             "stringValue": "500"
                             if case in {"be_production", "ai_handled_5xx"}
+                            else "204"
+                            if case == "be_client_errors"
                             else "200"
                         },
                         "http.response.status_code": {

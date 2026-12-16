@@ -10,12 +10,15 @@ import math
 import pathlib
 import re
 import shlex
+import socket
 import subprocess
+import threading
 import tempfile
 import time
 import urllib.error
 import urllib.request
 import uuid
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 ROOT = pathlib.Path(__file__).resolve().parents[2]
 CANARIES = (
@@ -32,7 +35,8 @@ CANARIES = (
     "diagnosis-canary", "condition-canary", "medical-history-canary",
     "medication-canary", "allergy-canary", "clinical-note-canary",
     "raw-user-id-canary", "patient-id-canary", "enduser-id-canary",
-    "private-canary-detail",
+    "private-canary-detail", "client-event-body-canary", "UnapprovedError",
+    "react_uncaught_custom", "PRIVATE",
     "nested-diagnosis-canary", "nested-history-canary", "symptom-array-canary",
     "multiword-symptom-canary", "multiword-name-first-canary",
     "multiword-name-last-canary", "multiword-clinical-tail-canary",
@@ -46,11 +50,17 @@ SPAN_ID = "0123456789abcdef"
 DEV_PREFIX = '192.0.2.10 - - [14/Dec/2026:12:34:56 +0000] '
 PROBE = '"GET /index.html HTTP/1.1" 200 123 "kube-probe/1.33"'
 SPRING_BOOT_PREFIX = (
-    "2026-12-15T12:34:56.789Z {level} 123 --- "
-    "[disease-prediction-be] [http-nio-8080-exec-1] "
+    "2026-12-15T12:34:56.789+02:00 {level} 123 --- "
+    "disease-prediction-be[http-nio-8080-exec-1] "
     f"[trace_id={TRACE_ID} span_id={SPAN_ID} "
     "actor_id=usr_0123456789abcdef0123456789abcdef] "
-    "com.diseaseprediction.service.AssessmentService : "
+    "c.d.o.request_completion : "
+)
+SPRING_BOOT_FAILURE_PREFIX = SPRING_BOOT_PREFIX.replace(
+    "c.d.o.request_completion", "c.d.o.request_failure"
+)
+SPRING_BOOT_STARTUP_PREFIX = SPRING_BOOT_PREFIX.replace(
+    "c.d.o.request_completion", "o.s.b.SpringApplication"
 )
 
 
@@ -170,7 +180,7 @@ def test_cases(cluster):
                 ("GET", "503"), None),
             "probe_with_query": ("frontend", DEV_PREFIX +
                 '"GET /index.html?query-canary HTTP/1.1" 200 123 "kube-probe/1.33"',
-                ("[unrecognized frontend access record]",), None),
+                ("GET", "route=/unmatched", "status=200"), None),
             "frontend_access": ("frontend", '192.0.2.10 - patient-canary '
                 '[14/Dec/2026:12:34:56 +0000] '
                 '"POST /reports/:assessmentId HTTP/1.1" 500 123 '
@@ -197,6 +207,15 @@ def test_cases(cluster):
                 "frontend", '- - - [16/Dec/2026:12:34:56 +0000] '
                 '"GET / HTTP/1.1" 404 123 "-" "browser" "-"',
                 ("GET", "route=/", "status=404"), None),
+            "frontend_source_client_errors_endpoint": (
+                "frontend", '- - - [16/Dec/2026:12:34:56 +0000] '
+                f'"POST /api/telemetry/client-errors HTTP/1.1" 204 0 '
+                f'request_time_s=0.006 trace_id={TRACE_ID} trace_sampled=true "-" '
+                'upstream_status=204 upstream_time_s=0.005',
+                ("POST", "route=/api/telemetry/client-errors", "status=204",
+                 "request_time_s=0.006", f"trace_id={TRACE_ID}",
+                 "trace_sampled=true", "upstream_status=204", "upstream_time_s=0.005"),
+                None),
             "frontend_report_route": ("frontend", DEV_PREFIX +
                 '"GET /reports/:assessmentId HTTP/1.1" 200 123 "-" "browser" "-"',
                 ("GET", "200"), None),
@@ -220,6 +239,14 @@ def test_cases(cluster):
                 '"GET /api/me HTTP/1.1" 502 0 request_time_s=0.0123 '
                 f'trace_id={TRACE_ID} trace_sampled=true "-" upstream_status=502 upstream_time_s=0.0095',
                 ("GET", "route=/api/me", "status=502", "request_time_s=0.0123",
+                 f"trace_id={TRACE_ID}", "trace_sampled=true", "upstream_status=502",
+                 "upstream_time_s=0.0095"), None),
+            "frontend_source_unmatched_route": (
+                "frontend", '- - - [14/Dec/2026:12:34:56 +0000] '
+                '"GET /private/patient-canary?query-canary HTTP/1.1" 502 0 '
+                f'request_time_s=0.0123 trace_id={TRACE_ID} trace_sampled=true '
+                '"-" upstream_status=502 upstream_time_s=0.0095',
+                ("GET", "route=/unmatched", "status=502", "request_time_s=0.0123",
                  f"trace_id={TRACE_ID}", "trace_sampled=true", "upstream_status=502",
                  "upstream_time_s=0.0095"), None),
             "frontend_source_unsampled_trace_access": (
@@ -263,34 +290,69 @@ def test_cases(cluster):
                 ("[unrecognized frontend access record]",), None),
             "unmatched_format": ("backend", 'WARN unmatched log text="fever-canary" '
                 'trace_id=' + TRACE_ID, ("WARN", TRACE_ID), None),
-            # Spring Boot 4.1.2's default Logback console pattern uses an
-            # ISO timestamp, padded level, PID, separator, bracketed app and
-            # thread, then the configured correlation field from
-            # disease-prediction-be/src/main/resources/application.properties.
+            # Spring Boot 4.1.2 writes application[thread] after the PID and
+            # separator, then the configured correlation field and logger.
             "spring_boot_warn": ("backend", SPRING_BOOT_PREFIX.format(level=" WARN") +
                 'assessment failed text="fever-canary" email="alice-canary@example.invalid" '
                 'user_id="550e8400-e29b-41d4-a716-446655440000"',
                 ("WARN", TRACE_ID, SPAN_ID, "unclassified application event",
-                 "actor_id=usr_0123456789abcdef0123456789abcdef"), None),
+                 "actor_id=usr_0123456789abcdef0123456789abcdef",
+                 "logger=c.d.o.request_completion"), None),
             "spring_boot_error": ("backend", SPRING_BOOT_PREFIX.format(level="ERROR") +
                 'prediction failed text="fever-canary" patient_id=patient-canary',
                 ("ERROR", TRACE_ID, SPAN_ID, "unclassified application event",
-                 "actor_id=usr_0123456789abcdef0123456789abcdef"), None),
+                 "actor_id=usr_0123456789abcdef0123456789abcdef",
+                 "logger=c.d.o.request_completion"), None),
+            "backend_spring_startup": (
+                "backend", SPRING_BOOT_STARTUP_PREFIX.format(level=" INFO") +
+                "Started DiseasePredictionBeApplication in 1.234 seconds",
+                ("INFO", TRACE_ID, SPAN_ID, "unclassified application event",
+                 "actor_id=usr_0123456789abcdef0123456789abcdef",
+                 "logger=o.s.b.SpringApplication"), None),
             "backend_request_completion_4xx": (
                 "backend", SPRING_BOOT_PREFIX.format(level=" INFO") +
                 "Request completed method=GET route=/api/assessments/{assessmentId} "
                 "status=404 duration_ms=17",
                 ("Request completed", "method=GET", "route=/api/assessments/{assessmentId}",
                  "status=404", "duration_ms=17", TRACE_ID, SPAN_ID,
-                 "actor_id=usr_0123456789abcdef0123456789abcdef"), None),
+                 "actor_id=usr_0123456789abcdef0123456789abcdef",
+                 "logger=c.d.o.request_completion"), None),
             "backend_request_completion_5xx": (
                 "backend", SPRING_BOOT_PREFIX.format(level="ERROR") +
                 "Request completed method=POST "
-                "route=/api/assessments/{assessmentId}/report/send status=503 duration_ms=91",
+                "route=/api/assessments/{assessmentId}/report/send status=503 duration_ms=91 "
+                "error_category=handled_server_error",
                 ("Request completed", "method=POST",
                  "route=/api/assessments/{assessmentId}/report/send", "status=503",
-                 "duration_ms=91", TRACE_ID, SPAN_ID,
-                 "actor_id=usr_0123456789abcdef0123456789abcdef"), None),
+                 "duration_ms=91", "error_category=handled_server_error", TRACE_ID, SPAN_ID,
+                 "actor_id=usr_0123456789abcdef0123456789abcdef",
+                 "logger=c.d.o.request_completion"), None),
+            "backend_request_completion_exception": (
+                "backend", SPRING_BOOT_PREFIX.format(level="ERROR") +
+                "Request completed method=POST route=/api/assessments/{assessmentId} "
+                "status=500 duration_ms=91 error_category=request_exception "
+                "error_type=IllegalStateException "
+                "error_location=com.diseaseprediction.service.AssessmentService:42 "
+                'exception_message="private-canary-detail" '
+                'stack_trace="at com.diseaseprediction.service.AssessmentService(Alice Example:42)"',
+                ("Request completed", "method=POST", "route=/api/assessments/{assessmentId}",
+                 "status=500", "duration_ms=91", "error_category=request_exception",
+                 "error_type=IllegalStateException",
+                 "error_location=com.diseaseprediction.service.AssessmentService:42",
+                 TRACE_ID, SPAN_ID,
+                 "actor_id=usr_0123456789abcdef0123456789abcdef",
+                 "logger=c.d.o.request_completion"), None),
+            "backend_request_completion_invalid_exception_details": (
+                "backend", SPRING_BOOT_PREFIX.format(level="ERROR") +
+                "Request completed method=POST route=/api/assessments/{assessmentId} "
+                'status=500 duration_ms=92 error_category=request_exception '
+                'error_type="Alice Example" '
+                "error_location=/app/private/Alice/AssessmentService.java:42",
+                ("Request completed", "method=POST", "route=/api/assessments/{assessmentId}",
+                 "status=500", "duration_ms=92", "error_category=request_exception",
+                 TRACE_ID, SPAN_ID,
+                 "actor_id=usr_0123456789abcdef0123456789abcdef",
+                 "logger=c.d.o.request_completion"), None),
             "backend_request_completion_unstructured_name_medical": (
                 "backend", SPRING_BOOT_PREFIX.format(level=" INFO") +
                 "Request completed method=POST route=/api/assessments/{assessmentId} "
@@ -307,11 +369,12 @@ def test_cases(cluster):
                  "duration_ms=21", TRACE_ID, SPAN_ID,
                  "actor_id=usr_0123456789abcdef0123456789abcdef"), None),
             "backend_bounded_exception": (
-                "backend", SPRING_BOOT_PREFIX.format(level="ERROR") +
+                "backend", SPRING_BOOT_FAILURE_PREFIX.format(level="ERROR") +
                 "Request failed type=IllegalStateException "
                 "location=com.diseaseprediction.AssessmentService:42",
                 ("Request failed", "IllegalStateException",
-                 "com.diseaseprediction.AssessmentService:42", TRACE_ID, SPAN_ID), None),
+                 "com.diseaseprediction.AssessmentService:42", TRACE_ID, SPAN_ID,
+                 "logger=c.d.o.request_failure"), None),
             "backend_absolute_exception_path": (
                 "backend", SPRING_BOOT_PREFIX.format(level="ERROR") +
                 "Request failed type=IllegalStateException "
@@ -323,6 +386,51 @@ def test_cases(cluster):
                 "outcome=ALLOW type=IllegalStateException "
                 "location=/app/private/Alice/AccessAuditAspect.java:64",
                 ("Access audit event failed", "IllegalStateException", TRACE_ID, SPAN_ID,
+                 "actor_id=usr_0123456789abcdef0123456789abcdef"), None),
+            "backend_mop_followup_validated": (
+                "backend", SPRING_BOOT_PREFIX.format(level=" INFO") +
+                "MOP assessment.followup validated: from=IN_PROGRESS to=COMPLETED rounds=3 "
+                "symptoms=fever-canary patient_name=Alice Example",
+                ("MOP assessment.followup validated", "from=IN_PROGRESS", "to=COMPLETED",
+                 "rounds=3", TRACE_ID, SPAN_ID,
+                 "actor_id=usr_0123456789abcdef0123456789abcdef"), None),
+            "backend_mop_followup_violation_before": (
+                "backend", SPRING_BOOT_PREFIX.format(level=" WARN") +
+                "MOP assessment.followup violation: operation=RECORD_ANSWER from=COMPLETED "
+                "symptoms=fever-canary patient_name=Alice Example",
+                ("MOP assessment.followup violation", "operation=RECORD_ANSWER",
+                 "from=COMPLETED", TRACE_ID, SPAN_ID,
+                 "actor_id=usr_0123456789abcdef0123456789abcdef"), None),
+            "backend_mop_followup_violation_after": (
+                "backend", SPRING_BOOT_PREFIX.format(level=" WARN") +
+                "MOP assessment.followup violation: expected=IN_PROGRESS actual=COMPLETED "
+                "expectedRounds=2 actualRounds=1 symptoms=fever-canary",
+                ("MOP assessment.followup violation", "expected=IN_PROGRESS",
+                 "actual=COMPLETED", "expectedRounds=2", "actualRounds=1",
+                 TRACE_ID, SPAN_ID), None),
+            "backend_mop_report_validated": (
+                "backend", SPRING_BOOT_PREFIX.format(level=" INFO") +
+                "MOP report.lifecycle validated: operation=REVIEW from=OPENED to=REVIEWED "
+                "clinical_note=private-canary-detail",
+                ("MOP report.lifecycle validated", "operation=REVIEW", "from=OPENED",
+                 "to=REVIEWED", TRACE_ID, SPAN_ID), None),
+            "backend_mop_report_violation": (
+                "backend", SPRING_BOOT_PREFIX.format(level=" WARN") +
+                "MOP report.lifecycle violation: operation=SEND from=REVIEWED "
+                "expected=DRAFT actual=REVIEWED patient_name=Alice Example",
+                ("MOP report.lifecycle violation", "operation=SEND", "from=REVIEWED",
+                 "expected=DRAFT", "actual=REVIEWED", TRACE_ID, SPAN_ID), None),
+            "backend_identity_provider_refused": (
+                "backend", SPRING_BOOT_PREFIX.format(level=" WARN") +
+                "Request refused category=identity-unavailable "
+                "exception_type=IdentityProviderUnavailableException "
+                "patient_name=Alice Example symptoms=fever-canary",
+                ("Request refused category=identity-unavailable",
+                 "exception_type=IdentityProviderUnavailableException", TRACE_ID, SPAN_ID), None),
+            "backend_access_denied": (
+                "backend", SPRING_BOOT_PREFIX.format(level=" INFO") +
+                "Access denied: READ ASSESSMENT (not-owner) patient_name=Alice Example",
+                ("Access denied action=READ", "resource=ASSESSMENT", TRACE_ID, SPAN_ID,
                  "actor_id=usr_0123456789abcdef0123456789abcdef"), None),
             "frontend_error": ("frontend", '2026/12/14 [error] open() "/private-path-canary" '
                 'failed, client: 192.0.2.10, request: "GET /private-path-canary?query-canary '
@@ -475,7 +583,7 @@ def extra_cases(cluster):
     completion = "Request completed" if cluster == "oracle" else "INFO: request completed"
     completion_label = "Request completed" if cluster == "oracle" else "request completed"
     raw_boundary = 'text="' + ("x" * (8192 - len('text=""'))) + '"'
-    return {
+    cases = {
         "personal_fields_json": (
             app,
             f'{{"route":"{json_route}","method":"GET","status":200,'
@@ -582,6 +690,70 @@ def extra_cases(cluster):
         # Redacting many short email addresses expands the line beyond 3 KiB.
         "size_expanded": (app, "a@b.co " * 1000, (), "line_too_large_after_redaction"),
     }
+    if cluster == "oracle":
+        cases["backend_client_errors_endpoint"] = (
+            "backend",
+            SPRING_BOOT_PREFIX.format(level=" INFO") +
+            "Request completed method=POST route=/api/telemetry/client-errors "
+            "status=204 duration_ms=8 kind=client_error error_type=TypeError "
+            "route_group=assessment body=client-event-body-canary",
+            ("Request completed", "method=POST", "route=/api/telemetry/client-errors",
+             "status=204", "duration_ms=8", TRACE_ID, SPAN_ID,
+             "actor_id=usr_0123456789abcdef0123456789abcdef",
+             "logger=c.d.o.request_completion"),
+            None,
+        )
+        client_error_prefix = SPRING_BOOT_PREFIX.replace(
+            "c.d.o.request_completion", "c.d.o.client_error"
+        )
+        cases["backend_client_error_event"] = (
+            "backend",
+            client_error_prefix.format(level=" ERROR") +
+            "Client error observed kind=react_uncaught error_type=TypeError "
+            "route_group=PATIENT actor_id=usr_0123456789abcdef0123456789abcdef "
+            "body=client-event-body-canary",
+            ("Client error observed", "route=/api/telemetry/client-errors",
+             "kind=react_uncaught", "error_type=TypeError", "route_group=PATIENT",
+             TRACE_ID, SPAN_ID, "actor_id=usr_0123456789abcdef0123456789abcdef",
+             "logger=c.d.o.client_error"),
+            None,
+        )
+        unknown_actor_prefix = client_error_prefix.replace(
+            "actor_id=usr_0123456789abcdef0123456789abcdef]", "actor_id=unknown]"
+        )
+        cases["backend_client_error_invalid_type"] = (
+            "backend",
+            client_error_prefix.format(level=" WARN") +
+            "Client error observed kind=react_caught error_type=UnapprovedError "
+            "route_group=DOCTOR actor_id=usr_0123456789abcdef0123456789abcdef",
+            ("Client error observed", "route=/api/telemetry/client-errors",
+             "kind=react_caught", "route_group=DOCTOR", TRACE_ID, SPAN_ID,
+             "actor_id=usr_0123456789abcdef0123456789abcdef",
+             "logger=c.d.o.client_error"),
+            None,
+        )
+        cases["backend_client_error_invalid_kind_route"] = (
+            "backend",
+            client_error_prefix.format(level=" INFO") +
+            "Client error observed kind=react_uncaught_custom error_type=TypeError "
+            "route_group=PRIVATE actor_id=usr_0123456789abcdef0123456789abcdef",
+            ("Client error observed", "route=/api/telemetry/client-errors",
+             "error_type=TypeError", TRACE_ID, SPAN_ID,
+             "actor_id=usr_0123456789abcdef0123456789abcdef",
+             "logger=c.d.o.client_error"),
+            None,
+        )
+        cases["backend_client_error_unknown_actor"] = (
+            "backend",
+            unknown_actor_prefix.format(level=" INFO") +
+            "Client error observed kind=react_recoverable error_type=UNKNOWN "
+            "route_group=UNKNOWN",
+            ("Client error observed", "route=/api/telemetry/client-errors",
+             "kind=react_recoverable", "error_type=UNKNOWN", "route_group=UNKNOWN",
+             TRACE_ID, SPAN_ID, "actor_id=unknown", "logger=c.d.o.client_error"),
+            None,
+        )
+    return cases
 
 
 def echo_entries(log):
@@ -594,6 +766,204 @@ def echo_entries(log):
         if component.startswith("loki.echo."):
             entries.setdefault(component.removeprefix("loki.echo."), []).append(parts.get("entry", ""))
     return entries
+
+
+def test_kubernetes_source_normalization(cluster, pipeline, image):
+    if cluster == "oracle":
+        access = test_cases(cluster)["frontend_source_trace_access"][1]
+        records = [access, test_cases(cluster)["probe_nginx_unsampled_trace_format"][1]]
+        expected_fields = (
+            "route=/api/me", "request_time_s=0.0123",
+            f"trace_id={TRACE_ID}", "trace_sampled=true",
+        )
+    else:
+        records = [test_cases(cluster)["ai_exception"][1]]
+        expected_fields = ("ASGI operation failed", "RuntimeError", "api.py:123")
+    payload = "".join(
+        f"2026-12-16T12:34:{56 + index:02d}.000000000Z {record}\n"
+        for index, record in enumerate(records)
+    ).encode()
+    api_log_requests = []
+    stream_open = threading.Event()
+    marker = 'loki.process "application_logs" {'
+    if pipeline.count(marker) != 1:
+        raise RuntimeError(f"{cluster}: cannot locate unique rendered processing pipeline")
+    process = pipeline.replace(marker, 'loki.process "kubernetes_source" {', 1)
+    process = re.sub(
+        r"forward_to = \[[^]]+\]",
+        "forward_to = [loki.echo.kubernetes_source.receiver]",
+        process,
+        count=1,
+    )
+
+    class KubernetesAPIHandler(BaseHTTPRequestHandler):
+        def do_GET(self):
+            path = self.path.split("?", 1)[0]
+            if path == "/version":
+                response = b'{"major":"1","minor":"33","gitVersion":"v1.33.0"}'
+                content_type = "application/json"
+            elif path.endswith("/log"):
+                api_log_requests.append(True)
+                response = payload
+                content_type = "text/plain"
+            else:
+                response = b'{"kind":"Status","apiVersion":"v1","status":"Success"}'
+                content_type = "application/json"
+            self.send_response(200)
+            self.send_header("Content-Type", content_type)
+            self.send_header("Content-Length", str(len(response)))
+            self.end_headers()
+            self.wfile.write(response)
+            self.wfile.flush()
+            if path.endswith("/log"):
+                # Keep the watch open so the source cannot reconnect and replay
+                # the same synthetic entries while the assertions run.
+                stream_open.wait(20)
+
+        def log_message(self, _format, *_args):
+            pass
+
+    api_server = ThreadingHTTPServer(("127.0.0.1", 0), KubernetesAPIHandler)
+    api_thread = threading.Thread(target=api_server.serve_forever, daemon=True)
+    api_thread.start()
+    with socket.socket() as listener:
+        listener.bind(("127.0.0.1", 0))
+        metrics_port = listener.getsockname()[1]
+
+    components = [
+        process,
+        'loki.echo "kubernetes_source" {}',
+        f'''loki.source.kubernetes "synthetic" {{
+  targets = [{{
+    "__meta_kubernetes_namespace" = "synthetic",
+    "__meta_kubernetes_pod_name" = "synthetic-frontend",
+    "__meta_kubernetes_pod_container_name" = "frontend",
+    "__meta_kubernetes_pod_uid" = "0123456789abcdef0123456789abcdef",
+    "namespace" = "synthetic",
+    "app" = "frontend",
+    "container" = "frontend",
+  }}]
+  client {{
+    api_server = "http://127.0.0.1:{api_server.server_address[1]}"
+  }}
+  forward_to = [loki.process.kubernetes_source.receiver]
+}}''',
+    ]
+    name = f"log-kubernetes-source-{cluster}-{uuid.uuid4().hex[:8]}"
+
+    def metric_samples(metrics, name, expected_labels):
+        values = []
+        for sample in metrics.splitlines():
+            if not sample.startswith(name + "{"):
+                continue
+            label_text = re.search(r"\{([^}]*)\}", sample)
+            labels = dict(re.findall(
+                r'([A-Za-z_][A-Za-z0-9_]*)="([^"]*)"',
+                label_text.group(1) if label_text else "",
+            ))
+            if all(labels.get(key) == value for key, value in expected_labels.items()):
+                values.append(float(sample.rsplit(" ", 1)[1]))
+        return values
+
+    try:
+        with tempfile.TemporaryDirectory(prefix="log-kubernetes-source-") as temp:
+            directory = pathlib.Path(temp)
+            directory.chmod(0o755)
+            config = directory / "config.alloy"
+            config.write_text("\n".join(components))
+            config.chmod(0o644)
+            command(
+                "docker", "run", "--rm", "-d", "--name", name,
+                "--network=host", "--memory=256m", "--cpus=1", "--read-only",
+                "--tmpfs", "/tmp:rw,noexec,nosuid,size=64m",
+                "-v", f"{directory}:/fixtures:ro", image,
+                "run", "/fixtures/config.alloy",
+                f"--server.http.listen-addr=127.0.0.1:{metrics_port}",
+                "--storage.path=/tmp/alloy",
+            )
+            entries, metrics, ready = {}, "", False
+            deadline = time.monotonic() + 15
+            while time.monotonic() < deadline:
+                try:
+                    with urllib.request.urlopen(
+                        f"http://127.0.0.1:{metrics_port}/-/ready", timeout=1
+                    ) as response:
+                        ready = response.status == 200
+                    with urllib.request.urlopen(
+                        f"http://127.0.0.1:{metrics_port}/metrics", timeout=1
+                    ) as response:
+                        metrics = response.read().decode()
+                except (OSError, urllib.error.URLError):
+                    pass
+                result = command("docker", "logs", name, check=False)
+                entries = echo_entries(result.stdout + result.stderr)
+                replayed = bool(entries.get("kubernetes_source"))
+                expected_drop_metric = (
+                    cluster != "oracle" or "frontend_successful_probe" in metrics
+                )
+                if ready and replayed and expected_drop_metric:
+                    break
+                time.sleep(0.25)
+
+            component_id = "loki.process.kubernetes_source"
+            probe_drops = metric_samples(
+                metrics,
+                "loki_process_dropped_lines_total",
+                {"component_id": component_id, "reason": "frontend_successful_probe"},
+            )
+            histogram_labels = {
+                "component_id": component_id,
+                "namespace": "synthetic",
+                "app": "frontend",
+                "route": "/api/me",
+            }
+            histogram_counts = metric_samples(
+                metrics,
+                "loki_process_custom_frontend_request_duration_seconds_count",
+                histogram_labels,
+            )
+            histogram_sums = metric_samples(
+                metrics,
+                "loki_process_custom_frontend_request_duration_seconds_sum",
+                histogram_labels,
+            )
+            emitted = entries.get("kubernetes_source", [])
+            errors = []
+            if not ready:
+                errors.append("Alloy did not become ready")
+            if len(api_log_requests) != 1:
+                errors.append(f"mock API received {len(api_log_requests)} pod-log requests")
+            if len(emitted) != 1:
+                errors.append(f"expected one sanitized entry, observed {len(emitted)}")
+            elif not all(value in emitted[0] for value in expected_fields):
+                errors.append("Kubernetes line ending blocked safe field extraction")
+            if any(canary in line for line in emitted for canary in CANARIES):
+                errors.append("a synthetic sensitive canary survived Kubernetes-source processing")
+            if cluster == "oracle":
+                if any("route=/index.html" in line for line in emitted):
+                    errors.append("successful Kubernetes probe was forwarded")
+                if sum(probe_drops) != 1:
+                    errors.append(f"successful probe drop count was {sum(probe_drops)}")
+                if sum(histogram_counts) != 1:
+                    errors.append(f"frontend histogram count was {sum(histogram_counts)}")
+                if (len(histogram_sums) != 1
+                        or not math.isclose(histogram_sums[0], 0.0123, rel_tol=0, abs_tol=1e-12)):
+                    errors.append("frontend histogram did not record the validated request duration")
+            if errors:
+                raise RuntimeError(f"{cluster}: " + "; ".join(errors))
+            if cluster == "oracle":
+                print(
+                    "oracle: Kubernetes-source newline, probe-drop, and histogram "
+                    "checks passed"
+                )
+            else:
+                print("proxmox: Kubernetes-source newline and exception-field checks passed")
+    finally:
+        stream_open.set()
+        command("docker", "rm", "-f", name, check=False)
+        api_server.shutdown()
+        api_server.server_close()
+        api_thread.join(timeout=1)
 
 
 def echo_structured_metadata(log):
@@ -638,8 +1008,16 @@ def expected_log_levels(cluster):
             "unmatched_format": "WARN",
             "spring_boot_warn": "WARN",
             "spring_boot_error": "ERROR",
+            "backend_spring_startup": "INFO",
             "backend_request_completion_4xx": "INFO",
+            "backend_client_errors_endpoint": "INFO",
+            "backend_client_error_event": "ERROR",
+            "backend_client_error_invalid_type": "WARN",
+            "backend_client_error_invalid_kind_route": "INFO",
+            "backend_client_error_unknown_actor": "INFO",
             "backend_request_completion_5xx": "ERROR",
+            "backend_request_completion_exception": "ERROR",
+            "backend_request_completion_invalid_exception_details": "ERROR",
             "backend_request_completion_unstructured_name_medical": "INFO",
             "backend_unclassified_safe_context": "WARN",
             "backend_bounded_exception": "ERROR",
@@ -647,16 +1025,26 @@ def expected_log_levels(cluster):
             "backend_absolute_audit_path": "WARN",
             "backend_audit": "WARN",
             "backend_exception": "ERROR",
+            "backend_mop_followup_validated": "INFO",
+            "backend_mop_followup_violation_before": "WARN",
+            "backend_mop_followup_violation_after": "WARN",
+            "backend_mop_report_validated": "INFO",
+            "backend_mop_report_violation": "WARN",
+            "backend_identity_provider_refused": "WARN",
+            "backend_access_denied": "INFO",
             "frontend_access": "error",
             "frontend_access_success": "info",
             "frontend_source_root_success": "info",
             "frontend_browser_root_with_duration": "info",
             "frontend_source_client_error": "info",
+            "frontend_source_client_errors_endpoint": "info",
             "frontend_report_route": "info",
+            "probe_with_query": "info",
             "probe_failure": "error",
             "frontend_source_access": "error",
             "frontend_source_access_invalid_timings": "error",
             "frontend_source_trace_access": "error",
+            "frontend_source_unmatched_route": "error",
             "frontend_source_unsampled_trace_access": "error",
             "frontend_source_invalid_trace_sampled": "error",
             "frontend_source_invalid_trace": "error",
@@ -700,7 +1088,7 @@ def unclassified_log_level_cases(cluster):
             "frontend_missing_prefix", "frontend_broken_timestamp", "frontend_body",
             "frontend_credential", "probe_other_app", "size_pre_redaction_boundary",
             "size_post_redaction_boundary", "frontend_unrecognized_dynamic_route",
-            "probe_with_query", "personal_fields_json", "personal_fields_logfmt",
+            "personal_fields_json", "personal_fields_logfmt",
             "sensitive_json_array", "sensitive_clinical_object",
             "unquoted_multiword_sensitive", "unquoted_comma_multiword_sensitive",
             "complex_sensitive_array", "unknown_level_fallback",
@@ -716,7 +1104,9 @@ def expected_frontend_routes():
     return {
         "probe_failure": "/index.html",
         "frontend_access": "/reports/:assessmentId",
+        "probe_with_query": "/unmatched",
         "frontend_source_trace_access": "/api/me",
+        "frontend_source_unmatched_route": "/unmatched",
         "frontend_source_unsampled_trace_access": "/api/me",
         "frontend_source_invalid_trace_sampled": "/api/me",
         "frontend_source_invalid_trace": "/api/me",
@@ -724,6 +1114,7 @@ def expected_frontend_routes():
         "frontend_source_root_success": "/",
         "frontend_browser_root_with_duration": "/",
         "frontend_source_client_error": "/",
+        "frontend_source_client_errors_endpoint": "/api/telemetry/client-errors",
         "frontend_report_route": "/reports/:assessmentId",
         "frontend_source_access": "/reports/:assessmentId",
         "frontend_source_access_invalid_timings": "/reports/:assessmentId",
@@ -768,13 +1159,44 @@ def expected_safe_context(cluster):
                              "actor_id": actor},
         "spring_boot_error": {"trace_id": TRACE_ID, "span_id": SPAN_ID,
                               "actor_id": actor},
+        "backend_spring_startup": {
+            "trace_id": TRACE_ID, "span_id": SPAN_ID, "actor_id": actor,
+        },
         "backend_request_completion_4xx": {
             "route": "/api/assessments/{assessmentId}", "trace_id": TRACE_ID,
             "span_id": SPAN_ID, "actor_id": actor,
         },
+        "backend_client_errors_endpoint": {
+            "route": "/api/telemetry/client-errors", "trace_id": TRACE_ID,
+            "span_id": SPAN_ID, "actor_id": actor,
+        },
+        "backend_client_error_event": {
+            "route": "/api/telemetry/client-errors", "trace_id": TRACE_ID,
+            "span_id": SPAN_ID, "actor_id": actor,
+        },
+        "backend_client_error_invalid_type": {
+            "route": "/api/telemetry/client-errors", "trace_id": TRACE_ID,
+            "span_id": SPAN_ID, "actor_id": actor,
+        },
+        "backend_client_error_invalid_kind_route": {
+            "route": "/api/telemetry/client-errors", "trace_id": TRACE_ID,
+            "span_id": SPAN_ID, "actor_id": actor,
+        },
+        "backend_client_error_unknown_actor": {
+            "route": "/api/telemetry/client-errors", "trace_id": TRACE_ID,
+            "span_id": SPAN_ID,
+        },
         "backend_request_completion_5xx": {
             "route": "/api/assessments/{assessmentId}/report/send",
             "trace_id": TRACE_ID, "span_id": SPAN_ID, "actor_id": actor,
+        },
+        "backend_request_completion_exception": {
+            "route": "/api/assessments/{assessmentId}", "trace_id": TRACE_ID,
+            "span_id": SPAN_ID, "actor_id": actor,
+        },
+        "backend_request_completion_invalid_exception_details": {
+            "route": "/api/assessments/{assessmentId}", "trace_id": TRACE_ID,
+            "span_id": SPAN_ID, "actor_id": actor,
         },
         "backend_request_completion_unstructured_name_medical": {
             "route": "/api/assessments/{assessmentId}", "trace_id": TRACE_ID,
@@ -795,6 +1217,34 @@ def expected_safe_context(cluster):
                 "trace_id": TRACE_ID, "span_id": SPAN_ID, "actor_id": actor,
             },
         "backend_audit": {"trace_id": TRACE_ID, "span_id": SPAN_ID},
+        "backend_mop_followup_validated": {
+            "trace_id": TRACE_ID, "span_id": SPAN_ID,
+            "actor_id": actor,
+        },
+        "backend_mop_followup_violation_before": {
+            "trace_id": TRACE_ID, "span_id": SPAN_ID,
+            "actor_id": actor,
+        },
+        "backend_mop_followup_violation_after": {
+            "trace_id": TRACE_ID, "span_id": SPAN_ID,
+            "actor_id": actor,
+        },
+        "backend_mop_report_validated": {
+            "trace_id": TRACE_ID, "span_id": SPAN_ID,
+            "actor_id": actor,
+        },
+        "backend_mop_report_violation": {
+            "trace_id": TRACE_ID, "span_id": SPAN_ID,
+            "actor_id": actor,
+        },
+        "backend_identity_provider_refused": {
+            "trace_id": TRACE_ID, "span_id": SPAN_ID,
+            "actor_id": actor,
+        },
+        "backend_access_denied": {
+            "trace_id": TRACE_ID, "span_id": SPAN_ID,
+            "actor_id": actor,
+        },
         "personal_fields_json": {"route": "/api/me"},
         "sensitive_json_array": {"route": "/api/me"},
         "sensitive_clinical_object": {"route": "/api/me"},
@@ -1046,10 +1496,13 @@ def main():
     test_loki_level_discovery()
     error_cases = {"probe_failure", "frontend_access", "frontend_source_access",
                    "frontend_source_access_invalid_timings", "frontend_source_trace_access",
+                   "frontend_source_unmatched_route",
                    "frontend_source_unsampled_trace_access",
                    "frontend_source_invalid_trace_sampled",
                    "frontend_source_invalid_trace", "frontend_other",
                    "backend_request_completion_5xx", "ai_access", "ai_failed_probe",
+                   "backend_request_completion_exception",
+                   "backend_request_completion_invalid_exception_details",
                    "ai_completion_error", "ai_completion_error_unapproved_category",
                    "ai_readiness_5xx", "ai_readiness_exception",
                    "ai_readiness_absolute_exception_path",
@@ -1057,11 +1510,17 @@ def main():
     success_cases = {"frontend_access_success", "frontend_source_root_success",
                      "frontend_browser_root_with_duration",
                      "frontend_source_client_error", "frontend_report_route",
-                     "backend_request_completion_4xx", "ai_completion",
+                     "frontend_source_client_errors_endpoint",
+                     "probe_with_query",
+                     "backend_request_completion_4xx", "backend_client_errors_endpoint",
+                     "backend_client_error_event", "backend_client_error_invalid_type",
+                     "backend_client_error_invalid_kind_route",
+                     "backend_client_error_unknown_actor",
+                     "ai_completion",
                      "ai_readiness_4xx", "ai_readiness_4xx_level"}
     fail_closed_cases = {"frontend_malformed", "frontend_lowercase", "frontend_custom_uppercase",
                          "frontend_custom_method", "frontend_no_protocol", "frontend_unquoted",
-                         "frontend_unrecognized_dynamic_route", "probe_with_query"}
+                         "frontend_unrecognized_dynamic_route"}
     error_methods = {"frontend_error_custom_method": "CUSTOM-METHOD",
                      "frontend_error_custom_underscore": "CUSTOM_METHOD"}
     frontend_errors = {"frontend_error", "frontend_emerg", "frontend_error_custom_method",
@@ -1077,6 +1536,7 @@ def main():
         pipeline = marker + config.split(marker, 1)[1].split("\n}\n", 1)[0] + "\n}\n"
         if pipeline.count("forward_to = ") != 1:
             raise RuntimeError(f"{cluster}: unexpected rendered processing destinations")
+        test_kubernetes_source_normalization(cluster, pipeline, image)
         cases = test_cases(cluster) | extra_cases(cluster)
         name = f"log-privacy-{cluster}-{uuid.uuid4().hex[:8]}"
         with tempfile.TemporaryDirectory(prefix="log-privacy-") as temp:
@@ -1190,7 +1650,9 @@ def main():
                         if any(canary in json.dumps(emitted_labels) for canary in CANARIES):
                             errors.append(f"{case}: synthetic pod or private label survived")
                     if cluster == "oracle" and case in {
-                        "frontend_source_trace_access", "frontend_browser_root_with_duration"
+                        "frontend_source_trace_access", "frontend_source_unmatched_route",
+                        "frontend_browser_root_with_duration",
+                        "frontend_source_client_errors_endpoint",
                     }:
                         histogram = [
                             line for line in metrics.splitlines()
@@ -1237,7 +1699,9 @@ def main():
                                 errors.append("frontend histogram contains a synthetic private canary")
                         expected_route = {
                             "frontend_source_trace_access": "/api/me",
+                            "frontend_source_unmatched_route": "/unmatched",
                             "frontend_browser_root_with_duration": "/",
+                            "frontend_source_client_errors_endpoint": "/api/telemetry/client-errors",
                         }[case]
                         if expected_route not in observed_routes:
                             errors.append(
@@ -1246,7 +1710,9 @@ def main():
                             )
                         expected_duration = {
                             "frontend_source_trace_access": 0.0123,
+                            "frontend_source_unmatched_route": 0.0123,
                             "frontend_browser_root_with_duration": 0.012,
+                            "frontend_source_client_errors_endpoint": 0.006,
                         }[case]
                         count_samples = [sample for sample in histogram
                                          if sample.startswith(
@@ -1297,6 +1763,8 @@ def main():
                         expected_metadata["route"] = route
                         if case in {
                             "frontend_source_trace_access",
+                            "frontend_source_unmatched_route",
+                            "frontend_source_client_errors_endpoint",
                             "frontend_source_unsampled_trace_access",
                             "frontend_browser_root_with_duration",
                         }:
@@ -1305,7 +1773,9 @@ def main():
                                 "true"
                                 if case in {
                                     "frontend_source_trace_access",
+                                    "frontend_source_unmatched_route",
                                     "frontend_browser_root_with_duration",
+                                    "frontend_source_client_errors_endpoint",
                                 }
                                 else "false"
                             )

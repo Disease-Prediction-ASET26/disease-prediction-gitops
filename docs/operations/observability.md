@@ -221,7 +221,9 @@ templates, such as `/reports/:assessmentId`; it replaces unknown paths with
 `/unmatched`. Dynamic IDs, invitation tokens, query values, request bodies,
 headers, and client addresses are not written. Alloy accepts only the same
 finite route list and stores `route` as structured metadata, never as a Loki
-label. A malformed or unrecognized access record becomes a fixed placeholder.
+label. Alloy trims the record-ending line break returned by the Kubernetes log
+source before strict parsing. A malformed or unrecognized access record becomes
+a fixed placeholder.
 Nginx writes only emergency-level internal errors to container logs because
 its normal error format can contain raw request paths. HTTP failures remain
 visible in sanitized access records with route, status, and request/upstream
@@ -240,6 +242,11 @@ nested, dotted, multiword, comma-separated, and bracket-containing values.
 A request log may retain `actor_id` only in the backend's `usr_` plus 32
 lowercase hexadecimal keyed pseudonym form. This pseudonym is linkable personal
 data; raw account IDs and email addresses are never used for correlation.
+Oracle Alloy also keeps fixed-format assessment/report lifecycle checks,
+access-denial action/resource types, and identity-provider refusal category and
+exception type. These records retain their source severity, trace context, and
+keyed actor pseudonym when present; free-form tails and exception messages are
+discarded.
 Recognized access records retain supported methods, status codes, and numeric
 Nginx request and upstream durations. Route templates remain line fields or
 structured metadata in Loki, never Loki labels. The successful-probe filter
