@@ -18,6 +18,7 @@ tests:
             exp_annotations:
               summary: Production backend is returning server errors
               description: At least five backend HTTP 5xx responses occurred in the last 15 minutes.
+              dashboard_url: "https://grafana.pocket-doc.app/d/prediction-telemetry/prediction-requests-and-stages"
       - eval_time: 20m
         alertname: AiServerErrors
         exp_alerts:
@@ -27,6 +28,7 @@ tests:
             exp_annotations:
               summary: Production AI service is returning server errors
               description: At least five AI HTTP 5xx responses occurred in the last 15 minutes.
+              dashboard_url: "https://grafana.pocket-doc.app/d/prediction-telemetry/prediction-requests-and-stages"
 
   - interval: 1m
     input_series:

@@ -21,3 +21,4 @@ spec:
           annotations:
             summary: Hanko database backup is stale
             description: No Hanko backup job has succeeded in the last 36 hours.
+            dashboard_url: "https://grafana.pocket-doc.app/d/kubernetes-cluster-detail/kubernetes-cluster-drill-down?var-cluster=oracle&var-namespace=auth-system"

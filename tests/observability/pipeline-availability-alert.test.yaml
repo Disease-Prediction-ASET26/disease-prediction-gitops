@@ -42,6 +42,7 @@ tests:
             exp_annotations:
               summary: Alloy telemetry metrics are unavailable
               description: Prometheus has not scraped one of the Alloy telemetry collectors successfully for 10 minutes. Check the collector and its cluster-local monitoring path.
+              dashboard_url: "https://grafana.pocket-doc.app/d/monitoring-scrape-health/monitoring-scrape-health"
 
   - name: Missing Proxmox Alloy scrape alerts after ten minutes
     interval: 1m
@@ -64,6 +65,7 @@ tests:
             exp_annotations:
               summary: Alloy telemetry metrics are unavailable
               description: Prometheus has not scraped one of the Alloy telemetry collectors successfully for 10 minutes. Check the collector and its cluster-local monitoring path.
+              dashboard_url: "https://grafana.pocket-doc.app/d/monitoring-scrape-health/monitoring-scrape-health"
 
   - name: Down Alloy target alerts after ten minutes
     interval: 1m
@@ -88,6 +90,7 @@ tests:
             exp_annotations:
               summary: Alloy telemetry metrics are unavailable
               description: Prometheus has not scraped one of the Alloy telemetry collectors successfully for 10 minutes. Check the collector and its cluster-local monitoring path.
+              dashboard_url: "https://grafana.pocket-doc.app/d/monitoring-scrape-health/monitoring-scrape-health"
 
   - name: Missing Tempo scrape alerts after ten minutes
     interval: 1m
@@ -111,3 +114,4 @@ tests:
             exp_annotations:
               summary: Tempo metrics are unavailable
               description: Prometheus has not scraped Tempo successfully for 10 minutes. Check the Tempo pod, service, and monitoring scrape path.
+              dashboard_url: "https://grafana.pocket-doc.app/d/monitoring-scrape-health/monitoring-scrape-health"

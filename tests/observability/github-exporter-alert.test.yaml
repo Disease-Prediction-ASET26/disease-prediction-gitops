@@ -44,6 +44,7 @@ tests:
             exp_annotations:
               summary: GitHub Actions exporter metrics are unavailable
               description: Check the exporter, Oracle Prometheus Agent and remote write. The bounded scrape sample limit rejects an oversized scrape in full.
+              dashboard_url: "https://grafana.pocket-doc.app/d/monitoring-scrape-health/monitoring-scrape-health"
       - eval_time: 15m
         alertname: GitHubActionsExporterScrapeFailed
         exp_alerts: []
@@ -62,3 +63,4 @@ tests:
             exp_annotations:
               summary: GitHub Actions exporter metrics are unavailable
               description: Check the exporter, Oracle Prometheus Agent and remote write. The bounded scrape sample limit rejects an oversized scrape in full.
+              dashboard_url: "https://grafana.pocket-doc.app/d/monitoring-scrape-health/monitoring-scrape-health"

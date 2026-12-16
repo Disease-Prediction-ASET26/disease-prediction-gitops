@@ -1,0 +1,96 @@
+{{ define "email.myorg.subject" -}}
+{{ .Status | toUpper }} | {{ len .Alerts }} alert{{ if ne (len .Alerts) 1 }}s{{ end }} | {{ with .CommonLabels.severity }}{{ . | toUpper }}{{ else }}UNKNOWN{{ end }}{{ with .CommonLabels.cluster }} | {{ . }}{{ end }}
+{{- end }}
+
+{{ define "email.myorg.html" -}}
+<!doctype html>
+<html lang="en">
+  <body style="margin:0;background:#f4f6f8;color:#182230;font-family:Arial,Helvetica,sans-serif;">
+    <table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="background:#f4f6f8;padding:24px 12px;">
+      <tr>
+        <td align="center">
+          <table role="presentation" width="640" cellspacing="0" cellpadding="0" style="width:100%;max-width:640px;background:#ffffff;border:1px solid #dfe4ea;border-radius:8px;">
+            <tr>
+              <td style="padding:24px 28px;background:#25364a;color:#ffffff;border-radius:8px 8px 0 0;">
+                <p style="margin:0 0 8px;color:#d4deea;font-size:13px;font-weight:bold;letter-spacing:.08em;text-transform:uppercase;">{{ .Status | toUpper }} · {{ with .CommonLabels.severity }}{{ . | toUpper }}{{ else }}UNSPECIFIED SEVERITY{{ end }}</p>
+                <h1 style="margin:0;font-size:24px;line-height:1.3;">{{ len .Alerts.Firing }} firing alert{{ if ne (len .Alerts.Firing) 1 }}s{{ end }}</h1>
+                {{ with .CommonLabels.cluster }}<p style="margin:8px 0 0;color:#d4deea;font-size:14px;">Cluster: {{ . }}</p>{{ end }}
+              </td>
+            </tr>
+            <tr>
+              <td style="padding:20px 28px 4px;">
+                <a href="https://grafana.pocket-doc.app/alerting/list" style="display:inline-block;padding:11px 16px;background:#1769aa;border-radius:5px;color:#ffffff;font-size:14px;font-weight:bold;text-decoration:none;">Open alerts in Grafana</a>
+              </td>
+            </tr>
+            {{ range .Alerts }}
+            {{ $alert := . }}
+            <tr>
+              <td style="padding:16px 28px 20px;">
+                <table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="border:1px solid #dfe4ea;border-radius:6px;">
+                  <tr>
+                    <td style="padding:18px 20px;">
+                      <p style="margin:0 0 8px;color:#596579;font-size:12px;font-weight:bold;letter-spacing:.06em;text-transform:uppercase;">{{ .Status | toUpper }} · {{ with .Labels.severity }}{{ . | toUpper }}{{ else }}UNSPECIFIED SEVERITY{{ end }}</p>
+                      <h2 style="margin:0 0 10px;font-size:19px;line-height:1.35;">{{ with .Annotations.summary }}{{ . }}{{ else }}{{ .Labels.alertname }}{{ end }}</h2>
+                      {{ with .Annotations.description }}<p style="margin:0 0 14px;color:#344054;font-size:14px;line-height:1.55;white-space:pre-line;">{{ . }}</p>{{ end }}
+                      <p style="margin:0 0 8px;color:#596579;font-size:12px;font-weight:bold;text-transform:uppercase;">Alert details</p>
+                      <table role="presentation" cellspacing="0" cellpadding="0" style="font-size:13px;line-height:1.6;color:#344054;">
+                        {{ range $key := stringSlice "cluster" "namespace" "node" "pod" "job" "instance" "device" "persistentvolume" "mountpoint" }}
+                        {{ with index $alert.Labels $key }}
+                        <tr><td style="padding:1px 12px 1px 0;color:#667085;">{{ $key }}</td><td style="padding:1px 0;font-weight:bold;">{{ . }}</td></tr>
+                        {{ end }}
+                        {{ end }}
+                        <tr><td style="padding:4px 12px 1px 0;color:#667085;">Started</td><td style="padding:4px 0;">{{ $alert.StartsAt | date "2006-01-02 15:04:05 MST" }}</td></tr>
+                      </table>
+                      <p style="margin:16px 0 0;font-size:14px;line-height:1.5;">
+                        {{ if $alert.GeneratorURL }}<a href="{{ $alert.GeneratorURL }}" style="margin-right:14px;color:#1769aa;font-weight:bold;">Open source alert</a>{{ end }}
+                        {{ if $alert.Annotations.dashboard_url }}
+                          <a href="{{ $alert.Annotations.dashboard_url }}" style="margin-right:14px;color:#1769aa;font-weight:bold;">Open dashboard</a>
+                        {{ else if $alert.Labels.cluster }}
+                          <a href="https://grafana.pocket-doc.app/d/kubernetes-cluster-detail/kubernetes-cluster-drill-down?var-cluster={{ $alert.Labels.cluster }}{{ with $alert.Labels.namespace }}&amp;var-namespace={{ . }}{{ end }}" style="margin-right:14px;color:#1769aa;font-weight:bold;">Open cluster dashboard</a>
+                        {{ else }}
+                          <a href="https://grafana.pocket-doc.app/d/monitoring-scrape-health/monitoring-scrape-health" style="margin-right:14px;color:#1769aa;font-weight:bold;">Open monitoring dashboard</a>
+                        {{ end }}
+                        {{ with $alert.Annotations.runbook_url }}<a href="{{ . }}" style="color:#1769aa;font-weight:bold;">Open runbook</a>{{ end }}
+                      </p>
+                    </td>
+                  </tr>
+                </table>
+              </td>
+            </tr>
+            {{ end }}
+            <tr>
+              <td style="padding:12px 28px 24px;color:#667085;font-size:12px;line-height:1.5;">
+                This message groups alerts with the same cluster and severity. Open Grafana for current alert state and dashboards.
+              </td>
+            </tr>
+          </table>
+        </td>
+      </tr>
+    </table>
+  </body>
+</html>
+{{ end }}
+
+{{ define "email.myorg.text" -}}
+{{ .Status | toUpper }} — {{ len .Alerts }} alert{{ if ne (len .Alerts) 1 }}s{{ end }}
+{{ with .CommonLabels.severity }}Severity: {{ . | toUpper }}{{ end }}
+{{ with .CommonLabels.cluster }}Cluster: {{ . }}{{ end }}
+
+Grafana alert list: https://grafana.pocket-doc.app/alerting/list
+
+{{ range .Alerts }}
+{{ $alert := . }}
+{{ with .Annotations.summary }}{{ . }}{{ else }}{{ .Labels.alertname }}{{ end }}
+State: {{ .Status | toUpper }}
+{{ with .Labels.severity }}Severity: {{ . | toUpper }}{{ end }}
+{{ range $key := stringSlice "cluster" "namespace" "node" "pod" "job" "instance" "device" "persistentvolume" "mountpoint" }}{{ with index $alert.Labels $key }}{{ $key }}: {{ . }}
+{{ end }}{{ end }}{{ with .Annotations.description }}Description: {{ . }}
+{{ end }}Started: {{ .StartsAt | date "2006-01-02 15:04:05 MST" }}
+{{ if .GeneratorURL }}Source alert: {{ .GeneratorURL }}
+{{ end }}{{ if .Annotations.dashboard_url }}Dashboard: {{ .Annotations.dashboard_url }}
+{{ else if .Labels.cluster }}Dashboard: https://grafana.pocket-doc.app/d/kubernetes-cluster-detail/kubernetes-cluster-drill-down?var-cluster={{ .Labels.cluster }}{{ with .Labels.namespace }}&var-namespace={{ . }}{{ end }}
+{{ else }}Dashboard: https://grafana.pocket-doc.app/d/monitoring-scrape-health/monitoring-scrape-health
+{{ end }}{{ with .Annotations.runbook_url }}Runbook: {{ . }}
+{{ end }}
+{{ end }}
+{{ end }}
