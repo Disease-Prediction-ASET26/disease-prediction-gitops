@@ -368,6 +368,11 @@ line, sanitized Uvicorn 5xx access lines, and fixed-route request-completion
 5xx lines. Unknown formats stay in the normal-log bucket; an `ERROR` or `WARN`
 word alone does not promote a line.
 
+The Proxmox AI pipeline maps both `WARN:` and Python's `WARNING:` prefix to
+the bounded warning level. Oracle client-error events preserve only approved
+event kinds, including `api_server_error`, and the bounded error type and
+route-group fields.
+
 Each app and environment has a bounded log-rate budget. In production, the
 priority reserve is 0.4 lines/s and normal logs get 0.2 lines/s. In
 development, the rates are 0.07 and 0.03 lines/s. Oracle frontend uses its

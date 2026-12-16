@@ -814,6 +814,12 @@ def test_cases(cluster):
             "FutureWarning: Possible set union at position 6328",
             ("dependency warning source=spacy",), None,
         ),
+        "ai_python_warning_prefix": (
+            "ai",
+            'WARNING: optional provider unavailable detail="private-canary-detail" '
+            "patient_name=Alice Example",
+            ("WARN: unclassified application event",), None,
+        ),
     }
 
 
@@ -823,6 +829,10 @@ def extra_cases(cluster):
     request_route = "/api/assessments/{assessmentId}" if cluster == "oracle" else "/predict"
     completion = "Request completed" if cluster == "oracle" else "INFO: request completed"
     completion_label = "Request completed" if cluster == "oracle" else "request completed"
+    unknown_trace_context = (
+        f" trace_id={TRACE_ID} span_id={SPAN_ID}" if cluster == "oracle" else ""
+    )
+    unknown_trace_expected = (TRACE_ID, SPAN_ID) if cluster == "oracle" else ()
     raw_boundary = 'text="' + ("x" * (8192 - len('text=""'))) + '"'
     cases = {
         "personal_fields_json": (
@@ -931,10 +941,12 @@ def extra_cases(cluster):
         ),
         "unknown_level_fallback": (
             app,
-            f'Unexpected operation patient Alice Example symptoms=fever-canary '
-            f'method=GET route={request_route} status=500 duration_ms=21',
+            f'Unexpected operation method=GET route={request_route} status=500 '
+            f'duration_ms=21{unknown_trace_context}',
             ("unclassified application event", "method=GET",
-             f"route={request_route}", "status=500", "duration_ms=21"), None,
+             f"route={request_route}", "status=500", "duration_ms=21")
+            + unknown_trace_expected,
+            None,
         ),
         "size_pre_redaction_boundary": (app, raw_boundary,
             ("unclassified application event",), None),
@@ -961,6 +973,19 @@ def extra_cases(cluster):
         )
         client_error_prefix = SPRING_BOOT_PREFIX.replace(
             "c.d.o.request_completion", "c.d.o.client_error"
+        )
+        cases["backend_client_error_api_server_error"] = (
+            "backend",
+            client_error_prefix.format(level=" ERROR") +
+            "Client error observed kind=api_server_error error_type=UNKNOWN "
+            "route_group=PATIENT actor_id=usr_0123456789abcdef0123456789abcdef "
+            "body=client-event-body-canary",
+            ("Client error observed", "route=/api/telemetry/client-errors",
+             "kind=api_server_error", "error_type=UNKNOWN", "route_group=PATIENT",
+             TRACE_ID, SPAN_ID,
+             "actor_id=usr_0123456789abcdef0123456789abcdef",
+             "logger=c.d.o.client_error"),
+            None,
         )
         cases["backend_client_error_event"] = (
             "backend",
@@ -1193,15 +1218,23 @@ def test_kubernetes_source_normalization(cluster, pipeline, image):
             config = directory / "config.alloy"
             config.write_text("\n".join(components))
             config.chmod(0o644)
-            command(
-                "docker", "run", "--rm", "-d", "--name", name,
-                "--network=host", "--memory=256m", "--cpus=1", "--read-only",
-                "--tmpfs", "/tmp:rw,noexec,nosuid,size=64m",
-                "-v", f"{directory}:/fixtures:ro", image,
-                "run", "/fixtures/config.alloy",
-                f"--server.http.listen-addr=127.0.0.1:{metrics_port}",
-                "--storage.path=/tmp/alloy",
-            )
+            try:
+                command(
+                    "docker", "run", "--rm", "-d", "--name", name,
+                    "--network=host", "--memory=256m", "--cpus=1", "--read-only",
+                    "--tmpfs", "/tmp:rw,noexec,nosuid,size=64m",
+                    "-v", f"{directory}:/fixtures:ro", image,
+                    "run", "/fixtures/config.alloy",
+                    f"--server.http.listen-addr=127.0.0.1:{metrics_port}",
+                    "--storage.path=/tmp/alloy",
+                )
+            except subprocess.CalledProcessError as error:
+                diagnostic = (error.stderr or "").strip()[:2000]
+                detail = f": {diagnostic}" if diagnostic else ": no Docker stderr was returned"
+                raise RuntimeError(
+                    f"{cluster}: Alloy Kubernetes-source fixture failed to start "
+                    f"(docker exit {error.returncode}){detail}"
+                ) from error
             entries, metrics, ready = {}, "", False
             deadline = time.monotonic() + 15
             while time.monotonic() < deadline:
@@ -1338,6 +1371,7 @@ def expected_log_levels(cluster):
             "backend_request_completion_authenticated_actor_shape": "INFO",
             "backend_client_errors_endpoint": "INFO",
             "backend_client_error_event": "ERROR",
+            "backend_client_error_api_server_error": "ERROR",
             "backend_client_error_failed_trace_valid": "ERROR",
             "backend_client_error_failed_trace_zero": "ERROR",
             "backend_client_error_failed_trace_uppercase": "WARN",
@@ -1431,6 +1465,7 @@ def expected_log_levels(cluster):
         "ai_loading_weights": "info",
         "ai_dependency_future_warning": "warn",
         "ai_dependency_future_warning_prefixed": "warn",
+        "ai_python_warning_prefix": "warn",
         "personal_fields_logfmt": "info",
         "unquoted_multiword_sensitive": "info",
         "unquoted_comma_multiword_sensitive": "info",
@@ -1601,6 +1636,10 @@ def expected_safe_context(cluster):
             "route": "/api/telemetry/client-errors", "trace_id": TRACE_ID,
             "span_id": SPAN_ID, "actor_id": actor,
         },
+        "backend_client_error_api_server_error": {
+            "route": "/api/telemetry/client-errors", "trace_id": TRACE_ID,
+            "span_id": SPAN_ID, "actor_id": actor,
+        },
         "backend_client_error_failed_trace_valid": {
             "route": "/api/telemetry/client-errors", "trace_id": TRACE_ID,
             "span_id": SPAN_ID, "actor_id": actor,
@@ -1662,7 +1701,10 @@ def expected_safe_context(cluster):
             "route": "/api/assessments/{assessmentId}", "trace_id": TRACE_ID,
             "span_id": SPAN_ID, "actor_id": actor,
         },
-        "unknown_level_fallback": {"route": "/api/assessments/{assessmentId}"},
+        "unknown_level_fallback": {
+            "route": "/api/assessments/{assessmentId}",
+            "trace_id": TRACE_ID, "span_id": SPAN_ID,
+        },
         "backend_bounded_exception": {
             "trace_id": TRACE_ID, "span_id": SPAN_ID, "actor_id": actor,
         },
@@ -2167,7 +2209,8 @@ def main():
                      "probe_with_query",
                      "backend_request_completion_4xx", "backend_client_errors_endpoint",
                      "backend_request_completion_redacted_mdc",
-                     "backend_client_error_event", "backend_client_error_invalid_type",
+                     "backend_client_error_event", "backend_client_error_api_server_error",
+                     "backend_client_error_invalid_type",
                      "backend_client_error_failed_trace_uppercase",
                      "backend_client_error_failed_trace_malformed",
                      "backend_client_error_failed_trace_valid",
