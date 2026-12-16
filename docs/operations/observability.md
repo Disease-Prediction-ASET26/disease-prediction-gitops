@@ -595,7 +595,9 @@ writes enter the Proxmox Alloy receiver before reaching Tempo, so they pass
 through its privacy filter. Instrumented applications omit request bodies,
 query values, clinical data, and exception messages from spans. Alloy applies a
 second allowlist before forwarding traces; it keeps only valid exception types
-and bounded exception locations. The public development and production
+and bounded `error.type` values, fixed `handled_server_error` categories, and
+relative exception locations. Absolute filesystem paths are dropped. The
+public development and production
 routes remove incoming trace context and baggage. Development and production
 tracing are enabled at a 10% backend sampling rate; the AI service follows the
 sampled parent trace. The elapsed 24-hour pilot gate was waived. Privacy

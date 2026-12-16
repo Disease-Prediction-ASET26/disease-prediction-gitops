@@ -36,6 +36,7 @@ CANARIES = (
     "multiword-symptom-canary", "multiword-name-first-canary",
     "multiword-name-last-canary", "multiword-clinical-tail-canary",
     "Alice Example", "severe chest pain",
+    "/app/private/Alice", "/home/Alice-Example",
     "bracket-symptom-canary", "comma-separated-symptom-canary",
     "structured-array-object-canary", "must-be-truncated-canary",
 )
@@ -286,6 +287,18 @@ def test_cases(cluster):
                 "location=com.diseaseprediction.AssessmentService:42",
                 ("Request failed", "IllegalStateException",
                  "com.diseaseprediction.AssessmentService:42", TRACE_ID, SPAN_ID), None),
+            "backend_absolute_exception_path": (
+                "backend", SPRING_BOOT_PREFIX.format(level="ERROR") +
+                "Request failed type=IllegalStateException "
+                "location=/app/private/Alice/AssessmentService.java:42",
+                ("Request failed", "IllegalStateException", TRACE_ID, SPAN_ID), None),
+            "backend_absolute_audit_path": (
+                "backend", SPRING_BOOT_PREFIX.format(level=" WARN") +
+                "Could not record access audit event action=READ resource=assessment "
+                "outcome=ALLOW type=IllegalStateException "
+                "location=/app/private/Alice/AccessAuditAspect.java:64",
+                ("Access audit event failed", "IllegalStateException", TRACE_ID, SPAN_ID,
+                 "actor_id=usr_0123456789abcdef0123456789abcdef"), None),
             "frontend_error": ("frontend", '2026/12/14 [error] open() "/private-path-canary" '
                 'failed, client: 192.0.2.10, request: "GET /private-path-canary?query-canary '
                 'HTTP/1.1", upstream: "http://example.invalid/private-path-canary"',
@@ -355,7 +368,14 @@ def test_cases(cluster):
             'text="fever-canary with spaces"', ("POST", "200", TRACE_ID, SPAN_ID), None),
         "ai_completion_error": ("ai", 'ERROR: request completed method=POST route=/predict '
             'status=500 error=true trace_id=' + TRACE_ID
-            + ' span_id=' + SPAN_ID, ("POST", "500", TRACE_ID, SPAN_ID), None),
+            + ' error_category=handled_server_error span_id=' + SPAN_ID,
+            ("POST", "500", "error=true", "error_category=handled_server_error",
+             TRACE_ID, SPAN_ID), None),
+        "ai_completion_error_unapproved_category": (
+            "ai", 'ERROR: request completed method=POST route=/predict status=500 '
+            'error=true error_category=Alice Example trace_id=' + TRACE_ID
+            + ' span_id=' + SPAN_ID,
+            ("POST", "500", "error=true", TRACE_ID, SPAN_ID), None),
         "ai_readiness_4xx": (
             "ai",
             'INFO: readiness check failed route=/ready status=404 '
@@ -401,6 +421,16 @@ def test_cases(cluster):
         ),
         "ai_exception": ("ai", 'ERROR: ASGI operation failed type=RuntimeError location=api.py:123',
             ("ASGI operation failed", "RuntimeError", "api.py:123"), None),
+        "ai_absolute_exception_path": (
+            "ai", 'ERROR: ASGI operation failed type=RuntimeError '
+            'location=/app/private/Alice/api.py:123',
+            ("ASGI operation failed", "RuntimeError"), None),
+        "ai_readiness_absolute_exception_path": (
+            "ai", 'ERROR: readiness check failed route=/ready status=500 '
+            'error_category=readiness_handler_failed error_type=AttributeError '
+            'error_location=/app/private/Alice/vocabulary.py:92 detail="private-canary-detail"',
+            ("readiness check failed route=/ready status=500 "
+             "error_category=readiness_handler_failed error_type=AttributeError"), None),
         "blank_line": ("ai", "", (), "empty_line"),
         "ai_loading_weights": ("ai", "\rLoading weights: 100%|██████████| 103/103",
             ("model initialization event=weights_loaded",), None),
@@ -581,6 +611,8 @@ def expected_log_levels(cluster):
             "backend_request_completion_unstructured_name_medical": "INFO",
             "backend_unclassified_safe_context": "WARN",
             "backend_bounded_exception": "ERROR",
+            "backend_absolute_exception_path": "ERROR",
+            "backend_absolute_audit_path": "WARN",
             "backend_audit": "WARN",
             "backend_exception": "ERROR",
             "frontend_access": "error",
@@ -609,12 +641,15 @@ def expected_log_levels(cluster):
         "ai_failed_probe": "error",
         "ai_completion": "info",
         "ai_completion_error": "error",
+        "ai_completion_error_unapproved_category": "error",
         "ai_readiness_4xx": "info",
         "ai_readiness_5xx": "error",
         "ai_readiness_exception": "error",
         "ai_readiness_4xx_level": "info",
         "ai_readiness_5xx_level": "error",
         "ai_exception": "error",
+        "ai_absolute_exception_path": "error",
+        "ai_readiness_absolute_exception_path": "error",
         "ai_loading_weights": "info",
         "ai_dependency_future_warning": "warn",
         "personal_fields_logfmt": "info",
@@ -681,9 +716,13 @@ def expected_safe_context(cluster):
                               "span_id": SPAN_ID},
             "ai_completion_error": {"route": "/predict", "trace_id": TRACE_ID,
                                     "span_id": SPAN_ID},
+            "ai_completion_error_unapproved_category": {
+                "route": "/predict", "trace_id": TRACE_ID, "span_id": SPAN_ID,
+            },
             "ai_readiness_4xx": {"route": "/ready"},
             "ai_readiness_5xx": {"route": "/ready"},
             "ai_readiness_exception": {"route": "/ready"},
+            "ai_readiness_absolute_exception_path": {"route": "/ready"},
             "ai_readiness_4xx_level": {"route": "/ready"},
             "ai_readiness_5xx_level": {"route": "/ready"},
         }
@@ -713,6 +752,12 @@ def expected_safe_context(cluster):
         "backend_bounded_exception": {
             "trace_id": TRACE_ID, "span_id": SPAN_ID, "actor_id": actor,
         },
+            "backend_absolute_exception_path": {
+                "trace_id": TRACE_ID, "span_id": SPAN_ID, "actor_id": actor,
+            },
+            "backend_absolute_audit_path": {
+                "trace_id": TRACE_ID, "span_id": SPAN_ID, "actor_id": actor,
+            },
         "backend_audit": {"trace_id": TRACE_ID, "span_id": SPAN_ID},
         "personal_fields_json": {"route": "/api/me"},
         "sensitive_json_array": {"route": "/api/me"},
@@ -969,7 +1014,9 @@ def main():
                    "frontend_source_invalid_trace_sampled",
                    "frontend_source_invalid_trace", "frontend_other",
                    "backend_request_completion_5xx", "ai_access", "ai_failed_probe",
-                   "ai_completion_error", "ai_readiness_5xx", "ai_readiness_exception",
+                   "ai_completion_error", "ai_completion_error_unapproved_category",
+                   "ai_readiness_5xx", "ai_readiness_exception",
+                   "ai_readiness_absolute_exception_path",
                    "ai_readiness_5xx_level"}
     success_cases = {"frontend_access_success", "frontend_source_root_success",
                      "frontend_source_client_error", "frontend_report_route",
