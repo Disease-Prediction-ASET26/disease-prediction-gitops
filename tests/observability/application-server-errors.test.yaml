@@ -1,0 +1,43 @@
+rule_files:
+  - prediction-alerts.rules.yaml
+evaluation_interval: 1m
+tests:
+  - interval: 1m
+    input_series:
+      - series: 'http_server_requests_seconds_count{job="oracle-backend",namespace="disease-prediction-prod",uri="/api/assessments",method="POST",status="500"}'
+        values: '0 1 2 3 4 5 6 7 8 9 10 11 12 13 14 15 16 17 18 19 20'
+      - series: 'prediction_http_requests_total{namespace="disease-prediction-prod",route="/predict",method="POST",status="5xx"}'
+        values: '0 1 2 3 4 5 6 7 8 9 10 11 12 13 14 15 16 17 18 19 20'
+    alert_rule_test:
+      - eval_time: 20m
+        alertname: BackendServerErrors
+        exp_alerts:
+          - exp_labels:
+              severity: warning
+              cluster: oracle
+            exp_annotations:
+              summary: Production backend is returning server errors
+              description: At least five backend HTTP 5xx responses occurred in the last 15 minutes.
+      - eval_time: 20m
+        alertname: AiServerErrors
+        exp_alerts:
+          - exp_labels:
+              severity: warning
+              cluster: proxmox
+            exp_annotations:
+              summary: Production AI service is returning server errors
+              description: At least five AI HTTP 5xx responses occurred in the last 15 minutes.
+
+  - interval: 1m
+    input_series:
+      - series: 'http_server_requests_seconds_count{job="oracle-backend",namespace="disease-prediction-prod",uri="/api/assessments",method="POST",status="500"}'
+        values: '0 1 2 3 4 4 4 4 4 4 4 4 4 4 4 4 4 4 4 4 4'
+      - series: 'prediction_http_requests_total{namespace="disease-prediction-prod",route="/predict",method="POST",status="5xx"}'
+        values: '0 1 2 3 4 4 4 4 4 4 4 4 4 4 4 4 4 4 4 4 4'
+    alert_rule_test:
+      - eval_time: 20m
+        alertname: BackendServerErrors
+        exp_alerts: []
+      - eval_time: 20m
+        alertname: AiServerErrors
+        exp_alerts: []

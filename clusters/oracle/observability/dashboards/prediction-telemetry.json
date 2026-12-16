@@ -1,9 +1,9 @@
 {
   "uid": "prediction-telemetry",
   "title": "Prediction requests and stages",
-  "description": "Request rates, errors and latency histograms. Exemplars link sampled requests to traces when the pilot is enabled.",
+  "description": "Request rates, errors, database and connection-pool health, and latency histograms. Exemplars link sampled requests to traces.",
   "schemaVersion": 41,
-  "version": 2,
+  "version": 5,
   "editable": false,
   "timezone": "browser",
   "time": {"from": "now-6h", "to": "now"},
@@ -40,11 +40,21 @@
       "targets": [{"refId": "A", "expr": "histogram_quantile(0.95, sum by (le, namespace, stage) (rate(prediction_stage_duration_seconds_bucket[5m])))", "legendFormat": "{{namespace}} {{stage}}", "exemplar": true}]
     },
     {
+      "id": 7,
+      "title": "Backend assessment stage p95",
+      "description": "Profile lookup, assessment persistence, and report routing durations. These spans also appear beneath the backend request in sampled traces.",
+      "type": "timeseries",
+      "datasource": {"type": "prometheus", "uid": "prometheus"},
+      "gridPos": {"x": 0, "y": 17, "w": 24, "h": 9},
+      "fieldConfig": {"defaults": {"unit": "s"}, "overrides": []},
+      "targets": [{"refId": "A", "expr": "histogram_quantile(0.95, sum by (le, namespace, stage) (rate(disease_prediction_backend_stage_duration_seconds_bucket{job=\"oracle-backend\"}[5m])))", "legendFormat": "{{namespace}} {{stage}}", "exemplar": true}]
+    },
+    {
       "id": 4,
       "title": "Request rate",
       "type": "timeseries",
       "datasource": {"type": "prometheus", "uid": "prometheus"},
-      "gridPos": {"x": 0, "y": 17, "w": 12, "h": 8},
+      "gridPos": {"x": 0, "y": 26, "w": 12, "h": 8},
       "fieldConfig": {"defaults": {"unit": "reqps"}, "overrides": []},
       "targets": [
         {"refId": "A", "expr": "sum by (namespace) (rate(http_server_requests_seconds_count{job=\"oracle-backend\"}[5m]))", "legendFormat": "backend {{namespace}}"},
@@ -57,7 +67,7 @@
       "description": "HTTP 5xx responses per second; missing series indicate no observed requests or unavailable metrics.",
       "type": "timeseries",
       "datasource": {"type": "prometheus", "uid": "prometheus"},
-      "gridPos": {"x": 12, "y": 17, "w": 12, "h": 8},
+      "gridPos": {"x": 12, "y": 26, "w": 12, "h": 8},
       "fieldConfig": {"defaults": {"unit": "reqps"}, "overrides": []},
       "targets": [
         {"refId": "A", "expr": "sum by (namespace) (rate(http_server_requests_seconds_count{job=\"oracle-backend\",status=~\"5..\"}[5m]))", "legendFormat": "backend {{namespace}}"},
@@ -70,7 +80,7 @@
       "description": "Rate-limited Nginx access-log sample, grouped by the fixed route template and namespace. This is diagnostic only, not an SLO measurement. Upstream duration helps separate proxy time from time waiting on the upstream service; missing upstream timing means no numeric upstream duration was recorded.",
       "type": "timeseries",
       "datasource": {"type": "loki", "uid": "loki"},
-      "gridPos": {"x": 0, "y": 26, "w": 24, "h": 8},
+      "gridPos": {"x": 0, "y": 35, "w": 24, "h": 8},
       "fieldConfig": {"defaults": {"unit": "s"}, "overrides": []},
       "targets": [
         {
@@ -86,6 +96,94 @@
           "queryType": "range"
         }
       ]
+    },
+    {
+      "id": 8,
+      "title": "PostgreSQL connections and waiters",
+      "description": "CNPG backend counts aggregated by cluster and state, including the metrics collector connection. Client, database, application, and user labels are dropped; waiting backends are shown separately.",
+      "type": "timeseries",
+      "datasource": {"type": "prometheus", "uid": "prometheus"},
+      "gridPos": {"x": 0, "y": 43, "w": 6, "h": 8},
+      "fieldConfig": {"defaults": {"unit": "short"}, "overrides": []},
+      "targets": [
+        {"refId": "A", "expr": "sum by (cluster, state) (cnpg_backends_total{job=\"proxmox-cnpg\"})", "legendFormat": "{{cluster}} {{state}}"},
+        {"refId": "B", "expr": "sum by (cluster) (cnpg_backends_waiting_total{job=\"proxmox-cnpg\"})", "legendFormat": "{{cluster}} waiting"}
+      ]
+    },
+    {
+      "id": 9,
+      "title": "PostgreSQL database size",
+      "description": "CNPG database sizes summed per cluster; database labels are dropped.",
+      "type": "timeseries",
+      "datasource": {"type": "prometheus", "uid": "prometheus"},
+      "gridPos": {"x": 6, "y": 43, "w": 6, "h": 8},
+      "fieldConfig": {"defaults": {"unit": "bytes"}, "overrides": []},
+      "targets": [{"refId": "A", "expr": "sum by (cluster) (cnpg_pg_database_size_bytes{job=\"proxmox-cnpg\"})", "legendFormat": "{{cluster}}"}]
+    },
+    {
+      "id": 10,
+      "title": "PostgreSQL replication lag",
+      "description": "CNPG's observed replication lag. A zero value does not prove standby health when no replica is configured.",
+      "type": "timeseries",
+      "datasource": {"type": "prometheus", "uid": "prometheus"},
+      "gridPos": {"x": 12, "y": 43, "w": 6, "h": 8},
+      "fieldConfig": {"defaults": {"unit": "s"}, "overrides": []},
+      "targets": [{"refId": "A", "expr": "cnpg_pg_replication_lag{job=\"proxmox-cnpg\"}", "legendFormat": "{{cluster}}"}]
+    },
+    {
+      "id": 11,
+      "title": "PostgreSQL deadlocks (1h)",
+      "description": "Deadlocks in the rolling one-hour window, aggregated by cluster with database labels dropped.",
+      "type": "timeseries",
+      "datasource": {"type": "prometheus", "uid": "prometheus"},
+      "gridPos": {"x": 18, "y": 43, "w": 6, "h": 8},
+      "fieldConfig": {"defaults": {"unit": "short"}, "overrides": []},
+      "targets": [{"refId": "A", "expr": "sum by (cluster) (increase(cnpg_pg_stat_database_deadlocks{job=\"proxmox-cnpg\"}[1h]))", "legendFormat": "{{cluster}}"}]
+    },
+    {
+      "id": 12,
+      "title": "Backend Hikari connections",
+      "description": "Pool gauges summed per environment namespace across backend instances. Pod and pool labels are dropped.",
+      "type": "timeseries",
+      "datasource": {"type": "prometheus", "uid": "prometheus"},
+      "gridPos": {"x": 0, "y": 51, "w": 8, "h": 8},
+      "fieldConfig": {"defaults": {"unit": "short"}, "overrides": []},
+      "targets": [
+        {"refId": "A", "expr": "sum by (namespace) (hikaricp_connections_active{job=\"oracle-backend\"})", "legendFormat": "active {{namespace}}"},
+        {"refId": "B", "expr": "sum by (namespace) (hikaricp_connections_idle{job=\"oracle-backend\"})", "legendFormat": "idle {{namespace}}"},
+        {"refId": "C", "expr": "sum by (namespace) (hikaricp_connections_pending{job=\"oracle-backend\"})", "legendFormat": "pending {{namespace}}"},
+        {"refId": "D", "expr": "sum by (namespace) (hikaricp_connections_max{job=\"oracle-backend\"})", "legendFormat": "maximum {{namespace}}"}
+      ]
+    },
+    {
+      "id": 13,
+      "title": "Backend Hikari acquisition latency (mean, 5m)",
+      "description": "Mean connection-acquisition latency from the counter sum and count over five minutes. Gaps mean no acquisitions were observed; this is not a percentile.",
+      "type": "timeseries",
+      "datasource": {"type": "prometheus", "uid": "prometheus"},
+      "gridPos": {"x": 8, "y": 51, "w": 8, "h": 8},
+      "fieldConfig": {"defaults": {"unit": "s"}, "overrides": []},
+      "targets": [{"refId": "A", "expr": "sum by (namespace) (rate(hikaricp_connections_acquire_seconds_sum{job=\"oracle-backend\"}[5m])) / sum by (namespace) (rate(hikaricp_connections_acquire_seconds_count{job=\"oracle-backend\"}[5m]))", "legendFormat": "{{namespace}}"}]
+    },
+    {
+      "id": 14,
+      "title": "Backend Hikari acquisition timeouts (1h)",
+      "description": "Connection acquisition timeouts in the rolling one-hour window, aggregated by environment namespace.",
+      "type": "timeseries",
+      "datasource": {"type": "prometheus", "uid": "prometheus"},
+      "gridPos": {"x": 16, "y": 51, "w": 8, "h": 8},
+      "fieldConfig": {"defaults": {"unit": "short"}, "overrides": []},
+      "targets": [{"refId": "A", "expr": "sum by (namespace) (increase(hikaricp_connections_timeout_total{job=\"oracle-backend\"}[1h]))", "legendFormat": "{{namespace}}"}]
+    },
+    {
+      "id": 15,
+      "title": "Backend assessment stage failures (5m)",
+      "description": "Failures from the six fixed assessment stages. Only namespace and stage are retained; request or exception content is never a metric label.",
+      "type": "timeseries",
+      "datasource": {"type": "prometheus", "uid": "prometheus"},
+      "gridPos": {"x": 0, "y": 59, "w": 24, "h": 8},
+      "fieldConfig": {"defaults": {"unit": "short"}, "overrides": []},
+      "targets": [{"refId": "A", "expr": "sum by (namespace, stage) (increase(disease_prediction_backend_stage_failures_total{job=\"oracle-backend\"}[5m]))", "legendFormat": "{{namespace}} {{stage}}"}]
     }
   ]
 }

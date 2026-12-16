@@ -46,6 +46,12 @@ CASES = [
     ),
     (
         "email",
+        "alertname=ProductionAiNotReady",
+        "severity=warning",
+        "cluster=proxmox",
+    ),
+    (
+        "email",
         "alertname=HankoBackupStale",
         "severity=warning",
         "namespace=auth-system",
