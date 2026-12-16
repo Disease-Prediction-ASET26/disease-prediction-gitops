@@ -6,6 +6,7 @@ Loki instance is used. A local echo receiver handles only synthetic data.
 """
 
 import json
+import math
 import pathlib
 import re
 import shlex
@@ -150,6 +151,20 @@ def test_cases(cluster):
             "probe_source": ("frontend", '- - - [14/Dec/2026:12:34:56 +0000] '
                 '"GET /index.html HTTP/1.1" 200 123 "kube-probe/1.33"',
                 (), "frontend_successful_probe"),
+            # Match the current production Nginx access format, including its
+            # optional trace fields and upstream suffix. The probe must be
+            # dropped before sanitization or histogram collection.
+            "probe_current_nginx_format": (
+                "frontend", '- - - [16/Dec/2026:12:34:56 +0000] '
+                '"GET / HTTP/1.1" 200 485 request_time_s=0.000 '
+                f'trace_id={TRACE_ID} trace_sampled=true '
+                '"kube-probe/1.33" upstream_status=200 '
+                'upstream_time_s=0.000', (), "frontend_successful_probe"),
+            "probe_nginx_unsampled_trace_format": (
+                "frontend", '- - - [16/Dec/2026:12:34:56 +0000] '
+                '"GET /index.html HTTP/1.1" 200 485 request_time_s=0.000 '
+                'trace_id=- trace_sampled=false "kube-probe/1.33"',
+                (), "frontend_successful_probe"),
             "probe_failure": ("frontend", DEV_PREFIX +
                 '"GET /index.html HTTP/1.1" 503 123 "kube-probe/1.33"',
                 ("GET", "503"), None),
@@ -168,6 +183,16 @@ def test_cases(cluster):
                 "frontend", '- - - [16/Dec/2026:12:34:56 +0000] '
                 '"GET / HTTP/1.1" 200 123 "-" "browser" "-"',
                 ("GET", "route=/", "status=200"), None),
+            # A browser request to the same route must remain visible and
+            # contribute its validated duration to the bounded histogram.
+            "frontend_browser_root_with_duration": (
+                "frontend", '- - - [16/Dec/2026:12:34:56 +0000] '
+                f'"GET / HTTP/1.1" 200 485 request_time_s=0.012 '
+                f'trace_id={TRACE_ID} trace_sampled=true "Mozilla/5.0" '
+                'upstream_status=200 upstream_time_s=0.009',
+                ("GET", "route=/", "status=200", "request_time_s=0.012",
+                 f"trace_id={TRACE_ID}", "trace_sampled=true",
+                 "upstream_status=200", "upstream_time_s=0.009"), None),
             "frontend_source_client_error": (
                 "frontend", '- - - [16/Dec/2026:12:34:56 +0000] '
                 '"GET / HTTP/1.1" 404 123 "-" "browser" "-"',
@@ -618,6 +643,7 @@ def expected_log_levels(cluster):
             "frontend_access": "error",
             "frontend_access_success": "info",
             "frontend_source_root_success": "info",
+            "frontend_browser_root_with_duration": "info",
             "frontend_source_client_error": "info",
             "frontend_report_route": "info",
             "probe_failure": "error",
@@ -689,6 +715,7 @@ def expected_frontend_routes():
         "frontend_source_invalid_trace": "/api/me",
         "frontend_access_success": "/reports",
         "frontend_source_root_success": "/",
+        "frontend_browser_root_with_duration": "/",
         "frontend_source_client_error": "/",
         "frontend_report_route": "/reports/:assessmentId",
         "frontend_source_access": "/reports/:assessmentId",
@@ -1019,6 +1046,7 @@ def main():
                    "ai_readiness_absolute_exception_path",
                    "ai_readiness_5xx_level"}
     success_cases = {"frontend_access_success", "frontend_source_root_success",
+                     "frontend_browser_root_with_duration",
                      "frontend_source_client_error", "frontend_report_route",
                      "backend_request_completion_4xx", "ai_completion",
                      "ai_readiness_4xx", "ai_readiness_4xx_level"}
@@ -1148,7 +1176,9 @@ def main():
                             )
                         if any(canary in json.dumps(emitted_labels) for canary in CANARIES):
                             errors.append(f"{case}: synthetic pod or private label survived")
-                    if cluster == "oracle" and case == "frontend_source_trace_access":
+                    if cluster == "oracle" and case in {
+                        "frontend_source_trace_access", "frontend_browser_root_with_duration"
+                    }:
                         histogram = [
                             line for line in metrics.splitlines()
                             if line.startswith(
@@ -1192,8 +1222,50 @@ def main():
                                 )
                             if any(canary in sample for canary in CANARIES):
                                 errors.append("frontend histogram contains a synthetic private canary")
-                        if "/api/me" not in observed_routes:
-                            errors.append("frontend histogram did not preserve the canonical /api/me route")
+                        expected_route = {
+                            "frontend_source_trace_access": "/api/me",
+                            "frontend_browser_root_with_duration": "/",
+                        }[case]
+                        if expected_route not in observed_routes:
+                            errors.append(
+                                "frontend histogram did not preserve the expected canonical "
+                                f"{expected_route} route for {case}"
+                            )
+                        expected_duration = {
+                            "frontend_source_trace_access": 0.0123,
+                            "frontend_browser_root_with_duration": 0.012,
+                        }[case]
+                        count_samples = [sample for sample in histogram
+                                         if sample.startswith(
+                                             "loki_process_custom_frontend_request_duration_seconds_count{")
+                                         and f'component_id="loki.process.{case}"' in sample]
+                        sum_samples = [sample for sample in histogram
+                                       if sample.startswith(
+                                           "loki_process_custom_frontend_request_duration_seconds_sum{")
+                                       and f'component_id="loki.process.{case}"' in sample]
+                        if len(count_samples) != 1 or float(count_samples[0].rsplit(" ", 1)[1]) != 1:
+                            errors.append(
+                                f"frontend histogram did not count exactly one request for {case}"
+                            )
+                        if (len(sum_samples) != 1
+                                or not math.isclose(
+                                    float(sum_samples[0].rsplit(" ", 1)[1]),
+                                    expected_duration,
+                                    rel_tol=0,
+                                    abs_tol=1e-12,
+                                )):
+                            errors.append(
+                                f"frontend histogram did not sum the validated duration "
+                                f"for {case}: {sum_samples!r}"
+                            )
+                    if cluster == "oracle" and case in {
+                        "probe_current_nginx_format", "probe_nginx_unsampled_trace_format"
+                    }:
+                        if any(line.startswith(
+                            "loki_process_custom_frontend_request_duration_seconds_"
+                        ) and f'component_id="loki.process.{case}"' in line
+                               for line in metrics.splitlines()):
+                            errors.append("successful current-format kube probe entered the frontend histogram")
                     if case in error_cases and not all(pattern.search(line) for pattern in dashboard_patterns):
                         errors.append(f"{case}: dashboard 5xx filters missed the sanitized record")
                     if case in success_cases and any(pattern.search(line) for pattern in dashboard_patterns):
@@ -1213,11 +1285,15 @@ def main():
                         if case in {
                             "frontend_source_trace_access",
                             "frontend_source_unsampled_trace_access",
+                            "frontend_browser_root_with_duration",
                         }:
                             expected_metadata["trace_id"] = TRACE_ID
                             expected_metadata["trace_sampled"] = (
                                 "true"
-                                if case == "frontend_source_trace_access"
+                                if case in {
+                                    "frontend_source_trace_access",
+                                    "frontend_browser_root_with_duration",
+                                }
                                 else "false"
                             )
                     normalized_metadata = [

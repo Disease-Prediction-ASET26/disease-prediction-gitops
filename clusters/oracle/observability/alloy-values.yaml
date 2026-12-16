@@ -213,7 +213,7 @@ alloy:
         stage.match {
           selector = `{app="frontend",container="frontend"}`
           stage.drop {
-            expression = `^(?:\S+ - \S+|- - -) \[[^]]+\] "GET /(?:index[.]html)? HTTP/1[.]1" 200 [0-9]+(?: request_time_s=[0-9]+(?:[.][0-9]+)?)? (?:"kube-probe/[0-9]+[.][0-9]+"|"-" "kube-probe/[0-9]+[.][0-9]+" "-")(?: upstream_status=[1-5][0-9][0-9])?(?: upstream_time_s=[0-9]+(?:[.][0-9]+)?)?$`
+            expression = `^(?:\S+ - \S+|- - -) \[[^]]+\] "GET /(?:index[.]html)? HTTP/1[.]1" 200 [0-9]+(?: request_time_s=[0-9]+(?:[.][0-9]+)?)?(?: trace_id=(?:-|[0-9a-f]{32}))?(?: trace_sampled=(?:true|false))? (?:"kube-probe/[0-9]+[.][0-9]+"|"-" "kube-probe/[0-9]+[.][0-9]+" "-")(?: upstream_status=[1-5][0-9][0-9])?(?: upstream_time_s=[0-9]+(?:[.][0-9]+)?)?$`
             drop_counter_reason = "frontend_successful_probe"
           }
         }
