@@ -241,12 +241,21 @@ the line, including nested values and any fields after it. Canaries cover
 nested, dotted, multiword, comma-separated, and bracket-containing values.
 A request log may retain `actor_id` only in the backend's `usr_` plus 32
 lowercase hexadecimal keyed pseudonym form. This pseudonym is linkable personal
-data; raw account IDs and email addresses are never used for correlation.
+data; raw account IDs and email addresses are never used for correlation. The
+backend adds it only to authenticated request-completion events; anonymous
+completion records have no actor field.
 Oracle Alloy also keeps fixed-format assessment/report lifecycle checks,
 access-denial action/resource types, and identity-provider refusal category and
 exception type. These records retain their source severity, trace context, and
 keyed actor pseudonym when present; free-form tails and exception messages are
 discarded.
+It also keeps selected backend operational events: report handoff and email
+notification counts, fixed invitation/bootstrap outcomes, and access-audit
+action/resource/outcome values. Failure records may include a validated
+exception class and an application-relative source class and line. Other message
+text, exception messages, stacks, names, email addresses, record IDs, and
+request content are discarded. The bounded Spring logger name is structured
+metadata, not a Loki label.
 Recognized access records retain supported methods, status codes, and numeric
 Nginx request and upstream durations. Route templates remain line fields or
 structured metadata in Loki, never Loki labels. The successful-probe filter

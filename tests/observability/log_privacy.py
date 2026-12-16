@@ -56,6 +56,12 @@ SPRING_BOOT_PREFIX = (
     "actor_id=usr_0123456789abcdef0123456789abcdef] "
     "c.d.o.request_completion : "
 )
+SPRING_BOOT_PREFIX_NO_ACTOR = (
+    "2026-12-15T12:34:56.789+02:00 {level} 123 --- "
+    "[disease-prediction-be] [http-nio-8080-exec-1] "
+    f"[trace_id={TRACE_ID} span_id={SPAN_ID}] "
+    "c.d.o.request_completion : "
+)
 SPRING_BOOT_FAILURE_PREFIX = SPRING_BOOT_PREFIX.replace(
     "c.d.o.request_completion", "c.d.o.request_failure"
 )
@@ -67,7 +73,19 @@ SPRING_BOOT_LOGGERS = (
     "c.d.o.request_failure",
     "c.d.o.client_error",
     "o.s.b.SpringApplication",
+    "c.d.s.a.AccountAdminService",
+    "c.d.s.i.AdminNotificationListener",
+    "c.d.s.i.InvitationEmailListener",
+    "c.d.s.i.InvitationService",
+    "c.d.s.i.BootstrapAdminInitializer",
+    "c.d.s.a.AccessAuditAspect",
 )
+
+
+def spring_boot_prefix(logger, level="INFO"):
+    return SPRING_BOOT_PREFIX_NO_ACTOR.replace(
+        "c.d.o.request_completion", logger
+    ).format(level=level)
 
 
 def command(*args, check=True, input=None):
@@ -384,6 +402,125 @@ def test_cases(cluster):
                  "route=/api/assessments/{assessmentId}", "status=400",
                  "duration_ms=21", TRACE_ID, SPAN_ID,
                  "actor_id=usr_0123456789abcdef0123456789abcdef"), None),
+            "backend_request_completion_anonymous_actor_shape": (
+                "backend", spring_boot_prefix("c.d.o.request_completion") +
+                "Request completed method=GET route=/api/me status=401 duration_ms=8",
+                ("INFO: Request completed", "method=GET", "route=/api/me",
+                 "status=401", "duration_ms=8", TRACE_ID, SPAN_ID,
+                 "logger=c.d.o.request_completion"), None),
+            "backend_request_completion_authenticated_actor_shape": (
+                "backend", spring_boot_prefix("c.d.o.request_completion") +
+                "Request completed method=GET route=/api/me status=200 duration_ms=8 "
+                "actor_id=usr_0123456789abcdef0123456789abcdef",
+                ("INFO: Request completed", "method=GET", "route=/api/me",
+                 "status=200", "duration_ms=8", TRACE_ID, SPAN_ID,
+                 "actor_id=usr_0123456789abcdef0123456789abcdef",
+                 "logger=c.d.o.request_completion"), None),
+            "backend_operational_doctor_deactivated": (
+                "backend", spring_boot_prefix("c.d.s.a.AccountAdminService") +
+                "Doctor deactivated: 2 report(s) handed on, 1 back to DRAFT "
+                'patient_name="Alice Example" symptoms="fever-canary"',
+                ("INFO: Doctor deactivated", "reports_handed_on=2",
+                 "reports_back_to_draft=1", TRACE_ID, SPAN_ID,
+                 "logger=c.d.s.a.AccountAdminService"), None),
+            "backend_operational_doctor_deactivated_partial_count": (
+                "backend", spring_boot_prefix("c.d.s.a.AccountAdminService") +
+                "Doctor deactivated: 12345678901 report(s) handed on, 2 back to DRAFT",
+                ("INFO: Doctor deactivated", "reports_back_to_draft=2",
+                 TRACE_ID, SPAN_ID), None),
+            "backend_operational_admin_notification_counts": (
+                "backend", spring_boot_prefix("c.d.s.i.AdminNotificationListener") +
+                "Doctor verification pending; 2 of 3 administrator(s) emailed "
+                'email="alice-canary@example.invalid"',
+                ("INFO: Doctor verification notification", "admins_emailed=2",
+                 "admins_total=3", TRACE_ID, SPAN_ID,
+                 "logger=c.d.s.i.AdminNotificationListener"), None),
+            "backend_operational_admin_notification_zero_count": (
+                "backend", spring_boot_prefix("c.d.s.i.AdminNotificationListener") +
+                "Doctor verification pending; 0 of 1 administrator(s) emailed",
+                ("INFO: Doctor verification notification", "admins_emailed=0",
+                 "admins_total=1", TRACE_ID, SPAN_ID,
+                 "logger=c.d.s.i.AdminNotificationListener"), None),
+            "backend_operational_admin_notification_invalid_total": (
+                "backend", spring_boot_prefix("c.d.s.i.AdminNotificationListener") +
+                "Doctor verification pending; 2 of 12345678901 administrator(s) emailed",
+                ("INFO: Doctor verification notification", "admins_emailed=2",
+                 TRACE_ID, SPAN_ID), None),
+            "backend_operational_admin_notification_failure": (
+                "backend", spring_boot_prefix("c.d.s.i.AdminNotificationListener", "WARN") +
+                "Could not email administrator notification about pending doctor "
+                "verification type=MailSendException patient_name=Alice Example",
+                ("WARN: Doctor verification notification failed",
+                 "type=MailSendException", TRACE_ID, SPAN_ID,
+                 "logger=c.d.s.i.AdminNotificationListener"), None),
+            "backend_operational_invitation_email_sent": (
+                "backend", spring_boot_prefix("c.d.s.i.InvitationEmailListener") +
+                "Invitation email sent",
+                ("INFO: Invitation email delivery sent", TRACE_ID, SPAN_ID,
+                 "logger=c.d.s.i.InvitationEmailListener"), None),
+            "backend_operational_invitation_email_failure": (
+                "backend", spring_boot_prefix("c.d.s.i.InvitationEmailListener", "ERROR") +
+                "Invitation was saved but email delivery failed type=MessagingException; "
+                "resend it email=alice-canary@example.invalid",
+                ("ERROR: Invitation email delivery failed", "type=MessagingException",
+                 TRACE_ID, SPAN_ID,
+                 "logger=c.d.s.i.InvitationEmailListener"), None),
+            "backend_operational_bootstrap_skipped": (
+                "backend", spring_boot_prefix("c.d.s.i.InvitationService") +
+                "No bootstrap invitation: ADMIN_BOOTSTRAP_EMAIL belongs to an existing account. "
+                "Use an address without an account.",
+                ("INFO: Bootstrap invitation skipped "
+                 "reason=admin_email_matches_existing_account", TRACE_ID, SPAN_ID,
+                 "logger=c.d.s.i.InvitationService"), None),
+            "backend_operational_bootstrap_issued": (
+                "backend", spring_boot_prefix("c.d.s.i.InvitationService") +
+                "Bootstrap invitation issued for the first administrator",
+                ("INFO: Bootstrap invitation issued", TRACE_ID, SPAN_ID,
+                 "logger=c.d.s.i.InvitationService"), None),
+            "backend_operational_bootstrap_failure": (
+                "backend", spring_boot_prefix("c.d.s.i.BootstrapAdminInitializer", "ERROR") +
+                "Could not issue the bootstrap administrator invitation "
+                "type=java.lang.IllegalStateException "
+                "location=com.diseaseprediction.service.invitation.BootstrapAdminInitializer:40 "
+                'patient_name="Alice Example" symptoms="fever-canary"',
+                ("ERROR: Bootstrap invitation issue failed",
+                 "type=java.lang.IllegalStateException",
+                 "location=com.diseaseprediction.service.invitation.BootstrapAdminInitializer:40",
+                 TRACE_ID, SPAN_ID,
+                 "logger=c.d.s.i.BootstrapAdminInitializer"), None),
+            "backend_operational_bootstrap_invalid_exception_details": (
+                "backend", spring_boot_prefix("c.d.s.i.BootstrapAdminInitializer", "ERROR") +
+                "Could not issue the bootstrap administrator invitation "
+                "type=UnapprovedError location=/app/private/Alice/Bootstrap.java:40",
+                ("ERROR: Bootstrap invitation issue failed", TRACE_ID, SPAN_ID,
+                 "logger=c.d.s.i.BootstrapAdminInitializer"), None),
+            "backend_operational_access_audit_write_failure": (
+                "backend", spring_boot_prefix("c.d.s.a.AccessAuditAspect", "ERROR") +
+                "Could not record access audit event READ ASSESSMENT FAILED "
+                "type=java.lang.IllegalStateException "
+                "location=com.diseaseprediction.security.access.AccessAuditAspect:66 "
+                'patient_name="Alice Example" symptoms="fever-canary"',
+                ("ERROR: Access audit write failed action=READ resource=ASSESSMENT "
+                 "outcome=FAILED type=java.lang.IllegalStateException "
+                 "location=com.diseaseprediction.security.access.AccessAuditAspect:66",
+                 TRACE_ID, SPAN_ID, "logger=c.d.s.a.AccessAuditAspect"), None),
+            "backend_operational_access_audit_invalid_enums": (
+                "backend", spring_boot_prefix("c.d.s.a.AccessAuditAspect", "ERROR") +
+                "Could not record access audit event Alice ASSESSMENT FAILED "
+                "type=java.lang.IllegalStateException "
+                "location=/app/private/Alice/AccessAuditAspect.java:66",
+                ("ERROR: Access audit write failed resource=ASSESSMENT",
+                 "outcome=FAILED type=java.lang.IllegalStateException", TRACE_ID, SPAN_ID,
+                 "logger=c.d.s.a.AccessAuditAspect"), None),
+            "backend_operational_audit_resource_id_failure": (
+                "backend", spring_boot_prefix("c.d.s.a.AccessAuditAspect", "WARN") +
+                "Could not read the audited resource id "
+                "type=java.lang.IllegalArgumentException "
+                "location=com.diseaseprediction.security.access.AccessAuditAspect:91",
+                ("WARN: Access audit resource id unavailable "
+                 "type=java.lang.IllegalArgumentException "
+                 "location=com.diseaseprediction.security.access.AccessAuditAspect:91",
+                 TRACE_ID, SPAN_ID, "logger=c.d.s.a.AccessAuditAspect"), None),
             "backend_bounded_exception": (
                 "backend", SPRING_BOOT_FAILURE_PREFIX.format(level="ERROR") +
                 "Request failed type=IllegalStateException "
@@ -401,7 +538,7 @@ def test_cases(cluster):
                 "Could not record access audit event action=READ resource=assessment "
                 "outcome=ALLOW type=IllegalStateException "
                 "location=/app/private/Alice/AccessAuditAspect.java:64",
-                ("Access audit event failed", "IllegalStateException", TRACE_ID, SPAN_ID,
+                ("Access audit write failed", TRACE_ID, SPAN_ID,
                  "actor_id=usr_0123456789abcdef0123456789abcdef"), None),
             "backend_mop_followup_validated": (
                 "backend", SPRING_BOOT_PREFIX.format(level=" INFO") +
@@ -1027,6 +1164,8 @@ def expected_log_levels(cluster):
             "backend_spring_startup": "INFO",
             "backend_request_completion_4xx": "INFO",
             "backend_request_completion_redacted_mdc": "INFO",
+            "backend_request_completion_anonymous_actor_shape": "INFO",
+            "backend_request_completion_authenticated_actor_shape": "INFO",
             "backend_client_errors_endpoint": "INFO",
             "backend_client_error_event": "ERROR",
             "backend_client_error_invalid_type": "WARN",
@@ -1037,6 +1176,21 @@ def expected_log_levels(cluster):
             "backend_request_completion_invalid_exception_details": "ERROR",
             "backend_request_completion_unstructured_name_medical": "INFO",
             "backend_unclassified_safe_context": "WARN",
+            "backend_operational_doctor_deactivated": "INFO",
+            "backend_operational_doctor_deactivated_partial_count": "INFO",
+            "backend_operational_admin_notification_counts": "INFO",
+            "backend_operational_admin_notification_zero_count": "INFO",
+            "backend_operational_admin_notification_invalid_total": "INFO",
+            "backend_operational_admin_notification_failure": "WARN",
+            "backend_operational_invitation_email_sent": "INFO",
+            "backend_operational_invitation_email_failure": "ERROR",
+            "backend_operational_bootstrap_skipped": "INFO",
+            "backend_operational_bootstrap_issued": "INFO",
+            "backend_operational_bootstrap_failure": "ERROR",
+            "backend_operational_bootstrap_invalid_exception_details": "ERROR",
+            "backend_operational_access_audit_write_failure": "ERROR",
+            "backend_operational_access_audit_invalid_enums": "ERROR",
+            "backend_operational_audit_resource_id_failure": "WARN",
             "backend_bounded_exception": "ERROR",
             "backend_absolute_exception_path": "ERROR",
             "backend_absolute_audit_path": "WARN",
@@ -1185,6 +1339,58 @@ def expected_safe_context(cluster):
         },
         "backend_request_completion_redacted_mdc": {
             "route": "/api/me", "trace_id": TRACE_ID, "span_id": SPAN_ID,
+        },
+        "backend_request_completion_anonymous_actor_shape": {
+            "route": "/api/me", "trace_id": TRACE_ID, "span_id": SPAN_ID,
+        },
+        "backend_request_completion_authenticated_actor_shape": {
+            "route": "/api/me", "trace_id": TRACE_ID, "span_id": SPAN_ID,
+            "actor_id": actor,
+        },
+        "backend_operational_doctor_deactivated": {
+            "trace_id": TRACE_ID, "span_id": SPAN_ID,
+        },
+        "backend_operational_doctor_deactivated_partial_count": {
+            "trace_id": TRACE_ID, "span_id": SPAN_ID,
+        },
+        "backend_operational_admin_notification_counts": {
+            "trace_id": TRACE_ID, "span_id": SPAN_ID,
+        },
+        "backend_operational_admin_notification_zero_count": {
+            "trace_id": TRACE_ID, "span_id": SPAN_ID,
+        },
+        "backend_operational_admin_notification_invalid_total": {
+            "trace_id": TRACE_ID, "span_id": SPAN_ID,
+        },
+        "backend_operational_admin_notification_failure": {
+            "trace_id": TRACE_ID, "span_id": SPAN_ID,
+        },
+        "backend_operational_invitation_email_sent": {
+            "trace_id": TRACE_ID, "span_id": SPAN_ID,
+        },
+        "backend_operational_invitation_email_failure": {
+            "trace_id": TRACE_ID, "span_id": SPAN_ID,
+        },
+        "backend_operational_bootstrap_skipped": {
+            "trace_id": TRACE_ID, "span_id": SPAN_ID,
+        },
+        "backend_operational_bootstrap_issued": {
+            "trace_id": TRACE_ID, "span_id": SPAN_ID,
+        },
+        "backend_operational_bootstrap_failure": {
+            "trace_id": TRACE_ID, "span_id": SPAN_ID,
+        },
+        "backend_operational_bootstrap_invalid_exception_details": {
+            "trace_id": TRACE_ID, "span_id": SPAN_ID,
+        },
+        "backend_operational_access_audit_write_failure": {
+            "trace_id": TRACE_ID, "span_id": SPAN_ID,
+        },
+        "backend_operational_access_audit_invalid_enums": {
+            "trace_id": TRACE_ID, "span_id": SPAN_ID,
+        },
+        "backend_operational_audit_resource_id_failure": {
+            "trace_id": TRACE_ID, "span_id": SPAN_ID,
         },
         "backend_client_errors_endpoint": {
             "route": "/api/telemetry/client-errors", "trace_id": TRACE_ID,
@@ -1835,6 +2041,26 @@ def main():
                             errors.append(
                                 f"{case}: Spring Boot 4 completion lost safe level, route, "
                                 "logger, or correlation metadata"
+                            )
+                    if case == "backend_request_completion_anonymous_actor_shape":
+                        if "actor_id" in line or any(
+                            "actor_id" in item for item in metadata_entries
+                        ):
+                            errors.append(
+                                f"{case}: anonymous completion gained an actor field"
+                            )
+                    if case == "backend_request_completion_authenticated_actor_shape":
+                        if ("actor_id=usr_0123456789abcdef0123456789abcdef" not in line
+                                or metadata_entries != [{
+                                    "level": "INFO",
+                                    "logger": "c.d.o.request_completion",
+                                    "route": "/api/me",
+                                    "trace_id": TRACE_ID,
+                                    "span_id": SPAN_ID,
+                                    "actor_id": "usr_0123456789abcdef0123456789abcdef",
+                                }]):
+                            errors.append(
+                                f"{case}: authenticated completion lost its validated actor"
                             )
                     if expected_metadata is not None and "level" in expected_metadata:
                         level = expected_metadata["level"]
