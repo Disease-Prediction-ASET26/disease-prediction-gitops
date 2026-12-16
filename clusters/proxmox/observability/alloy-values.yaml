@@ -344,7 +344,7 @@ alloy:
           }
         }
         stage.match {
-          selector = `{app="ai"} |~ "^Loading weights:"`
+          selector = `{app="ai"} |~ "^\\r?Loading weights:"`
           stage.template {
             source   = "level"
             template = `info`
@@ -456,7 +456,7 @@ alloy:
             expression = `^ERROR: ASGI operation failed type=(?P<safe_exception_type>(?:ArithmeticError|AssertionError|AttributeError|ConnectionError|Exception|ExceptionGroup|FileNotFoundError|ImportError|KeyError|LookupError|ModuleNotFoundError|NotImplementedError|OSError|PermissionError|RuntimeError|TimeoutError|TypeError|ValueError|UnexpectedError)) location=(?P<safe_location>external|[A-Za-z0-9_./-]{1,160}:[0-9]{1,6})$`
           }
           stage.match {
-            selector = `{app="ai"} |~ "^Loading weights:"`
+            selector = `{app="ai"} |~ "^\\r?Loading weights:"`
             stage.template {
               source   = "safe_event"
               template = `model initialization event=weights_loaded`

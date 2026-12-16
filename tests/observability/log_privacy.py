@@ -162,6 +162,14 @@ def test_cases(cluster):
             "frontend_access_success": ("frontend", DEV_PREFIX +
                 '"GET /reports HTTP/1.1" 200 123 "-" "browser" "-"',
                 ("GET", "200"), None),
+            "frontend_source_root_success": (
+                "frontend", '- - - [16/Dec/2026:12:34:56 +0000] '
+                '"GET / HTTP/1.1" 200 123 "-" "browser" "-"',
+                ("GET", "route=/", "status=200"), None),
+            "frontend_source_client_error": (
+                "frontend", '- - - [16/Dec/2026:12:34:56 +0000] '
+                '"GET / HTTP/1.1" 404 123 "-" "browser" "-"',
+                ("GET", "route=/", "status=404"), None),
             "frontend_report_route": ("frontend", DEV_PREFIX +
                 '"GET /reports/:assessmentId HTTP/1.1" 200 123 "-" "browser" "-"',
                 ("GET", "200"), None),
@@ -337,7 +345,7 @@ def test_cases(cluster):
         "ai_exception": ("ai", 'ERROR: ASGI operation failed type=RuntimeError location=api.py:123',
             ("ASGI operation failed", "RuntimeError", "api.py:123"), None),
         "blank_line": ("ai", "", (), "empty_line"),
-        "ai_loading_weights": ("ai", "Loading weights: 100%|██████████| 103/103",
+        "ai_loading_weights": ("ai", "\rLoading weights: 100%|██████████| 103/103",
             ("model initialization event=weights_loaded",), None),
         "ai_dependency_future_warning": (
             "ai",
@@ -520,6 +528,8 @@ def expected_log_levels(cluster):
             "backend_exception": "ERROR",
             "frontend_access": "error",
             "frontend_access_success": "info",
+            "frontend_source_root_success": "info",
+            "frontend_source_client_error": "info",
             "frontend_report_route": "info",
             "probe_failure": "error",
             "frontend_source_access": "error",
@@ -577,6 +587,8 @@ def expected_frontend_routes():
         "frontend_source_trace_access": "/api/me",
         "frontend_source_invalid_trace": "/api/me",
         "frontend_access_success": "/reports",
+        "frontend_source_root_success": "/",
+        "frontend_source_client_error": "/",
         "frontend_report_route": "/reports/:assessmentId",
         "frontend_source_access": "/reports/:assessmentId",
         "frontend_source_access_invalid_timings": "/reports/:assessmentId",
@@ -885,7 +897,8 @@ def main():
                    "frontend_source_invalid_trace", "frontend_other",
                    "backend_request_completion_5xx", "ai_access", "ai_failed_probe",
                    "ai_completion_error"}
-    success_cases = {"frontend_access_success", "frontend_report_route",
+    success_cases = {"frontend_access_success", "frontend_source_root_success",
+                     "frontend_source_client_error", "frontend_report_route",
                      "backend_request_completion_4xx", "ai_completion"}
     fail_closed_cases = {"frontend_malformed", "frontend_lowercase", "frontend_custom_uppercase",
                          "frontend_custom_method", "frontend_no_protocol", "frontend_unquoted",
