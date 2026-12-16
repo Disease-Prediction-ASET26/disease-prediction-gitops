@@ -32,7 +32,7 @@ spec:
           type: RuntimeDefault
       containers:
         - name: backend
-          image: ghcr.io/disease-prediction-aset26/disease-prediction-be-dev:0.3.2-dev.7da9ad4.49765493938.1@sha256:31eb8019cb87e0f7bb9659e42fc7a71201093106508bce8e1c1702f3725f009f
+          image: ghcr.io/disease-prediction-aset26/disease-prediction-be-dev:0.3.3-dev.f81bc28.49773093832.2@sha256:c74c7287accd9dc1a726d13fc2ebc24180eff6bb9a7a5bd0819e5b2d09be652c
           imagePullPolicy: IfNotPresent
           ports:
             - name: http
