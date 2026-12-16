@@ -200,6 +200,10 @@ alloy:
 
         // Remove optional console colors before strict line matching.
         stage.decolorize {}
+        stage.drop {
+          expression          = `^\s*$`
+          drop_counter_reason = "empty_line"
+        }
 
         // Remove the client and reason phrase in Uvicorn access records.
         // Preserve the request method and status for triage.
@@ -221,16 +225,45 @@ alloy:
           expression = `"[A-Z]+ ([^ ]+) HTTP/[^"]+"`
           replace    = `[path redacted]`
         }
-        stage.replace {
-          expression = `(?i)(?:^|[^A-Za-z0-9_.-])"?(?:text|free_text|symptoms?|confirmed_symptoms|denied_symptoms|source_text|authorization|access_token|refresh_token|token|password|secret|email|patient_id|user_id|query|name|user[_-]?name|patient[_-]?name|first[_-]?name|last[_-]?name|full[_-]?name|given[_-]?name|family[_-]?name|display[_-]?name|preferred[_-]?user[_-]?name|phone|phone[_-]?number|mobile|telephone|tel|address|home[_-]?address|street[_-]?address|postal[_-]?address|billing[_-]?address|shipping[_-]?address|address[_-]?(?:line[_-]?)?[12]|dob|date[_-]?of[_-]?birth|birth[_-]?date)"?\s*[:=]\s*"((?:\\.|[^"\\])*)"`
-          replace    = `[redacted]`
+        // Unquoted free text cannot be safely redacted word by word. If a
+        // sensitive field has a multiword unquoted value, keep the already
+        // emitted safe context and discard the rest of the line.
+        stage.match {
+          selector = `{app=~"^(backend|ai)$"} |~ "(?i)(?:^|[[:space:],{])\"?(?:text|free_text|symptoms?|confirmed_symptoms|denied_symptoms|diagnos(?:is|es)|conditions?|diseases?|medical[_-]?history|history|clinical(?:[_-]?(?:note|comment|summary)s?)?|medications?|prescriptions?|allerg(?:y|ies)|prediction(?:[_-]?text)?|assessment[_-]?(?:answer|result|report)|source_text|authorization|access_token|refresh_token|token|password|secret|email|patient_id|patient[.]id|user_id|user[.]id|enduser[.]id|query|name|user[.]name|user[.]full[_-]?name|patient[.]name|user[_-]?name|patient[_-]?name|first[_-]?name|last[_-]?name|full[_-]?name|given[_-]?name|family[_-]?name|display[_-]?name|preferred[_-]?user[_-]?name|phone|phone[_-]?number|mobile|telephone|tel|address|home[_-]?address|street[_-]?address|postal[_-]?address|billing[_-]?address|shipping[_-]?address|address[_-]?(?:line[_-]?)?[12]|dob|date[_-]?of[_-]?birth|birth[_-]?date)\"?[[:space:]]*[:=][[:space:]]*[^\"'[:space:],}]+(?:[,;][[:space:]]*|[[:space:]]+)[^=[:space:],;}]+(?:[[:space:],;}]|$)"`
+          stage.regex {
+            expression = `^(?P<safe_sensitive_prefix>.*?)(?:^|[[:space:],{])"?(?:text|free_text|symptoms?|confirmed_symptoms|denied_symptoms|diagnos(?:is|es)|conditions?|diseases?|medical[_-]?history|history|clinical(?:[_-]?(?:note|comment|summary)s?)?|medications?|prescriptions?|allerg(?:y|ies)|prediction(?:[_-]?text)?|assessment[_-]?(?:answer|result|report)|source_text|authorization|access_token|refresh_token|token|password|secret|email|patient_id|patient[.]id|user_id|user[.]id|enduser[.]id|query|name|user[.]name|user[.]full[_-]?name|patient[.]name|user[_-]?name|patient[_-]?name|first[_-]?name|last[_-]?name|full[_-]?name|given[_-]?name|family[_-]?name|display[_-]?name|preferred[_-]?user[_-]?name|phone|phone[_-]?number|mobile|telephone|tel|address|home[_-]?address|street[_-]?address|postal[_-]?address|billing[_-]?address|shipping[_-]?address|address[_-]?(?:line[_-]?)?[12]|dob|date[_-]?of[_-]?birth|birth[_-]?date)"?[[:space:]]*[:=][[:space:]]*[^"'[:space:],}]+(?:[,;][[:space:]]*|[[:space:]]+)[^=[:space:],;}]+(?:[[:space:],;}]|$).*$`
+          }
+          stage.template {
+            source   = "safe_sensitive_line"
+            template = `{{ "{{" }} .safe_sensitive_prefix {{ "}}" }} [sensitive tail redacted]`
+          }
+          stage.output {
+            source = "safe_sensitive_line"
+          }
         }
         stage.replace {
-          expression = `(?i)(?:^|[^A-Za-z0-9_.-])"?(?:symptoms?|confirmed_symptoms|denied_symptoms)"?\s*[:=]\s*(\[[^]]*\])`
+          expression = `(?i)(?:^|[^A-Za-z0-9_.-])"?(?:text|free_text|symptoms?|confirmed_symptoms|denied_symptoms|diagnos(?:is|es)|conditions?|diseases?|medical[_-]?history|history|clinical(?:[_-]?(?:note|comment|summary)s?)?|medications?|prescriptions?|allerg(?:y|ies)|prediction(?:[_-]?text)?|assessment[_-]?(?:answer|result|report)|source_text|authorization|access_token|refresh_token|token|password|secret|email|patient_id|patient[.]id|user_id|user[.]id|enduser[.]id|query|name|user[.]name|user[.]full[_-]?name|patient[.]name|user[_-]?name|patient[_-]?name|first[_-]?name|last[_-]?name|full[_-]?name|given[_-]?name|family[_-]?name|display[_-]?name|preferred[_-]?user[_-]?name|phone|phone[_-]?number|mobile|telephone|tel|address|home[_-]?address|street[_-]?address|postal[_-]?address|billing[_-]?address|shipping[_-]?address|address[_-]?(?:line[_-]?)?[12]|dob|date[_-]?of[_-]?birth|birth[_-]?date)"?\s*[:=]\s*"((?:\\.|[^"\\])*)"`
           replace    = `[redacted]`
         }
+
+        // Do not try to parse arrays or objects with regular expressions.
+        // Drop the tail at a sensitive structured field so nested values,
+        // including brackets inside strings, cannot leave a partial value.
+        stage.match {
+          selector = `{app=~"^(backend|ai)$"} |~ "(?i)(?:^|[[:space:],{])\"?(?:text|free_text|symptoms?|confirmed_symptoms|denied_symptoms|diagnos(?:is|es)|conditions?|diseases?|medical[_-]?history|history|clinical(?:[_-]?(?:note|comment|summary)s?)?|medications?|prescriptions?|allerg(?:y|ies)|prediction(?:[_-]?text)?|assessment[_-]?(?:answer|result|report)|source_text|authorization|access_token|refresh_token|token|password|secret|email|patient_id|patient[.]id|user_id|user[.]id|enduser[.]id|query|name|user[.]name|user[.]full[_-]?name|patient[.]name|user[_-]?name|patient[_-]?name|first[_-]?name|last[_-]?name|full[_-]?name|given[_-]?name|family[_-]?name|display[_-]?name|preferred[_-]?user[_-]?name|phone|phone[_-]?number|mobile|telephone|tel|address|home[_-]?address|street[_-]?address|postal[_-]?address|billing[_-]?address|shipping[_-]?address|address[_-]?(?:line[_-]?)?[12]|dob|date[_-]?of[_-]?birth|birth[_-]?date)\"?[[:space:]]*[:=][[:space:]]*(?:\\[|\\{)"`
+          stage.regex {
+            expression = `^(?P<safe_sensitive_prefix>.*?)(?:^|[[:space:],{])"?(?:text|free_text|symptoms?|confirmed_symptoms|denied_symptoms|diagnos(?:is|es)|conditions?|diseases?|medical[_-]?history|history|clinical(?:[_-]?(?:note|comment|summary)s?)?|medications?|prescriptions?|allerg(?:y|ies)|prediction(?:[_-]?text)?|assessment[_-]?(?:answer|result|report)|source_text|authorization|access_token|refresh_token|token|password|secret|email|patient_id|patient[.]id|user_id|user[.]id|enduser[.]id|query|name|user[.]name|user[.]full[_-]?name|patient[.]name|user[_-]?name|patient[_-]?name|first[_-]?name|last[_-]?name|full[_-]?name|given[_-]?name|family[_-]?name|display[_-]?name|preferred[_-]?user[_-]?name|phone|phone[_-]?number|mobile|telephone|tel|address|home[_-]?address|street[_-]?address|postal[_-]?address|billing[_-]?address|shipping[_-]?address|address[_-]?(?:line[_-]?)?[12]|dob|date[_-]?of[_-]?birth|birth[_-]?date)"?[[:space:]]*[:=][[:space:]]*(?:\[|\{).*$`
+          }
+          stage.template {
+            source   = "safe_sensitive_line"
+            template = `{{ "{{" }} .safe_sensitive_prefix {{ "}}" }} [sensitive structured value redacted]`
+          }
+          stage.output {
+            source = "safe_sensitive_line"
+          }
+        }
         stage.replace {
-          expression = `(?i)(?:^|[^A-Za-z0-9_.-])"?(?:text|free_text|symptoms?|confirmed_symptoms|denied_symptoms|source_text|authorization|access_token|refresh_token|token|password|secret|email|patient_id|user_id|query|name|user[_-]?name|patient[_-]?name|first[_-]?name|last[_-]?name|full[_-]?name|given[_-]?name|family[_-]?name|display[_-]?name|preferred[_-]?user[_-]?name|phone|phone[_-]?number|mobile|telephone|tel|address|home[_-]?address|street[_-]?address|postal[_-]?address|billing[_-]?address|shipping[_-]?address|address[_-]?(?:line[_-]?)?[12]|dob|date[_-]?of[_-]?birth|birth[_-]?date)"?\s*[:=]\s*([^,\s"']+)`
+          expression = `(?i)(?:^|[^A-Za-z0-9_.-])"?(?:text|free_text|symptoms?|confirmed_symptoms|denied_symptoms|diagnos(?:is|es)|conditions?|diseases?|medical[_-]?history|history|clinical(?:[_-]?(?:note|comment|summary)s?)?|medications?|prescriptions?|allerg(?:y|ies)|prediction(?:[_-]?text)?|assessment[_-]?(?:answer|result|report)|source_text|authorization|access_token|refresh_token|token|password|secret|email|patient_id|patient[.]id|user_id|user[.]id|enduser[.]id|query|name|user[.]name|user[.]full[_-]?name|patient[.]name|user[_-]?name|patient[_-]?name|first[_-]?name|last[_-]?name|full[_-]?name|given[_-]?name|family[_-]?name|display[_-]?name|preferred[_-]?user[_-]?name|phone|phone[_-]?number|mobile|telephone|tel|address|home[_-]?address|street[_-]?address|postal[_-]?address|billing[_-]?address|shipping[_-]?address|address[_-]?(?:line[_-]?)?[12]|dob|date[_-]?of[_-]?birth|birth[_-]?date)"?\s*[:=]\s*([^,\s"']+)`
           replace    = `[redacted]`
         }
         // Preserve only the backend's keyed actor pseudonym. The extracted
@@ -292,6 +325,20 @@ alloy:
           stage.template {
             source   = "level"
             template = `error`
+          }
+        }
+        stage.match {
+          selector = `{app="ai"} |~ "^Loading weights:"`
+          stage.template {
+            source   = "level"
+            template = `info`
+          }
+        }
+        stage.match {
+          selector = `{app="ai"} |~ "^[^ ]+/site-packages/spacy/language[.]py:[0-9]+: FutureWarning: "`
+          stage.template {
+            source   = "level"
+            template = `warn`
           }
         }
         stage.match {

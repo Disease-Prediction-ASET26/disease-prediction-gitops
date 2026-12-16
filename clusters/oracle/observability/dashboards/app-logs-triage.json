@@ -30,9 +30,9 @@
   "panels": [
     {
       "id": 1,
-      "title": "Error-like log lines (1h)",
+      "title": "Error log lines (1h)",
       "type": "stat",
-      "description": "Count of collected lines matching common error terms in the last hour. Zero requires at least one collected log line; no data means no matching stream or unavailable data. Log drops can hide errors.",
+      "description": "Count of collected log lines classified as error, fatal, or critical from structured severity metadata. Unknown and unclassified lines are omitted. Zero requires collected lines; log drops can hide errors.",
       "datasource": {
         "type": "loki",
         "uid": "loki"
@@ -92,7 +92,7 @@
             "uid": "loki"
           },
           "editorMode": "code",
-          "expr": "sum(count_over_time({cluster=~\"$cluster\",namespace=~\"$namespace\",app=~\"$app\"} |~ \"(?i)(error|exception|fatal|critical|traceback|panic)\" [1h])) or (sum(count_over_time({cluster=~\"$cluster\",namespace=~\"$namespace\",app=~\"$app\"}[1h])) * 0)",
+          "expr": "sum(count_over_time({cluster=~\"$cluster\",namespace=~\"$namespace\",app=~\"$app\"} | level=~\"(?i)^(error|fatal|critical)$\" [1h])) or (sum(count_over_time({cluster=~\"$cluster\",namespace=~\"$namespace\",app=~\"$app\"}[1h])) * 0)",
           "instant": true,
           "range": false,
           "refId": "A"
@@ -238,9 +238,9 @@
     },
     {
       "id": 4,
-      "title": "Error-like logs by app",
+      "title": "Errors by app",
       "type": "timeseries",
-      "description": "Log line counts grouped by the bounded app label.",
+      "description": "Count of records classified as error, fatal, or critical, grouped by the bounded app label. Unknown and unclassified lines are omitted.",
       "datasource": {
         "type": "loki",
         "uid": "loki"
@@ -301,7 +301,7 @@
             "uid": "loki"
           },
           "editorMode": "code",
-          "expr": "sum by (app) (count_over_time({cluster=~\"$cluster\",namespace=~\"$namespace\",app=~\"$app\"} |~ \"(?i)(error|exception|fatal|critical|traceback|panic)\" [$__interval]))",
+          "expr": "sum by (app) (count_over_time({cluster=~\"$cluster\",namespace=~\"$namespace\",app=~\"$app\"} | level=~\"(?i)^(error|fatal|critical)$\" [$__interval]))",
           "instant": false,
           "range": true,
           "refId": "A"
@@ -384,7 +384,7 @@
       "id": 6,
       "title": "Selected error lines",
       "type": "logs",
-      "description": "Filter the selected app logs to common error and exception terms. No rows means no messages matched these terms in the selected time range.",
+      "description": "Show only records classified as error, fatal, or critical. Unknown and unclassified lines are omitted; use the HTTP 5xx panel for request failures.",
       "datasource": {
         "type": "loki",
         "uid": "loki"
@@ -439,7 +439,7 @@
             "uid": "loki"
           },
           "editorMode": "code",
-          "expr": "{cluster=~\"$cluster\",namespace=~\"$namespace\",app=~\"$app\"} |~ \"(?i)(error|exception|fatal|critical|traceback|panic)\"",
+          "expr": "{cluster=~\"$cluster\",namespace=~\"$namespace\",app=~\"$app\"} | level=~\"(?i)^(error|fatal|critical)$\"",
           "instant": false,
           "range": true,
           "refId": "A"

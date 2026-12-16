@@ -130,11 +130,15 @@ the fleet summary.
 
 The **Prediction requests and stages** dashboard shows request rates, HTTP 5xx
 errors, request latency, backend profile/persistence/report timings, and AI
-parsing and prediction-stage timings where instrumented images are deployed.
-Panels can be empty before a service image is updated or receives traffic.
+parsing and prediction-stage timings where instrumented images are deployed. It
+also shows existing CloudNativePG and Hikari connection, wait, acquisition,
+replication, and deadlock metrics without collecting SQL text. Panels can be
+empty before a service image is updated or receives traffic.
 **Application Logs and Errors** filters
-logs by cluster, namespace, and app and shows error-like lines and sanitized
-HTTP 5xx access records. A zero in its one-hour counts means no matches among
+logs by cluster, namespace, and app and shows records with error, fatal, or
+critical severity plus sanitized HTTP 5xx access records. Successful
+`error=false` records and unknown log levels do not count as errors. A zero in
+its one-hour counts means no matches among
 collected lines, not necessarily zero errors. Missing streams or unavailable
 data do not produce a zero. Log rate limits and delivery failures can also
 remove lines. The dropped-line panels report processing drops by cluster and
@@ -214,12 +218,24 @@ templates, such as `/reports/:assessmentId`; it replaces unknown paths with
 headers, and client addresses are not written. Alloy accepts only the same
 finite route list and stores `route` as structured metadata, never as a Loki
 label. A malformed or unrecognized access record becomes a fixed placeholder.
-Frontend error lines with a recognized Nginx severity retain only that
-severity; other frontend lines also become fixed placeholders. Alloy filters
+Nginx writes only emergency-level internal errors to container logs because
+its normal error format can contain raw request paths. HTTP failures remain
+visible in sanitized access records with route, status, and request/upstream
+durations. Imported Nginx error lines retain only their recognized severity;
+other frontend lines also become fixed placeholders. Alloy filters
 common URLs, query strings, UUIDs, email addresses, bearer tokens, and named
-fields used for free text, names, phone numbers, addresses, birth dates, and
-raw identifiers. A request log may retain `actor_id` only in the backend's
-`usr_` plus 32 lowercase hexadecimal pseudonym form. Recognized access records
+fields used for symptoms, diagnoses, conditions, history, clinical notes,
+medications, allergies, prediction text, names, contact details, birth dates,
+credentials, and raw identifiers. Quoted scalar values are redacted in place.
+If an unquoted sensitive value contains more than one word, Alloy keeps the
+safe prefix and replaces the rest of that line so later words cannot leak.
+Alloy does not try to parse sensitive arrays or objects with regular
+expressions. It keeps fields before the sensitive key and replaces the rest of
+the line, including nested values and any fields after it. Canaries cover
+nested, dotted, multiword, comma-separated, and bracket-containing values.
+A request log may retain `actor_id` only in the backend's `usr_` plus 32
+lowercase hexadecimal keyed pseudonym form. This pseudonym is linkable personal
+data; raw account IDs and email addresses are never used for correlation. Recognized access records
 retain supported methods, status codes, and numeric Nginx request and upstream
 durations. Durations and route templates remain line fields or structured
 metadata, not indexed labels. The frontend latency panel groups its rate-limited
@@ -233,11 +249,22 @@ sanitized access records map 5xx to `error` and other valid statuses to `info`.
 The AI pipeline preserves its fixed `INFO` and `ERROR` prefixes and marks 5xx
 records as `error`. Unrecognized formats get no guessed level. Loki explicitly
 allows structured metadata and level discovery.
+The app-log error panels filter `level` metadata for error, fatal, and critical
+records; they do not count a successful `error=false` field as an error. HTTP
+5xx panels remain separate so unclassified records can still be found by
+status.
+The production AI metrics alert also checks a label-free telemetry readiness
+gauge, so one observed request series cannot hide missing instrumentation.
+Repeated failed model readiness checks have a separate warning alert; successful
+health and readiness probes stay quiet.
 
 Pattern filters cannot guarantee removal of names or clinical data written as
 unstructured prose, including text in backend audit failures and exception
 messages. Do not log request or response bodies or clinical data. Review new
-log formats before sending them to Loki. Fixing filters does not clean records
+log formats before sending them to Loki. Emit endpoint, status, duration, trace
+context, bounded error type/category, and approved stage fields at the source;
+never depend on collector regexes as the primary privacy boundary. Fixing
+filters does not clean records
 already in Loki; they remain until retention removes them. Grafana currently gives every
 signed-in Authelia user the Viewer role, so anyone with Grafana access can read
 these logs.

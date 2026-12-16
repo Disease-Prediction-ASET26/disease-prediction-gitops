@@ -58,7 +58,7 @@ spec:
               - receiver: email
                 matchers:
                   - 'severity="warning"'
-                  - 'alertname=~"^(BackendServerErrors|AiServerErrors|ProductionBackendMetricsUnavailable|ProductionAiMetricsUnavailable|AlloyMetricsUnavailable|TempoMetricsUnavailable|HankoBackupStale|AlloyTraceExportFailing|AlloyTraceReceiverFailing|AlertmanagerFailedToSendAlerts|AlertmanagerClusterFailedToSendAlerts)$"'
+                  - 'alertname=~"^(BackendServerErrors|AiServerErrors|ProductionBackendMetricsUnavailable|ProductionAiMetricsUnavailable|ProductionAiNotReady|AlloyMetricsUnavailable|TempoMetricsUnavailable|HankoBackupStale|AlloyTraceExportFailing|AlloyTraceReceiverFailing|AlertmanagerFailedToSendAlerts|AlertmanagerClusterFailedToSendAlerts)$"'
                 group_interval: 6h
               - receiver: email
                 matchers:
