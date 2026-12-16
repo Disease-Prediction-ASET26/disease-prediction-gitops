@@ -3,7 +3,7 @@
   "title": "Prediction requests and stages",
   "description": "Request rates, errors, database and connection-pool health, and latency histograms. Exemplars link sampled requests to traces.",
   "schemaVersion": 41,
-  "version": 5,
+  "version": 6,
   "editable": false,
   "timezone": "browser",
   "time": {"from": "now-6h", "to": "now"},
@@ -186,6 +186,16 @@
       "gridPos": {"x": 0, "y": 59, "w": 24, "h": 8},
       "fieldConfig": {"defaults": {"unit": "short"}, "overrides": []},
       "targets": [{"refId": "A", "expr": "sum by (namespace, stage) (increase(disease_prediction_backend_stage_failures_total{job=\"oracle-backend\"}[5m]))", "legendFormat": "{{namespace}} {{stage}}"}]
+    },
+    {
+      "id": 16,
+      "title": "Browser client errors (5m)",
+      "description": "Accepted browser error reports in the last five minutes, grouped by the fixed kind and route_group labels. Missing series can mean no reports or unavailable metrics.",
+      "type": "timeseries",
+      "datasource": {"type": "prometheus", "uid": "prometheus"},
+      "gridPos": {"x": 0, "y": 67, "w": 24, "h": 8},
+      "fieldConfig": {"defaults": {"unit": "short"}, "overrides": []},
+      "targets": [{"refId": "A", "expr": "sum by (namespace, kind, route_group) (increase(disease_prediction_client_errors_total{job=\"oracle-backend\"}[5m]))", "legendFormat": "{{namespace}} {{kind}} {{route_group}}"}]
     }
   ]
 }
