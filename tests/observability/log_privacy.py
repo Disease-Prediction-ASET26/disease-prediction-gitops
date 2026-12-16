@@ -192,9 +192,22 @@ def test_cases(cluster):
             "frontend_source_trace_access": (
                 "frontend", '- - - [14/Dec/2026:12:34:56 +0000] '
                 '"GET /api/me HTTP/1.1" 502 0 request_time_s=0.0123 '
-                f'trace_id={TRACE_ID} "-" upstream_status=502 upstream_time_s=0.0095',
+                f'trace_id={TRACE_ID} trace_sampled=true "-" upstream_status=502 upstream_time_s=0.0095',
                 ("GET", "route=/api/me", "status=502", "request_time_s=0.0123",
-                 f"trace_id={TRACE_ID}", "upstream_status=502", "upstream_time_s=0.0095"), None),
+                 f"trace_id={TRACE_ID}", "trace_sampled=true", "upstream_status=502",
+                 "upstream_time_s=0.0095"), None),
+            "frontend_source_unsampled_trace_access": (
+                "frontend", '- - - [14/Dec/2026:12:34:56 +0000] '
+                '"GET /api/me HTTP/1.1" 502 0 request_time_s=0.0123 '
+                f'trace_id={TRACE_ID} trace_sampled=false "-" upstream_status=502 upstream_time_s=0.0095',
+                ("GET", "route=/api/me", "status=502", "request_time_s=0.0123",
+                 f"trace_id={TRACE_ID}", "trace_sampled=false", "upstream_status=502",
+                 "upstream_time_s=0.0095"), None),
+            "frontend_source_invalid_trace_sampled": (
+                "frontend", '- - - [14/Dec/2026:12:34:56 +0000] '
+                '"GET /api/me HTTP/1.1" 502 0 request_time_s=0.0123 '
+                f'trace_id={TRACE_ID} trace_sampled=maybe "-" upstream_status=502 upstream_time_s=0.0095',
+                ("GET", "route=/api/me", "status=502"), None),
             "frontend_source_invalid_trace": (
                 "frontend", '- - - [14/Dec/2026:12:34:56 +0000] '
                 '"GET /api/me HTTP/1.1" 502 0 request_time_s=0.0123 '
@@ -579,6 +592,8 @@ def expected_log_levels(cluster):
             "frontend_source_access": "error",
             "frontend_source_access_invalid_timings": "error",
             "frontend_source_trace_access": "error",
+            "frontend_source_unsampled_trace_access": "error",
+            "frontend_source_invalid_trace_sampled": "error",
             "frontend_source_invalid_trace": "error",
             "frontend_other": "error",
             "frontend_error": "error",
@@ -634,6 +649,8 @@ def expected_frontend_routes():
         "probe_failure": "/index.html",
         "frontend_access": "/reports/:assessmentId",
         "frontend_source_trace_access": "/api/me",
+        "frontend_source_unsampled_trace_access": "/api/me",
+        "frontend_source_invalid_trace_sampled": "/api/me",
         "frontend_source_invalid_trace": "/api/me",
         "frontend_access_success": "/reports",
         "frontend_source_root_success": "/",
@@ -948,6 +965,8 @@ def main():
     test_loki_level_discovery()
     error_cases = {"probe_failure", "frontend_access", "frontend_source_access",
                    "frontend_source_access_invalid_timings", "frontend_source_trace_access",
+                   "frontend_source_unsampled_trace_access",
+                   "frontend_source_invalid_trace_sampled",
                    "frontend_source_invalid_trace", "frontend_other",
                    "backend_request_completion_5xx", "ai_access", "ai_failed_probe",
                    "ai_completion_error", "ai_readiness_5xx", "ai_readiness_exception",
@@ -1144,11 +1163,19 @@ def main():
                     route = expected_frontend_routes().get(case)
                     if route is not None and expected_metadata is not None:
                         expected_metadata["route"] = route
-                        if case == "frontend_source_trace_access":
+                        if case in {
+                            "frontend_source_trace_access",
+                            "frontend_source_unsampled_trace_access",
+                        }:
                             expected_metadata["trace_id"] = TRACE_ID
+                            expected_metadata["trace_sampled"] = (
+                                "true"
+                                if case == "frontend_source_trace_access"
+                                else "false"
+                            )
                     normalized_metadata = [
                         {key: value for key, value in item.items()
-                         if not (key == "trace_id" and value == "")}
+                         if not (key in {"trace_id", "trace_sampled"} and value == "")}
                         for item in metadata_entries
                     ]
                     if expected_metadata is not None and normalized_metadata != [expected_metadata]:
