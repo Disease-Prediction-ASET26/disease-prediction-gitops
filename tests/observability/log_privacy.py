@@ -583,6 +583,30 @@ def test_cases(cluster):
                 ("Request failed", "IllegalStateException",
                  "com.diseaseprediction.AssessmentService:42", TRACE_ID, SPAN_ID,
                  "logger=c.d.o.request_failure"), None),
+            "backend_framework_request_failure_context": (
+                "backend", SPRING_BOOT_FAILURE_PREFIX.format(level="WARN") +
+                "Request failed family=spring-web method=POST "
+                "route=/api/assessments/{assessmentId} status=503 "
+                "type=java.lang.IllegalStateException "
+                "location=com.diseaseprediction.AssessmentService:42 "
+                "patient_name=Alice Example symptoms=fever-canary",
+                ("ERROR: Request failed", "family=spring-web", "method=POST",
+                 "route=/api/assessments/{assessmentId}", "status=503",
+                 "type=java.lang.IllegalStateException",
+                 "location=com.diseaseprediction.AssessmentService:42",
+                 TRACE_ID, SPAN_ID,
+                 "actor_id=usr_0123456789abcdef0123456789abcdef",
+                 "logger=c.d.o.request_failure"), None),
+            "backend_framework_suppressed_context": (
+                "backend", SPRING_BOOT_FAILURE_PREFIX.format(level="INFO") +
+                "Framework event family=tomcat-catalina method=GET "
+                "route=/unmatched status=404 category=message_suppressed "
+                "patient_name=Alice Example symptoms=fever-canary",
+                ("INFO: Framework event", "family=tomcat-catalina", "method=GET",
+                 "route=/unmatched", "status=404", "category=message_suppressed",
+                 TRACE_ID, SPAN_ID,
+                 "actor_id=usr_0123456789abcdef0123456789abcdef",
+                 "logger=c.d.o.request_failure"), None),
             "backend_absolute_exception_path": (
                 "backend", SPRING_BOOT_PREFIX.format(level="ERROR") +
                 "Request failed type=IllegalStateException "
@@ -1352,6 +1376,8 @@ def expected_log_levels(cluster):
             "backend_operational_access_audit_invalid_enums": "ERROR",
             "backend_operational_audit_resource_id_failure": "WARN",
             "backend_bounded_exception": "ERROR",
+            "backend_framework_request_failure_context": "ERROR",
+            "backend_framework_suppressed_context": "INFO",
             "backend_absolute_exception_path": "ERROR",
             "backend_absolute_audit_path": "WARN",
             "backend_audit": "WARN",
@@ -1640,6 +1666,14 @@ def expected_safe_context(cluster):
         "backend_bounded_exception": {
             "trace_id": TRACE_ID, "span_id": SPAN_ID, "actor_id": actor,
         },
+        "backend_framework_request_failure_context": {
+            "route": "/api/assessments/{assessmentId}",
+            "trace_id": TRACE_ID, "span_id": SPAN_ID, "actor_id": actor,
+        },
+        "backend_framework_suppressed_context": {
+            "route": "/unmatched", "trace_id": TRACE_ID,
+            "span_id": SPAN_ID, "actor_id": actor,
+        },
             "backend_absolute_exception_path": {
                 "trace_id": TRACE_ID, "span_id": SPAN_ID, "actor_id": actor,
             },
@@ -1816,6 +1850,15 @@ def priority_flood_cases(cluster):
                 "Request completed method=POST "
                 "route=/api/assessments/{assessmentId}/report/send status=503 duration_ms=91",
                 "status=503",
+            ),
+            "backend_framework_request_failure_priority": (
+                "backend", "disease-prediction-prod", spring_info,
+                SPRING_BOOT_FAILURE_PREFIX.format(level="ERROR") +
+                "Request failed family=spring-web method=POST "
+                "route=/api/assessments/{assessmentId} status=503 "
+                "type=java.lang.IllegalStateException "
+                "location=com.diseaseprediction.AssessmentService:42",
+                "location=com.diseaseprediction.AssessmentService:42",
             ),
             "backend_json_request_5xx_priority": (
                 "backend", "disease-prediction-prod", spring_info,
