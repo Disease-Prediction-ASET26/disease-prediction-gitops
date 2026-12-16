@@ -661,6 +661,10 @@ grouped by service.
 
 Grafana links Prometheus exemplars to Tempo and links trace IDs in logs to
 Tempo. Tempo's trace-to-logs link searches backend and AI logs by trace ID.
+Browser client-error events keep a validated, non-zero `failed_trace_id` only
+as Loki structured metadata. In Explore, open the event details and select
+**View failed request trace** to inspect the sampled trace for the original
+failed request. This ID is not a Loki label or part of the displayed log line.
 Authenticated backend requests add a keyed pseudonymous actor value to server
 spans and request-scoped log correlation. It is derived from the Hanko subject
 with `DATA_ENCRYPTION_KEY`; raw subjects, names, email, and tokens are not

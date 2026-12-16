@@ -80,6 +80,12 @@ grafana:
                 matcherRegex: '(?:trace_id=|,)([0-9a-f]{32})(?:,|\s|$)'
                 datasourceUid: tempo
                 url: '$${__value.raw}'
+              - name: Failed request trace
+                matcherType: label
+                matcherRegex: '^failed_trace_id$'
+                datasourceUid: tempo
+                url: '$${__value.raw}'
+                urlDisplayLabel: 'View failed request trace'
         - name: Tempo
           type: tempo
           uid: tempo

@@ -344,6 +344,23 @@ alloy:
         // remain available to the event formatter below.
         stage.match {
           selector = `{app="backend"}`
+          // Keep the originating browser request ID only when it is a
+          // lowercase, non-zero 32-hex value. Emit it directly as structured
+          // metadata so it is absent from both the rebuilt line and labels.
+          stage.match {
+            selector = `{app="backend"} |~ "failed_trace_id.*[0-9a-f]{32}" !~ "failed_trace_id.*00000000000000000000000000000000"`
+            stage.regex {
+              expression = `(?:^|[[:space:],{\[])failed_trace_id=(?P<safe_failed_trace_id>[0-9a-f]{32})(?:[[:space:],}\]]|$)`
+            }
+            stage.regex {
+              expression = `(?:^|[[:space:],{])"failed_trace_id"\s*:\s*"(?P<safe_failed_trace_id>[0-9a-f]{32})"(?:[[:space:],}]|$)`
+            }
+            stage.structured_metadata {
+              values = {
+                failed_trace_id = "safe_failed_trace_id",
+              }
+            }
+          }
           stage.regex {
             expression = `(?P<safe_completion_event>Request completed)`
           }

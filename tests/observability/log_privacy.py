@@ -22,6 +22,9 @@ import uuid
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 ROOT = pathlib.Path(__file__).resolve().parents[2]
+FAILED_TRACE_ID = "fedcba9876543210fedcba9876543210"
+ALL_ZERO_TRACE_ID = "00000000000000000000000000000000"
+UPPERCASE_FAILED_TRACE_ID = "FEDCBA9876543210FEDCBA9876543210"
 CANARIES = (
     "192.0.2.10", "2001:db8::1", "private-path-canary", "query-canary",
     "bearer-canary", "patient-canary", "fever-canary", "ache-canary", "method-canary",
@@ -36,6 +39,7 @@ CANARIES = (
     "diagnosis-canary", "condition-canary", "medical-history-canary",
     "medication-canary", "allergy-canary", "clinical-note-canary",
     "raw-user-id-canary", "patient-id-canary", "enduser-id-canary",
+    ALL_ZERO_TRACE_ID, UPPERCASE_FAILED_TRACE_ID,
     "private-canary-detail", "client-event-body-canary", "UnapprovedError",
     "react_uncaught_custom", "PRIVATE",
     "nested-diagnosis-canary", "nested-history-canary", "symptom-array-canary",
@@ -172,6 +176,28 @@ def test_loki_level_discovery():
         r"(?m)^\s+store: tsdb$", manifest
     ):
         raise RuntimeError("Loki level metadata requires its active TSDB v13 schema")
+
+
+def test_failed_trace_derived_field():
+    values = (ROOT / "clusters/oracle/observability/values.yaml").read_text()
+    match = re.search(
+        r"(?ms)^              - name: Failed request trace\n(?P<body>(?:                .*\n)+)",
+        values,
+    )
+    if not match:
+        raise RuntimeError("Grafana Loki datasource must provision a failed-trace link")
+    body = match.group("body")
+    required = (
+        "matcherType: label",
+        "matcherRegex: '^failed_trace_id$'",
+        "datasourceUid: tempo",
+        "url: '$${__value.raw}'",
+        "urlDisplayLabel: 'View failed request trace'",
+    )
+    if any(value not in body for value in required):
+        raise RuntimeError(
+            "failed-trace link must resolve the structured metadata value to Tempo"
+        )
 
 
 def test_cases(cluster):
@@ -924,6 +950,49 @@ def extra_cases(cluster):
              "logger=c.d.o.client_error"),
             None,
         )
+        cases["backend_client_error_failed_trace_valid"] = (
+            "backend",
+            client_error_prefix.format(level=" ERROR") +
+            "Client error observed kind=react_uncaught error_type=TypeError "
+            "route_group=PATIENT failed_trace_id=" + FAILED_TRACE_ID +
+            " actor_id=usr_0123456789abcdef0123456789abcdef "
+            "patient_name=Alice Example symptoms=severe-chest-pain",
+            ("Client error observed", "route=/api/telemetry/client-errors",
+             "kind=react_uncaught", "error_type=TypeError", "route_group=PATIENT",
+             TRACE_ID, SPAN_ID, "actor_id=usr_0123456789abcdef0123456789abcdef",
+             "logger=c.d.o.client_error"),
+            None,
+        )
+        cases["backend_client_error_failed_trace_zero"] = (
+            "backend",
+            client_error_prefix.format(level=" ERROR") +
+            "Client error observed kind=react_uncaught error_type=TypeError "
+            "route_group=PATIENT failed_trace_id=" + ALL_ZERO_TRACE_ID,
+            ("Client error observed", "route=/api/telemetry/client-errors",
+             "kind=react_uncaught", "error_type=TypeError", "route_group=PATIENT",
+             TRACE_ID, SPAN_ID, "logger=c.d.o.client_error"),
+            None,
+        )
+        cases["backend_client_error_failed_trace_uppercase"] = (
+            "backend",
+            client_error_prefix.format(level=" WARN") +
+            "Client error observed kind=react_caught error_type=Error "
+            "route_group=ACCOUNT failed_trace_id=" + UPPERCASE_FAILED_TRACE_ID,
+            ("Client error observed", "route=/api/telemetry/client-errors",
+             "kind=react_caught", "error_type=Error", "route_group=ACCOUNT",
+             TRACE_ID, SPAN_ID, "logger=c.d.o.client_error"),
+            None,
+        )
+        cases["backend_client_error_failed_trace_malformed"] = (
+            "backend",
+            client_error_prefix.format(level=" INFO") +
+            "Client error observed kind=react_caught error_type=Error "
+            "route_group=ACCOUNT failed_trace_id=0123456789abcdef0123456789abcde",
+            ("Client error observed", "route=/api/telemetry/client-errors",
+             "kind=react_caught", "error_type=Error", "route_group=ACCOUNT",
+             TRACE_ID, SPAN_ID, "logger=c.d.o.client_error"),
+            None,
+        )
         unknown_actor_prefix = client_error_prefix.replace(
             "actor_id=usr_0123456789abcdef0123456789abcdef]", "actor_id=unknown]"
         )
@@ -1245,6 +1314,10 @@ def expected_log_levels(cluster):
             "backend_request_completion_authenticated_actor_shape": "INFO",
             "backend_client_errors_endpoint": "INFO",
             "backend_client_error_event": "ERROR",
+            "backend_client_error_failed_trace_valid": "ERROR",
+            "backend_client_error_failed_trace_zero": "ERROR",
+            "backend_client_error_failed_trace_uppercase": "WARN",
+            "backend_client_error_failed_trace_malformed": "INFO",
             "backend_client_error_invalid_type": "WARN",
             "backend_client_error_invalid_kind_route": "INFO",
             "backend_client_error_unknown_actor": "INFO",
@@ -1499,6 +1572,23 @@ def expected_safe_context(cluster):
             "span_id": SPAN_ID, "actor_id": actor,
         },
         "backend_client_error_event": {
+            "route": "/api/telemetry/client-errors", "trace_id": TRACE_ID,
+            "span_id": SPAN_ID, "actor_id": actor,
+        },
+        "backend_client_error_failed_trace_valid": {
+            "route": "/api/telemetry/client-errors", "trace_id": TRACE_ID,
+            "span_id": SPAN_ID, "actor_id": actor,
+            "failed_trace_id": FAILED_TRACE_ID,
+        },
+        "backend_client_error_failed_trace_zero": {
+            "route": "/api/telemetry/client-errors", "trace_id": TRACE_ID,
+            "span_id": SPAN_ID, "actor_id": actor,
+        },
+        "backend_client_error_failed_trace_uppercase": {
+            "route": "/api/telemetry/client-errors", "trace_id": TRACE_ID,
+            "span_id": SPAN_ID, "actor_id": actor,
+        },
+        "backend_client_error_failed_trace_malformed": {
             "route": "/api/telemetry/client-errors", "trace_id": TRACE_ID,
             "span_id": SPAN_ID, "actor_id": actor,
         },
@@ -1887,6 +1977,7 @@ def main():
     frontend_histogram_dashboard()
     frontend_fallback_dashboard()
     test_loki_level_discovery()
+    test_failed_trace_derived_field()
     error_cases = {"probe_failure", "frontend_access", "frontend_source_access",
                    "frontend_source_access_invalid_timings", "frontend_source_trace_access",
                    "frontend_source_unmatched_route",
@@ -1909,6 +2000,10 @@ def main():
                      "backend_request_completion_4xx", "backend_client_errors_endpoint",
                      "backend_request_completion_redacted_mdc",
                      "backend_client_error_event", "backend_client_error_invalid_type",
+                     "backend_client_error_failed_trace_uppercase",
+                     "backend_client_error_failed_trace_malformed",
+                     "backend_client_error_failed_trace_valid",
+                     "backend_client_error_failed_trace_zero",
                      "backend_client_error_invalid_kind_route",
                      "backend_client_error_unknown_actor",
                      "ai_completion",
@@ -2079,6 +2174,12 @@ def main():
                                 errors.append(f"{case}: redacted JSON record became invalid: {error}: {line!r}")
                         if any(canary in line for canary in CANARIES):
                             errors.append(f"{case}: sensitive canary survived")
+                        if case.startswith("backend_client_error_failed_trace_") and (
+                            "failed_trace_id" in line
+                        ):
+                            errors.append(
+                                f"{case}: failed-trace context must stay out of the log line"
+                            )
                         if case == "json_malformed_safe_tokens" and any(
                             value in line for value in (
                                 "POSTER", "5039", "42.5", TRACE_ID + "f", SPAN_ID + "0",
@@ -2264,9 +2365,18 @@ def main():
                             expected_metadata["pod"] = "pod-private-path-canary"
                         normalized_metadata = [
                             {key: value for key, value in item.items()
-                             if not (key in {"trace_id", "trace_sampled"} and value == "")}
+                             if not (key in {"trace_id", "trace_sampled", "failed_trace_id"}
+                                     and value == "")}
                             for item in metadata_entries
                         ]
+                        if case in {
+                            "backend_client_error_failed_trace_zero",
+                            "backend_client_error_failed_trace_uppercase",
+                            "backend_client_error_failed_trace_malformed",
+                        } and any("failed_trace_id" in item for item in metadata_entries):
+                            errors.append(
+                                f"{case}: invalid failed-trace values must not create metadata"
+                            )
                         expects_pod_metadata = (
                             (cluster == "oracle" and cases[case][0] == "frontend") or
                             (cluster == "proxmox" and cases[case][0] == "ai")
