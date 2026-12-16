@@ -1881,8 +1881,21 @@ def priority_flood_cases(cluster):
                 '"GET /reports HTTP/1.1" 200 123 request_time_s=0.010 "-"',
                 '- - - [14/Dec/2026:12:34:56 +0000] '
                 '"POST /reports/:assessmentId HTTP/1.1" 503 123 '
-                'request_time_s=0.012 "-" upstream_status=503 upstream_time_s=0.011',
+                f'request_time_s=0.012 trace_id={TRACE_ID} trace_sampled=true '
+                '"alice-canary@example.invalid bearer-canary fever-canary" '
+                'upstream_status=503 upstream_time_s=0.011',
                 "status=503",
+            ),
+            "frontend_sampled_trace_priority": (
+                "frontend", "disease-prediction-prod",
+                '- - - [14/Dec/2026:12:34:56 +0000] '
+                '"GET /reports HTTP/1.1" 200 123 request_time_s=0.010 "-"',
+                '- - - [14/Dec/2026:12:34:56 +0000] '
+                '"POST /api/assessments HTTP/1.1" 201 123 '
+                f'request_time_s=0.121 trace_id={TRACE_ID} trace_sampled=true '
+                '"alice-canary@example.invalid bearer-canary fever-canary" '
+                'upstream_status=201 upstream_time_s=0.120',
+                "trace_sampled=true",
             ),
             "frontend_nginx_warn_priority": (
                 "frontend", "disease-prediction-prod",
@@ -1950,7 +1963,13 @@ def test_priority_survives_normal_budget(cluster, pipeline, image):
             fixture = directory / f"{case}.log"
             # One token should pass from the normal bucket. The rest exhaust
             # it before the independently reserved priority token is used.
-            fixture.write_text("\n".join([normal] * 5 + [priority]) + "\n")
+            lines = [normal] * 5
+            if case.endswith("frontend_sampled_trace_priority"):
+                # An unsampled request must stay in the normal bucket and be
+                # dropped after its budget is exhausted.
+                lines.append(priority.replace("trace_sampled=true", "trace_sampled=false"))
+            lines.append(priority)
+            fixture.write_text("\n".join(lines) + "\n")
             fixture.chmod(0o644)
             process = pipeline.replace(marker, f'loki.process "{case}" {{', 1)
             process = re.sub(r"forward_to = \[[^]]+\]",
