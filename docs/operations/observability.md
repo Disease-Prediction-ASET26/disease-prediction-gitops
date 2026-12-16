@@ -244,12 +244,20 @@ common URLs, query strings, UUIDs, email addresses, bearer tokens, and named
 fields used for symptoms, diagnoses, conditions, history, clinical notes,
 medications, allergies, prediction text, names, contact details, birth dates,
 credentials, and raw identifiers. Quoted scalar values are redacted in place.
+Before scrubbing backend and AI application logs, Alloy captures only validated
+operational fields: canonical routes, methods, status codes, durations, trace
+and span IDs, the backend's keyed actor pseudonym, and bounded error fields.
+The event formatter rebuilds the safe request summary from those fields, so
+their position after a sensitive value does not erase them. Unknown fields and
+free-form message text are still excluded.
 If an unquoted sensitive value contains more than one word, Alloy keeps the
 safe prefix and replaces the rest of that line so later words cannot leak.
 Alloy does not try to parse sensitive arrays or objects with regular
 expressions. It keeps fields before the sensitive key and replaces the rest of
-the line, including nested values and any fields after it. Canaries cover
-nested, dotted, multiword, comma-separated, and bracket-containing values.
+the line, including nested values and any fields after it. Recognized request
+fields are rebuilt from the earlier validated captures. Canaries cover nested,
+dotted, multiword, comma-separated, and bracket-containing values, including
+safe context placed after the sensitive value.
 A request log may retain `actor_id` only in the backend's `usr_` plus 32
 lowercase hexadecimal keyed pseudonym form. This pseudonym is linkable personal
 data; raw account IDs and email addresses are never used for correlation. The
