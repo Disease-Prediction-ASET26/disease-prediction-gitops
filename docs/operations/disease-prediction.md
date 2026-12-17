@@ -10,9 +10,9 @@ one PostgreSQL instance and its availability, storage, and CPU.
 | Dev | `dev.pocket-doc.app` | `disease-prediction` | `disease-prediction-dev` | `disease_prediction_dev` |
 | Production | `health.pocket-doc.app` | `disease-prediction-prod` | `disease-prediction-prod` | `disease_prediction_prod` |
 
-Both frontend routes are public and do not require login. The frontend proxies
-`/api/` to its backend, so the API is also reachable without login. Hanko is
-prepared but the app does not yet use it; see the [Hanko guide](hanko.md).
+Both frontend routes are public. The frontend proxies `/api/` to its backend;
+the backend requires a valid Hanko session for patient API requests. See the
+[Hanko guide](hanko.md) for the login and authorization flow.
 The backend calls its environment's model service and PostgreSQL through
 separate Tailscale egress proxies. PostgreSQL also uses TLS with hostname and
 CA verification. See the [domain and ingress guide](domain-ingress.md) for
