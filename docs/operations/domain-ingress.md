@@ -47,19 +47,20 @@ Use separate names for each environment:
 
 | Environment | Hostname | Status |
 |---|---|---|
-| Dev | `dev.pocket-doc.app` | Public route without login. |
-| Production | `health.pocket-doc.app` | Public route without login. |
+| Dev | `dev.pocket-doc.app` | Public frontend; API requests require Hanko session. |
+| Production | `health.pocket-doc.app` | Public frontend; API requests require Hanko session. |
 
 Both names use the `pocket-doc.app` zone. Keep the backend and AI Services
 private, and send browser traffic only to the frontend. The frontend proxies
-`/api/` to the backend, so its API is also reachable without login.
+`/api/` to the backend, which validates the Hanko session before returning
+patient data.
 
 ## Choose authentication
 
-Hanko is prepared for app login with separate dev and production endpoints.
-Its registration is disabled until the app integration is ready. The app does
-not yet use Hanko and its routes have no login. See the [Hanko guide](hanko.md)
-for integration and backend authorization requirements.
+Hanko handles Disease Prediction sign-in with separate dev and production
+endpoints. The frontend sends its session token to the backend, which validates
+the token and the active Hanko session. See the [Hanko guide](hanko.md) for
+environment settings and backend authorization behavior.
 
 ## Choose Authelia login
 

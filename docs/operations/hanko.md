@@ -1,7 +1,7 @@
 # Hanko application authentication
 
-Hanko is prepared for the Disease Prediction app. Use this guide to integrate
-app login and operate the service.
+Hanko provides sign-in for the Disease Prediction app. Use this guide to operate
+the identity service and check the app's authentication flow.
 
 ## App integration
 

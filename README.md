@@ -13,8 +13,10 @@ repositories.
 - Use Tailscale for private SSH and Kubernetes API access. Neither cluster's
   Kubernetes API is public.
 - On Oracle, Cloudflare Tunnel and Traefik carry approved public routes.
-  Authelia protects Argo CD and Grafana. The app routes are public; the app
-  does not yet use Hanko.
+  Authelia protects Argo CD and Grafana. The app frontend is public, while
+  backend API requests require a valid Hanko session.
+  See the [Hanko operations guide](docs/operations/hanko.md) for the login and
+  API authentication flow.
 - Never commit credentials, kubeconfigs, or unencrypted Kubernetes Secrets.
 
 ## Start here
