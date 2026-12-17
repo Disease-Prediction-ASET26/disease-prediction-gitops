@@ -922,6 +922,7 @@ alloy:
               trace_id = "safe_trace_id",
               span_id = "safe_span_id",
               actor_id = "safe_actor_id",
+              pod = "pod",
             }
           }
         }

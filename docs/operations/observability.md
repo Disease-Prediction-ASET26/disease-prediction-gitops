@@ -110,9 +110,11 @@ their metric series do not include a namespace. Unclassified-line panels count
 only fixed sanitized fallback markers. Frontend counts split access versus log
 parser fallbacks; backend counts split the bounded source severity. Neither
 exposes the source message. The trace dashboard filters the equivalent
-`development` and `production` resource attributes. Dashboard links carry the
-selected environment between logs, request metrics, and traces. Older traces
-with missing root spans remain until Tempo retention expires.
+`development` and `production` resource attributes and lists named backend HTTP
+server roots. Open a row to inspect its backend operations and linked AI spans.
+Partial traces without a backend request root stay in Tempo until retention
+expires but do not appear in the main trace table. Dashboard links carry the
+selected environment between logs, request metrics, and traces.
 
 Start with **Application Overview** to compare development and production.
 Each side shows deployment capacity, observed error-like and warning-like log
@@ -234,8 +236,8 @@ backend pods. Proxmox Alloy reads `disease-prediction-dev` and
 `disease-prediction-prod` and keeps only AI pods. The Kubernetes API source
 avoids privileged host log mounts. Alloy uses the `cluster`, `namespace`,
 `app`, and `container` labels; it keeps Loki label cardinality bounded. The pod
-name is retained as structured metadata for frontend and AI log investigation,
-never as an indexed label. Pod UIDs remain dropped.
+name is retained as structured metadata for frontend, backend, and AI log
+investigation, never as an indexed label. Pod UIDs remain dropped.
 
 Before writing logs, frontend Nginx maps request URIs to reviewed route
 templates, such as `/reports/:assessmentId`; it replaces unknown paths with
