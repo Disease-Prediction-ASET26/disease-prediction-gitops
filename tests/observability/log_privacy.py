@@ -1969,10 +1969,11 @@ def environment_dashboard_filters():
                 target.get("queryType") != "traceqlSearch"
                 or target.get("tableType") != "traces"
                 or environment_matcher not in query
-                or 'resource.service.name =~ "^(backend|ai)$"' not in query
+                or 'resource.service.name = "backend"' not in query
+                or "kind = server" not in query
             ):
                 raise RuntimeError(
-                    "Trace table must filter backend/AI traces by selected environment"
+                    "Trace table must search backend server roots by selected environment"
                 )
 
 
@@ -2574,7 +2575,8 @@ def main():
                                     else "false"
                                 )
                         if (expected_metadata is not None and
-                                ((cluster == "oracle" and cases[case][0] == "frontend") or
+                                ((cluster == "oracle" and
+                                  cases[case][0] in {"frontend", "backend"}) or
                                  (cluster == "proxmox" and cases[case][0] == "ai"))):
                             expected_metadata["pod"] = "pod-private-path-canary"
                         normalized_metadata = [
@@ -2592,7 +2594,8 @@ def main():
                                 f"{case}: invalid failed-trace values must not create metadata"
                             )
                         expects_pod_metadata = (
-                            (cluster == "oracle" and cases[case][0] == "frontend") or
+                            (cluster == "oracle" and
+                             cases[case][0] in {"frontend", "backend"}) or
                             (cluster == "proxmox" and cases[case][0] == "ai")
                         )
                         if expects_pod_metadata and any(
@@ -2617,6 +2620,7 @@ def main():
                                         "route": "/api/me",
                                         "trace_id": TRACE_ID,
                                         "span_id": SPAN_ID,
+                                        "pod": "pod-private-path-canary",
                                     }]):
                                 errors.append(
                                     f"{case}: Spring Boot 4 completion lost safe level, route, "
@@ -2638,6 +2642,7 @@ def main():
                                         "trace_id": TRACE_ID,
                                         "span_id": SPAN_ID,
                                         "actor_id": "usr_0123456789abcdef0123456789abcdef",
+                                        "pod": "pod-private-path-canary",
                                     }]):
                                 errors.append(
                                     f"{case}: authenticated completion lost its validated actor"
