@@ -114,6 +114,21 @@ class DashboardTests(unittest.TestCase):
         self.assertEqual(mapping["0"]["text"], "Scrape failed")
         self.assertEqual(mapping["1"]["text"], "Scrape healthy")
 
+    def test_ci_failure_counts_use_their_threshold_colors(self):
+        dashboard = self.dashboards["ci-pipeline-health.json"]
+        for panel_id in (1, 2):
+            defaults = get_panel(dashboard, panel_id)["fieldConfig"]["defaults"]
+            self.assertEqual(defaults["color"]["mode"], "thresholds")
+            self.assertEqual(defaults["thresholds"]["steps"][1]["value"], 1)
+
+    def test_request_chart_colors_follow_series_names(self):
+        for panel in self.dashboards["prediction-telemetry.json"]["panels"]:
+            if panel["type"] == "timeseries":
+                self.assertEqual(
+                    panel["fieldConfig"]["defaults"]["color"]["mode"],
+                    "palette-classic-by-name",
+                )
+
 
 if __name__ == "__main__":
     unittest.main()
