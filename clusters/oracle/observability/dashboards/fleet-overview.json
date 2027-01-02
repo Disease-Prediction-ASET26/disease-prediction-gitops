@@ -13,7 +13,7 @@
       "url": "/d/disease-prediction-runtime/application-overview",
       "targetBlank": false,
       "includeVars": false,
-      "keepTime": false,
+      "keepTime": true,
       "icon": "external link"
     },
     {
@@ -35,7 +35,7 @@
       "url": "/d/monitoring-scrape-health/monitoring-scrape-health",
       "targetBlank": false,
       "includeVars": false,
-      "keepTime": false,
+      "keepTime": true,
       "icon": "external link"
     }
   ],
@@ -560,7 +560,7 @@
       "fieldConfig": {
         "defaults": {
           "color": {
-            "mode": "palette-classic"
+            "mode": "palette-classic-by-name"
           },
           "mappings": [],
           "noValue": "\u2014",
@@ -796,7 +796,7 @@
       "fieldConfig": {
         "defaults": {
           "color": {
-            "mode": "palette-classic"
+            "mode": "palette-classic-by-name"
           },
           "mappings": [],
           "noValue": "\u2014",
@@ -1032,7 +1032,7 @@
       "fieldConfig": {
         "defaults": {
           "color": {
-            "mode": "palette-classic"
+            "mode": "palette-classic-by-name"
           },
           "mappings": [],
           "noValue": "\u2014",
@@ -1549,7 +1549,7 @@
       "fieldConfig": {
         "defaults": {
           "color": {
-            "mode": "palette-classic"
+            "mode": "palette-classic-by-name"
           },
           "custom": {
             "axisBorderShow": false,

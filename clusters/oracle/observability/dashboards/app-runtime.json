@@ -14,7 +14,16 @@
       "url": "/d/disease-prediction-log-triage/application-logs-and-errors",
       "targetBlank": false,
       "includeVars": false,
-      "keepTime": false,
+      "keepTime": true,
+      "icon": "external link"
+    },
+    {
+      "title": "Prediction requests and stages",
+      "type": "link",
+      "url": "/d/prediction-telemetry/prediction-requests-and-stages",
+      "targetBlank": false,
+      "includeVars": false,
+      "keepTime": true,
       "icon": "external link"
     },
     {
@@ -23,7 +32,7 @@
       "url": "/d/kubernetes-fleet-overview/kubernetes-fleet-overview",
       "targetBlank": false,
       "includeVars": false,
-      "keepTime": false,
+      "keepTime": true,
       "icon": "external link"
     },
     {
@@ -32,7 +41,7 @@
       "url": "/d/kubernetes-cluster-detail/kubernetes-cluster-drill-down",
       "targetBlank": false,
       "includeVars": false,
-      "keepTime": false,
+      "keepTime": true,
       "icon": "external link"
     },
     {
@@ -41,7 +50,7 @@
       "url": "/d/monitoring-scrape-health/monitoring-scrape-health",
       "targetBlank": false,
       "includeVars": false,
-      "keepTime": false,
+      "keepTime": true,
       "icon": "external link"
     },
     {
@@ -50,14 +59,14 @@
       "url": "/d/ci-pipeline-health/ci-pipeline-health",
       "targetBlank": false,
       "includeVars": false,
-      "keepTime": false,
+      "keepTime": true,
       "icon": "external link"
     }
   ],
   "panels": [
     {
       "id": 100,
-      "title": "Dev and production \u00b7 current state",
+      "title": "Dev and production \u00b7 overview",
       "type": "row",
       "collapsed": false,
       "panels": [],
@@ -254,9 +263,9 @@
     },
     {
       "id": 108,
-      "title": "Dev \u00b7 log errors (1h)",
+      "title": "Dev \u00b7 log errors",
       "type": "stat",
-      "description": "Count of collected log lines with structured severity classified as error, fatal, or critical. Unknown or unclassified lines are omitted. This is not a request error rate; log drops can hide events.",
+      "description": "Collected lines in the selected time range with structured severity error, fatal, or critical. Unknown or unclassified lines are omitted. Zero can also mean no lines were collected; log drops can hide events.",
       "datasource": {
         "type": "loki",
         "uid": "loki"
@@ -264,13 +273,13 @@
       "gridPos": {
         "x": 0,
         "y": 4,
-        "w": 6,
+        "w": 4,
         "h": 3
       },
       "fieldConfig": {
         "defaults": {
           "unit": "short",
-          "noValue": "No logs / unknown",
+          "noValue": "No data",
           "color": {
             "mode": "thresholds"
           },
@@ -312,7 +321,7 @@
             "uid": "loki"
           },
           "editorMode": "code",
-          "expr": "sum(count_over_time({cluster=\"oracle\",namespace=\"disease-prediction\",app=~\"frontend|backend\"} | level=~\"(?i)^(error|fatal|critical)$\" [1h]) or count_over_time({cluster=\"proxmox\",namespace=\"disease-prediction-dev\",app=\"ai\"} | level=~\"(?i)^(error|fatal|critical)$\" [1h])) or (sum(count_over_time({cluster=\"oracle\",namespace=\"disease-prediction\",app=~\"frontend|backend\"}[1h]) or count_over_time({cluster=\"proxmox\",namespace=\"disease-prediction-dev\",app=\"ai\"}[1h])) * 0)",
+          "expr": "sum(count_over_time({cluster=\"oracle\",namespace=\"disease-prediction\",app=~\"frontend|backend\"} | level=~\"(?i)^(error|fatal|critical)$\" [$__range]) or count_over_time({cluster=\"proxmox\",namespace=\"disease-prediction-dev\",app=\"ai\"} | level=~\"(?i)^(error|fatal|critical)$\" [$__range])) or vector(0)",
           "instant": true,
           "range": false,
           "refId": "A"
@@ -321,23 +330,23 @@
     },
     {
       "id": 124,
-      "title": "Dev \u00b7 warnings (1h)",
+      "title": "Dev \u00b7 warnings",
       "type": "stat",
-      "description": "Count of collected log lines with structured severity classified as warn. Unknown or unclassified lines are omitted. Log drops can hide events.",
+      "description": "Collected lines in the selected time range with structured severity warn. Unknown or unclassified lines are omitted. Zero can also mean no lines were collected; log drops can hide events.",
       "datasource": {
         "type": "loki",
         "uid": "loki"
       },
       "gridPos": {
-        "x": 6,
+        "x": 4,
         "y": 4,
-        "w": 6,
+        "w": 4,
         "h": 3
       },
       "fieldConfig": {
         "defaults": {
           "unit": "short",
-          "noValue": "No logs / unknown",
+          "noValue": "No data",
           "color": {
             "mode": "thresholds"
           },
@@ -379,7 +388,62 @@
             "uid": "loki"
           },
           "editorMode": "code",
-          "expr": "sum(count_over_time({cluster=\"oracle\",namespace=\"disease-prediction\",app=~\"frontend|backend\"} | level=~\"(?i)^warn$\" [1h]) or count_over_time({cluster=\"proxmox\",namespace=\"disease-prediction-dev\",app=\"ai\"} | level=~\"(?i)^warn$\" [1h])) or (sum(count_over_time({cluster=\"oracle\",namespace=\"disease-prediction\",app=~\"frontend|backend\"}[1h]) or count_over_time({cluster=\"proxmox\",namespace=\"disease-prediction-dev\",app=\"ai\"}[1h])) * 0)",
+          "expr": "sum(count_over_time({cluster=\"oracle\",namespace=\"disease-prediction\",app=~\"frontend|backend\"} | level=~\"(?i)^warn$\" [$__range]) or count_over_time({cluster=\"proxmox\",namespace=\"disease-prediction-dev\",app=\"ai\"} | level=~\"(?i)^warn$\" [$__range])) or vector(0)",
+          "instant": true,
+          "range": false,
+          "refId": "A"
+        }
+      ]
+    },
+    {
+      "id": 128,
+      "title": "Dev \u00b7 lines received",
+      "type": "stat",
+      "description": "Application log lines collected in the selected time range. Zero can mean idle services, no matching streams, or a collection problem.",
+      "datasource": {
+        "type": "loki",
+        "uid": "loki"
+      },
+      "gridPos": {
+        "x": 8,
+        "y": 4,
+        "w": 4,
+        "h": 3
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "noValue": "No data",
+          "color": {
+            "mode": "fixed",
+            "fixedColor": "blue"
+          },
+          "mappings": []
+        },
+        "overrides": []
+      },
+      "options": {
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "",
+          "values": false
+        },
+        "orientation": "auto",
+        "textMode": "auto",
+        "colorMode": "value",
+        "graphMode": "none",
+        "justifyMode": "auto"
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "loki",
+            "uid": "loki"
+          },
+          "editorMode": "code",
+          "expr": "sum(count_over_time({cluster=\"oracle\",namespace=\"disease-prediction\",app=~\"frontend|backend\"}[$__range]) or count_over_time({cluster=\"proxmox\",namespace=\"disease-prediction-dev\",app=\"ai\"}[$__range])) or vector(0)",
           "instant": true,
           "range": false,
           "refId": "A"
@@ -388,9 +452,9 @@
     },
     {
       "id": 109,
-      "title": "Prod \u00b7 log errors (1h)",
+      "title": "Prod \u00b7 log errors",
       "type": "stat",
-      "description": "Count of collected log lines with structured severity classified as error, fatal, or critical. Unknown or unclassified lines are omitted. This is not a request error rate; log drops can hide events.",
+      "description": "Collected lines in the selected time range with structured severity error, fatal, or critical. Unknown or unclassified lines are omitted. Zero can also mean no lines were collected; log drops can hide events.",
       "datasource": {
         "type": "loki",
         "uid": "loki"
@@ -398,13 +462,13 @@
       "gridPos": {
         "x": 12,
         "y": 4,
-        "w": 6,
+        "w": 4,
         "h": 3
       },
       "fieldConfig": {
         "defaults": {
           "unit": "short",
-          "noValue": "No logs / unknown",
+          "noValue": "No data",
           "color": {
             "mode": "thresholds"
           },
@@ -446,7 +510,7 @@
             "uid": "loki"
           },
           "editorMode": "code",
-          "expr": "sum(count_over_time({cluster=\"oracle\",namespace=\"disease-prediction-prod\",app=~\"frontend|backend\"} | level=~\"(?i)^(error|fatal|critical)$\" [1h]) or count_over_time({cluster=\"proxmox\",namespace=\"disease-prediction-prod\",app=\"ai\"} | level=~\"(?i)^(error|fatal|critical)$\" [1h])) or (sum(count_over_time({cluster=\"oracle\",namespace=\"disease-prediction-prod\",app=~\"frontend|backend\"}[1h]) or count_over_time({cluster=\"proxmox\",namespace=\"disease-prediction-prod\",app=\"ai\"}[1h])) * 0)",
+          "expr": "sum(count_over_time({cluster=\"oracle\",namespace=\"disease-prediction-prod\",app=~\"frontend|backend\"} | level=~\"(?i)^(error|fatal|critical)$\" [$__range]) or count_over_time({cluster=\"proxmox\",namespace=\"disease-prediction-prod\",app=\"ai\"} | level=~\"(?i)^(error|fatal|critical)$\" [$__range])) or vector(0)",
           "instant": true,
           "range": false,
           "refId": "A"
@@ -455,23 +519,23 @@
     },
     {
       "id": 125,
-      "title": "Prod \u00b7 warnings (1h)",
+      "title": "Prod \u00b7 warnings",
       "type": "stat",
-      "description": "Count of collected log lines with structured severity classified as warn. Unknown or unclassified lines are omitted. Log drops can hide events.",
+      "description": "Collected lines in the selected time range with structured severity warn. Unknown or unclassified lines are omitted. Zero can also mean no lines were collected; log drops can hide events.",
       "datasource": {
         "type": "loki",
         "uid": "loki"
       },
       "gridPos": {
-        "x": 18,
+        "x": 16,
         "y": 4,
-        "w": 6,
+        "w": 4,
         "h": 3
       },
       "fieldConfig": {
         "defaults": {
           "unit": "short",
-          "noValue": "No logs / unknown",
+          "noValue": "No data",
           "color": {
             "mode": "thresholds"
           },
@@ -513,7 +577,62 @@
             "uid": "loki"
           },
           "editorMode": "code",
-          "expr": "sum(count_over_time({cluster=\"oracle\",namespace=\"disease-prediction-prod\",app=~\"frontend|backend\"} | level=~\"(?i)^warn$\" [1h]) or count_over_time({cluster=\"proxmox\",namespace=\"disease-prediction-prod\",app=\"ai\"} | level=~\"(?i)^warn$\" [1h])) or (sum(count_over_time({cluster=\"oracle\",namespace=\"disease-prediction-prod\",app=~\"frontend|backend\"}[1h]) or count_over_time({cluster=\"proxmox\",namespace=\"disease-prediction-prod\",app=\"ai\"}[1h])) * 0)",
+          "expr": "sum(count_over_time({cluster=\"oracle\",namespace=\"disease-prediction-prod\",app=~\"frontend|backend\"} | level=~\"(?i)^warn$\" [$__range]) or count_over_time({cluster=\"proxmox\",namespace=\"disease-prediction-prod\",app=\"ai\"} | level=~\"(?i)^warn$\" [$__range])) or vector(0)",
+          "instant": true,
+          "range": false,
+          "refId": "A"
+        }
+      ]
+    },
+    {
+      "id": 129,
+      "title": "Prod \u00b7 lines received",
+      "type": "stat",
+      "description": "Application log lines collected in the selected time range. Zero can mean idle services, no matching streams, or a collection problem.",
+      "datasource": {
+        "type": "loki",
+        "uid": "loki"
+      },
+      "gridPos": {
+        "x": 20,
+        "y": 4,
+        "w": 4,
+        "h": 3
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "noValue": "No data",
+          "color": {
+            "mode": "fixed",
+            "fixedColor": "blue"
+          },
+          "mappings": []
+        },
+        "overrides": []
+      },
+      "options": {
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "",
+          "values": false
+        },
+        "orientation": "auto",
+        "textMode": "auto",
+        "colorMode": "value",
+        "graphMode": "none",
+        "justifyMode": "auto"
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "loki",
+            "uid": "loki"
+          },
+          "editorMode": "code",
+          "expr": "sum(count_over_time({cluster=\"oracle\",namespace=\"disease-prediction-prod\",app=~\"frontend|backend\"}[$__range]) or count_over_time({cluster=\"proxmox\",namespace=\"disease-prediction-prod\",app=\"ai\"}[$__range])) or vector(0)",
           "instant": true,
           "range": false,
           "refId": "A"
@@ -867,9 +986,9 @@
     },
     {
       "id": 120,
-      "title": "Logs dropped \u00b7 1h",
+      "title": "Logs dropped",
       "type": "stat",
-      "description": "Estimated line drops from Alloy processing in the last hour, grouped by cluster and drop-stage reason. The rate-limit counter is not labeled by environment or app; production and development limits are separate, and error lines can still be dropped during a burst. Downstream delivery failures are separate. Missing metrics are unknown.",
+      "description": "Estimated line drops from Alloy processing in the selected time range, grouped by cluster and drop-stage reason. The rate-limit counter is not labeled by environment or app; production and development limits are separate, and error lines can still be dropped during a burst. Downstream delivery failures are separate. Missing metrics are unknown.",
       "datasource": {
         "type": "prometheus",
         "uid": "prometheus"
@@ -929,7 +1048,7 @@
             "uid": "prometheus"
           },
           "editorMode": "code",
-          "expr": "sum by (cluster, reason) (increase(loki_process_dropped_lines_total{cluster=~\"oracle|proxmox\",reason!=\"frontend_successful_probe\"}[1h]))",
+          "expr": "sum by (cluster, reason) (increase(loki_process_dropped_lines_total{cluster=~\"oracle|proxmox\",reason!=\"frontend_successful_probe\"}[$__range]))",
           "instant": true,
           "range": false,
           "refId": "A",
@@ -949,7 +1068,7 @@
       },
       "options": {
         "mode": "markdown",
-        "content": "Use **Log service** and **Log text** above to filter both streams. Counts above always cover all three services in the last hour. Loki retains logs for up to seven days, subject to storage; logs may be dropped during bursts, and no matching lines can also mean missing data."
+        "content": "Use **Log service** and **Log text** to filter both streams. Counts above cover all three services in the selected time range. A zero means no matching collected lines; it can also mean collection stopped. Check lines received, drops, and scrape health. Loki retains logs for up to seven days, subject to storage."
       }
     },
     {
@@ -1142,26 +1261,9 @@
         "defaults": {
           "unit": "cores",
           "color": {
-            "mode": "palette-classic"
+            "mode": "palette-classic-by-name"
           },
-          "mappings": [],
-          "thresholds": {
-            "mode": "absolute",
-            "steps": [
-              {
-                "color": "green",
-                "value": null
-              },
-              {
-                "color": "yellow",
-                "value": 1
-              },
-              {
-                "color": "red",
-                "value": 5
-              }
-            ]
-          }
+          "mappings": []
         },
         "overrides": []
       },
@@ -1199,8 +1301,8 @@
     {
       "id": 113,
       "title": "Container memory working set",
-      "type": "table",
-      "description": "Current memory working set for application containers, grouped by cluster, namespace, and container.",
+      "type": "timeseries",
+      "description": "Memory working set used by frontend, backend, and AI containers over the selected time range, grouped by cluster, namespace, and container.",
       "datasource": {
         "type": "prometheus",
         "uid": "prometheus"
@@ -1215,32 +1317,27 @@
         "defaults": {
           "unit": "bytes",
           "color": {
-            "mode": "palette-classic"
+            "mode": "palette-classic-by-name"
           },
-          "mappings": [],
-          "thresholds": {
-            "mode": "absolute",
-            "steps": [
-              {
-                "color": "green",
-                "value": null
-              },
-              {
-                "color": "yellow",
-                "value": 1
-              },
-              {
-                "color": "red",
-                "value": 5
-              }
-            ]
-          }
+          "mappings": []
         },
         "overrides": []
       },
       "options": {
-        "showHeader": true,
-        "sortBy": []
+        "legend": {
+          "displayMode": "table",
+          "placement": "bottom",
+          "showLegend": true,
+          "calcs": [
+            "lastNotNull",
+            "mean",
+            "max"
+          ]
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
       },
       "targets": [
         {
@@ -1250,32 +1347,10 @@
           },
           "editorMode": "code",
           "expr": "sum by (cluster,namespace,container) (container_memory_working_set_bytes{namespace=~\"disease-prediction|disease-prediction-dev|disease-prediction-prod\",container=~\"frontend|backend|ai\"})",
-          "instant": true,
-          "range": false,
+          "instant": false,
+          "range": true,
           "refId": "A",
-          "format": "table"
-        }
-      ],
-      "transformations": [
-        {
-          "id": "organize",
-          "options": {
-            "excludeByName": {
-              "Time": true
-            },
-            "indexByName": {
-              "cluster": 0,
-              "namespace": 1,
-              "container": 2,
-              "Value": 3
-            },
-            "renameByName": {
-              "cluster": "Cluster",
-              "namespace": "Namespace",
-              "container": "Service",
-              "Value": "Memory"
-            }
-          }
+          "legendFormat": "{{cluster}} / {{namespace}} / {{container}}"
         }
       ]
     },
@@ -1357,9 +1432,9 @@
     },
     {
       "id": 115,
-      "title": "Container restarts (1h)",
+      "title": "Container restarts",
       "type": "table",
-      "description": "Estimated restart increases in the last hour for application containers. An empty table can also mean missing metrics.",
+      "description": "Estimated restart increases in the selected time range for application containers. An empty table can also mean missing metrics.",
       "datasource": {
         "type": "prometheus",
         "uid": "prometheus"
@@ -1393,7 +1468,7 @@
             "uid": "prometheus"
           },
           "editorMode": "code",
-          "expr": "sum by (cluster,namespace,container,pod) (increase(kube_pod_container_status_restarts_total{namespace=~\"disease-prediction|disease-prediction-dev|disease-prediction-prod\",container=~\"frontend|backend|ai\"}[1h])) > 0",
+          "expr": "sum by (cluster,namespace,container,pod) (increase(kube_pod_container_status_restarts_total{namespace=~\"disease-prediction|disease-prediction-dev|disease-prediction-prod\",container=~\"frontend|backend|ai\"}[$__range])) > 0",
           "instant": true,
           "range": false,
           "refId": "A",
@@ -1813,7 +1888,7 @@
       },
       "options": {
         "mode": "markdown",
-        "content": "[Fleet overview](/d/kubernetes-fleet-overview/kubernetes-fleet-overview) \u00b7 [Cluster drill-down](/d/kubernetes-cluster-detail/kubernetes-cluster-drill-down) \u00b7 [Monitoring scrape health](/d/monitoring-scrape-health/monitoring-scrape-health) \u00b7 [CI pipeline health](/d/ci-pipeline-health/ci-pipeline-health)  \nMetrics are scraped once per minute. CPU and memory are infrastructure signals, not application availability or latency."
+        "content": "Use the dashboard links above for cluster, monitoring, and CI details. CPU and memory are infrastructure signals, not application availability or latency."
       }
     }
   ],

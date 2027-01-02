@@ -13,7 +13,7 @@
       "url": "/d/disease-prediction-runtime/application-overview",
       "targetBlank": false,
       "includeVars": false,
-      "keepTime": false,
+      "keepTime": true,
       "icon": "external link"
     },
     {
@@ -35,7 +35,7 @@
       "url": "/d/monitoring-scrape-health/monitoring-scrape-health",
       "targetBlank": false,
       "includeVars": false,
-      "keepTime": false,
+      "keepTime": true,
       "icon": "external link"
     }
   ],
@@ -228,7 +228,7 @@
       "fieldConfig": {
         "defaults": {
           "color": {
-            "mode": "palette-classic"
+            "mode": "palette-classic-by-name"
           },
           "mappings": [],
           "noValue": "\u2014",
@@ -468,7 +468,7 @@
       "fieldConfig": {
         "defaults": {
           "color": {
-            "mode": "palette-classic"
+            "mode": "palette-classic-by-name"
           },
           "mappings": [],
           "noValue": "\u2014",
@@ -708,7 +708,7 @@
       "fieldConfig": {
         "defaults": {
           "color": {
-            "mode": "palette-classic"
+            "mode": "palette-classic-by-name"
           },
           "mappings": [],
           "noValue": "\u2014",
@@ -1344,7 +1344,7 @@
             "uid": "prometheus"
           },
           "editorMode": "code",
-          "expr": "round(sum by (cluster, namespace, pod, container) (increase(kube_pod_container_status_restarts_total{cluster=~\"$cluster\", cluster!=\"\", namespace=~\"$namespace\"}[1h]))) > 0",
+          "expr": "round(sum by (cluster, namespace, pod, container) (increase(kube_pod_container_status_restarts_total{cluster=~\"$cluster\", cluster!=\"\", namespace=~\"$namespace\"}[$__range]))) > 0",
           "legendFormat": "{{cluster}}",
           "range": false,
           "instant": true,
@@ -1352,7 +1352,7 @@
           "format": "table"
         }
       ],
-      "title": "Container restarts \u00b7 1h",
+      "title": "Container restarts",
       "type": "table",
       "transformations": [
         {
@@ -1378,7 +1378,8 @@
             }
           }
         }
-      ]
+      ],
+      "description": "Estimated container restarts in the selected time range. An empty table can also mean metrics are missing."
     },
     {
       "collapsed": false,
@@ -1767,7 +1768,7 @@
       "fieldConfig": {
         "defaults": {
           "color": {
-            "mode": "palette-classic"
+            "mode": "palette-classic-by-name"
           },
           "custom": {
             "axisBorderShow": false,
@@ -2061,7 +2062,7 @@
       "fieldConfig": {
         "defaults": {
           "color": {
-            "mode": "palette-classic"
+            "mode": "palette-classic-by-name"
           },
           "custom": {
             "axisBorderShow": false,
@@ -2148,7 +2149,7 @@
       "fieldConfig": {
         "defaults": {
           "color": {
-            "mode": "palette-classic"
+            "mode": "palette-classic-by-name"
           },
           "custom": {
             "axisBorderShow": false,

@@ -1,0 +1,53 @@
+#!/usr/bin/env python3
+"""Evaluate the CI duration query against synthetic counters with promtool."""
+
+import json
+import os
+import subprocess
+import tempfile
+from pathlib import Path
+
+
+ROOT = Path(__file__).resolve().parents[2]
+DASHBOARD = ROOT / "clusters/oracle/observability/dashboards/ci-pipeline-health.json"
+IMAGE = "quay.io/prometheus/prometheus:v3.15.1"
+
+
+def main():
+    dashboard = json.loads(DASHBOARD.read_text())
+    panel = next(panel for panel in dashboard["panels"] if panel["id"] == 7)
+    expr = panel["targets"][0]["expr"]
+    for variable, value in (("$repo", ".*"), ("$workflow", ".*"), ("$__rate_interval", "4m")):
+        expr = expr.replace(variable, value)
+
+    common = 'repo="example",workflow_name="ci",conclusion="success"'
+    tests = {
+        "evaluation_interval": "1m",
+        "fuzzy_compare": True,
+        "tests": [{
+            "interval": "1m",
+            "input_series": [
+                {"series": f'workflow_job_duration_seconds_total{{{common},job_name="test"}}', "values": "0+1x6"},
+                {"series": f'workflow_job_status_count{{{common},job_name="test"}}', "values": "0+0.25x6"},
+                {"series": f'workflow_job_duration_seconds_total{{{common},job_name="idle"}}', "values": "0+0x6"},
+                {"series": f'workflow_job_status_count{{{common},job_name="idle"}}', "values": "0+0x6"},
+            ],
+            "promql_expr_test": [{
+                "expr": expr,
+                "eval_time": "4m",
+                "exp_samples": [{"labels": '{workflow_name="ci",job_name="test"}', "value": 4}],
+            }],
+        }],
+    }
+    with tempfile.TemporaryDirectory(prefix="dashboard-promql-") as temp:
+        Path(temp, "test.yaml").write_text(json.dumps(tests))
+        subprocess.run([
+            "docker", "run", "--rm", "--network", "none", "--memory", "128m", "--cpus", "0.5",
+            "--user", f"{os.getuid()}:{os.getgid()}",
+            "-v", f"{temp}:/tests:ro", "--entrypoint", "/bin/promtool", IMAGE,
+            "test", "rules", "/tests/test.yaml",
+        ], check=True)
+
+
+if __name__ == "__main__":
+    main()
