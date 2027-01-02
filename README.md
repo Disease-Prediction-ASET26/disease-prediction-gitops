@@ -7,10 +7,10 @@ PostgreSQL, Vault, and Prometheus. Argo CD syncs the versioned Kubernetes resour
 ## Before you start
 
 - Use private Tailscale access and verify the Kubernetes context.
-- Install the pinned tools in the [operations index](docs/operations/).
-- Read [bootstrap](docs/bootstrap.md) before creating Argo CD or a root Application.
+- Install the pinned tools in the [platform guide](docs/platform/).
+- Read [bootstrap](docs/platform/bootstrap.md) before creating Argo CD or a root Application.
 - Keep kubeconfigs and secret values out of Git. Oracle uses OCI Vault; Proxmox uses local Vault.
-  Follow the [operations guides](docs/operations/) for changes.
+  Follow the [platform guides](docs/platform/) for changes.
 
 ## Quick start
 
@@ -51,7 +51,6 @@ pruning disabled. Removing a file from Git does not automatically remove its liv
 
 ## Related documentation
 
-- [System architecture](https://github.com/Disease-Prediction-ASET26/disease-prediction-docs/tree/main/project/architecture).
-- [Delivery overview](https://github.com/Disease-Prediction-ASET26/disease-prediction-docs/tree/main/project/delivery).
+- [System architecture](https://github.com/Disease-Prediction-ASET26/disease-prediction-docs/blob/main/project/architecture.md).
+- [Delivery overview](https://github.com/Disease-Prediction-ASET26/disease-prediction-docs/blob/main/project/delivery.md).
 - [Infrastructure guides](https://github.com/Disease-Prediction-ASET26/disease-prediction-infra/tree/main/docs).
-- [Contribution process](https://github.com/Disease-Prediction-ASET26/disease-prediction-docs/tree/main/project/contributing).
