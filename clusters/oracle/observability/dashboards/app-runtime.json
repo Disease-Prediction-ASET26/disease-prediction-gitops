@@ -1134,7 +1134,7 @@
           "instant": false,
           "range": true,
           "refId": "A",
-          "maxLines": 250
+          "maxLines": 1000
         },
         {
           "datasource": {
@@ -1146,7 +1146,7 @@
           "instant": false,
           "range": true,
           "refId": "B",
-          "maxLines": 250
+          "maxLines": 1000
         }
       ]
     },
@@ -1213,7 +1213,7 @@
           "instant": false,
           "range": true,
           "refId": "A",
-          "maxLines": 250
+          "maxLines": 1000
         },
         {
           "datasource": {
@@ -1225,7 +1225,7 @@
           "instant": false,
           "range": true,
           "refId": "B",
-          "maxLines": 250
+          "maxLines": 1000
         }
       ]
     },

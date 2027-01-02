@@ -81,7 +81,7 @@ grafana:
           access: proxy
           editable: false
           jsonData:
-            maxLines: 500
+            maxLines: 2000
             derivedFields:
               - name: TraceID
                 matcherRegex: '(?:trace_id=|,)([0-9a-f]{32})(?:,|\s|$)'
