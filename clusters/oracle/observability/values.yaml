@@ -44,11 +44,18 @@ grafana:
       traefik.io/service.nativelb: "true"
   serviceMonitor:
     enabled: false
+  env:
+    # Install in the background so a catalog outage does not block Grafana.
+    GF_PLUGINS_PREINSTALL: yesoreyeram-infinity-datasource@4.1.9
   envValueFrom:
     GF_AUTH_GENERIC_OAUTH_CLIENT_SECRET:
       secretKeyRef:
         name: grafana-oidc-client
         key: clientSecret
+    GITHUB_ACTIONS_READ_TOKEN:
+      secretKeyRef:
+        name: github-actions-api
+        key: token
   datasources:
     datasources.yaml:
       apiVersion: 1
@@ -101,6 +108,17 @@ grafana:
               query: '{app=~"ai|backend"} |= "$${__span.traceId}"'
             nodeGraph:
               enabled: true
+        - name: GitHub Actions
+          type: yesoreyeram-infinity-datasource
+          uid: github-actions
+          access: proxy
+          editable: false
+          jsonData:
+            auth_method: bearerToken
+            allowedHosts:
+              - https://api.github.com
+          secureJsonData:
+            bearerToken: $GITHUB_ACTIONS_READ_TOKEN
   extraConfigmapMounts:
     - name: grafana-oidc-ca
       mountPath: /etc/grafana/oidc-certs

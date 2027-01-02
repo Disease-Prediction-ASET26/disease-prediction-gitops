@@ -5,6 +5,7 @@ import itertools
 import json
 import unittest
 from pathlib import Path
+from urllib.parse import parse_qs, urlparse
 
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -127,6 +128,23 @@ class DashboardTests(unittest.TestCase):
         self.assertEqual(len(github), 1)
         self.assertEqual(github[0]["url"], "https://github.com/orgs/Disease-Prediction-ASET26/repositories")
         self.assertFalse(github[0]["includeVars"])
+
+    def test_ci_attempt_tables_query_the_same_selected_run(self):
+        dashboard = self.dashboards["ci-job-attempts.json"]
+        latest, history = (get_panel(dashboard, panel_id) for panel_id in (1, 2))
+        urls = [urlparse(panel["targets"][0]["url"]) for panel in (latest, history)]
+        self.assertEqual(urls[0].scheme, "https")
+        self.assertEqual(urls[0].netloc, "api.github.com")
+        self.assertEqual(urls[0].path, urls[1].path)
+        self.assertIn("/${repo}/actions/runs/${run_id}/jobs", urls[0].path)
+        self.assertEqual([parse_qs(url.query)["filter"][0] for url in urls], ["latest", "all"])
+        for panel in (latest, history):
+            target = panel["targets"][0]
+            self.assertIn("run_attempt", target["root_selector"])
+            self.assertIn("conclusion", target["root_selector"])
+            job = next(item for item in panel["fieldConfig"]["overrides"] if item["matcher"]["options"] == "Job")
+            properties = {item["id"]: item["value"] for item in job["properties"]}
+            self.assertTrue(properties["custom.wrapText"])
 
     def test_prediction_acquisition_shows_actual_maximum(self):
         panel = get_panel(self.dashboards["prediction-telemetry.json"], 13)
