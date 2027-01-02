@@ -9,6 +9,15 @@
   "id": null,
   "links": [
     {
+      "title": "Inspect job attempts",
+      "type": "link",
+      "url": "/d/ci-job-attempts/ci-job-attempts",
+      "targetBlank": false,
+      "includeVars": false,
+      "keepTime": true,
+      "icon": "external link"
+    },
+    {
       "title": "Application overview",
       "type": "link",
       "url": "/d/disease-prediction-runtime/application-overview",
@@ -633,11 +642,24 @@
                 "id": "links",
                 "value": [
                   {
+                    "title": "Inspect job attempts",
+                    "url": "/d/ci-job-attempts/ci-job-attempts?var-repo=${__value.raw}&from=${__from}&to=${__to}",
+                    "targetBlank": false
+                  },
+                  {
                     "title": "Open repository GitHub Actions",
                     "url": "https://github.com/Disease-Prediction-ASET26/${__value.raw}/actions",
                     "targetBlank": true
                   }
                 ]
+              },
+              {
+                "id": "custom.width",
+                "value": 220
+              },
+              {
+                "id": "custom.wrapText",
+                "value": true
               }
             ]
           },
@@ -677,6 +699,54 @@
                 "value": {
                   "type": "color-text"
                 }
+              },
+              {
+                "id": "custom.width",
+                "value": 180
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Workflow"
+            },
+            "properties": [
+              {
+                "id": "custom.width",
+                "value": 200
+              },
+              {
+                "id": "custom.wrapText",
+                "value": true
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Job"
+            },
+            "properties": [
+              {
+                "id": "custom.width",
+                "value": 440
+              },
+              {
+                "id": "custom.wrapText",
+                "value": true
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Count"
+            },
+            "properties": [
+              {
+                "id": "custom.width",
+                "value": 80
               }
             ]
           }

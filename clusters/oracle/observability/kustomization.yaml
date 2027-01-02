@@ -8,6 +8,7 @@ resources:
   - tailscale-services.yaml
   - github-actions-exporter.yaml
   - github-actions-webhook-secret.yaml
+  - github-actions-api.yaml
   - github-actions-exporter-networkpolicy.yaml
   - trace-networkpolicy.yaml
 configMapGenerator:
@@ -74,6 +75,15 @@ configMapGenerator:
   - name: grafana-dashboard-ci-pipeline
     files:
       - dashboards/ci-pipeline-health.json
+    options:
+      disableNameSuffixHash: true
+      labels:
+        grafana_dashboard_managed: "1"
+      annotations:
+        grafana_folder: Operations
+  - name: grafana-dashboard-ci-job-attempts
+    files:
+      - dashboards/ci-job-attempts.json
     options:
       disableNameSuffixHash: true
       labels:

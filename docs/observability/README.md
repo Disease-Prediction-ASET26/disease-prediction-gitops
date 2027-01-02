@@ -94,6 +94,7 @@ and choose the environment before following links to a detailed view.
 | Which cluster or workload needs attention? | **Kubernetes Fleet Overview**, then **Kubernetes Cluster Drill-down** |
 | Are metrics being collected?               | **Monitoring Scrape Health**                                          |
 | Are workflow or job failures increasing?   | **CI Pipeline Health**                                                |
+| Which attempt failed in one workflow run?  | **CI job attempts**, linked from **CI Pipeline Health**.              |
 
 A zero error count is useful only when collection is healthy. Missing rows can mean missing data.
 Logs and traces are diagnostic samples; use request metrics for failure rates.
@@ -188,14 +189,17 @@ GitHub's webhook events and this exporter do not provide individual step duratio
 messages. The job outcome table shows failed, cancelled, and successful attempts for jobs with a
 failure or cancellation in the selected range. A success can come from another run or occur before
 the failure. The exporter does not retain run or attempt IDs, so the table cannot identify a
-successful rerun. A successful rerun does not erase the earlier failure count. Open a repository in
-the table to check individual runs and their logs in GitHub Actions. Counts are estimates from
-Prometheus counter increases. The average job duration and workflow outcome history use rolling
-windows that adapt to the graph and scrape intervals. The p95 history graphs use a rolling one-hour
-window; the graph time axis follows the selected time range. All charts honor the repository and
-workflow selectors. Use the GitHub repositories link to choose a repository, or open Actions for a
-repository in the failure table. A missing failure series can mean no matching failures or
-unavailable exporter data.
+successful rerun. A successful rerun does not erase the earlier failure count. Open **Inspect job
+attempts**, select a repository and workflow run, and compare the latest attempt with its history.
+These tables read the individual run from GitHub and link each job to its logs. The run selector
+lists the 100 most recently created runs; each table returns at most 100 jobs or attempts. The
+tables cover the selected run even when its attempts fall outside the dashboard time range. Counts
+in the overview are estimates from Prometheus counter increases. The average job duration and
+workflow outcome history use rolling windows that adapt to the graph and scrape intervals. The p95
+history graphs use a rolling one-hour window; the graph time axis follows the selected time range.
+All charts honor the repository and workflow selectors. Use the GitHub repositories link to choose a
+repository, or open Actions for a repository in the failure table. A missing failure series can mean
+no matching failures or unavailable exporter data.
 
 **Monitoring Scrape Health** shows unavailable Prometheus targets, target status, and scrape
 duration, including a Loki target health check. Use it first when a dashboard has missing data. The

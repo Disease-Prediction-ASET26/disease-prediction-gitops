@@ -31,6 +31,12 @@ set; failure counts and average job duration include all branches. The Agent kee
 runner-group labels so distinct samples cannot collapse into one series. It accepts workflow metrics
 only from the configured organization and removes the organization label.
 
+Grafana uses the pinned Infinity data source and a separate read-only GitHub token to query run
+attempts. It sends requests only to `api.github.com`, and the token is provisioned from OCI Vault.
+Requests occur when a user opens or refreshes the job-attempt dashboard; the dashboard refreshes
+every five minutes. An expired token, denied access, or an API error leaves these tables
+unavailable; it does not change the webhook metrics.
+
 The exporter scrape accepts at most 15,000 samples after filtering. It drops generic Go, process,
 and HTTP-handler metrics; Prometheus scrape health still checks exporter availability. The failed
 scrape had about 12,560 samples before the new status filter; roughly 3,320 of those were
@@ -224,6 +230,10 @@ collection. Current application and chart settings include:
 | kube-state-metrics, per cluster | Both    | 48 / 96 MiB            |
 | node-exporter, per cluster      | Both    | 16 / 32 MiB            |
 
+The Infinity plugin runs inside Grafana's existing memory limit and uses the Grafana data volume. A
+local test used about 37 MiB of process memory and 50 MiB of plugin files; cluster usage can differ.
+Check Grafana memory and volume space after installing or upgrading the plugin.
+
 Use the monitoring [values and manifests](../../clusters/) for the complete CPU, memory, and storage
 settings. The Agent's limits are in its Deployment, separate from the chart values.
 
@@ -279,12 +289,16 @@ Before syncing the monitoring Applications:
 
 1. Add the `github-actions-webhook-token` secret to the OCI Vault used by the
    `oci-vault-observability` SecretStore. Keep the value out of Git and command output.
-2. Add the Tailscale tag owners, service auto-approvers, and grants for TCP/8080, TCP/9100,
+2. Create a fine-grained GitHub token owned by `Disease-Prediction-ASET26`. Limit it to the
+   repositories to monitor and grant repository permission **Actions: Read-only**. Store its
+   plain-text value in the same OCI Vault as `github_actions_read_metadata`. Never put it in Git or
+   command output. Grafana needs this Secret before its pod starts.
+3. Add the Tailscale tag owners, service auto-approvers, and grants for TCP/8080, TCP/9100,
    TCP/9090, TCP/3100, TCP/3200, and TCP/4318 from the
    [Tailscale guide](../platform/tailscale.md#connect-selected-kubernetes-services). TCP/9090
    carries Prometheus queries and remote writes; TCP/3100 carries Loki writes and queries; TCP/3200
    and TCP/4318 carry Tempo queries and trace writes.
-3. Render the manifests and pinned charts, then review the diff:
+4. Render the manifests and pinned charts, then review the diff:
 
 ```bash
 kubectl kustomize clusters/oracle > /dev/null
@@ -342,6 +356,7 @@ kubectl --context oracle-k3s get namespace node-exporter
 argocd app wait monitoring --sync --health --timeout 300
 kubectl --context oracle-k3s -n monitoring get pods,pvc,services
 kubectl --context oracle-k3s -n monitoring get externalsecret github-actions-webhook
+kubectl --context oracle-k3s -n monitoring wait --for=condition=Ready externalsecret/github-actions-api --timeout=5m
 kubectl --context oracle-k3s -n monitoring rollout status deployment/oracle-prometheus-agent --timeout=180s
 kubectl --context oracle-k3s -n monitoring get daemonset,service,servicemonitor
 kubectl --context oracle-k3s -n node-exporter rollout status daemonset/monitoring-prometheus-node-exporter --timeout=180s
@@ -374,6 +389,15 @@ webhook URL resolves before configuring the
 After setup, confirm a successful recent delivery. Open Grafana and confirm the **Operations**
 folder contains the Git-managed dashboards. Chart default dashboards are disabled; the Oracle
 monitoring Application removes old chart dashboard ConfigMaps after a healthy sync.
+
+When rotating the GitHub token, create a new version of the OCI Vault secret, wait for
+`externalsecret/github-actions-api` to sync, then restart Grafana so it reads the new environment
+value. Confirm the job-attempt dashboard can query a run without displaying the token:
+
+```bash
+kubectl --context oracle-k3s -n monitoring rollout restart deployment/monitoring-grafana
+kubectl --context oracle-k3s -n monitoring rollout status deployment/monitoring-grafana --timeout=180s
+```
 
 To retire the Oracle Agent, remove `prometheus-agent.yaml` from the Oracle observability
 Kustomization and set `enableRemoteWriteReceiver: false` in the Proxmox values. After both
