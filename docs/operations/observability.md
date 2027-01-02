@@ -1063,7 +1063,7 @@ Before syncing the monitoring Applications:
 2. Create a fine-grained GitHub token owned by `Disease-Prediction-ASET26`.
    Limit it to the repositories to monitor and grant repository permission
    **Actions: Read-only**. Store its plain-text value in the same OCI Vault as
-   `github-actions-read-token`. Never put it in Git or command output. Grafana
+   `github_actions_read_metadata`. Never put it in Git or command output. Grafana
    needs this Secret before its pod starts.
 3. Add the Tailscale tag owners, service auto-approvers, and grants for
    TCP/8080, TCP/9100, TCP/9090, TCP/3100, TCP/3200, and TCP/4318 from the
