@@ -32,7 +32,7 @@ spec:
           type: RuntimeDefault
       containers:
         - name: backend
-          image: ghcr.io/disease-prediction-aset26/disease-prediction-be:0.4.2@sha256:52fe948e42118726c7394075be19cdfda59446137a7aa80c5562b3435d8d78cd
+          image: ghcr.io/disease-prediction-aset26/disease-prediction-be:0.5.0@sha256:ff463408d5cb5dc95780f6ab08fff89e703728279f2651c11cbbdce7b3a22718
           imagePullPolicy: IfNotPresent
           ports:
             - name: http
@@ -187,7 +187,7 @@ spec:
           type: RuntimeDefault
       containers:
         - name: frontend
-          image: ghcr.io/disease-prediction-aset26/disease-prediction-fe:0.5.2@sha256:8e3e4f31ea38387dc1216b66d9365b319b798529ac754144b439cfff5252d572
+          image: ghcr.io/disease-prediction-aset26/disease-prediction-fe:0.6.0@sha256:b622304f21ceb763f2a64741146ca257c5914f0e0a84e9483093ef4326257624
           imagePullPolicy: IfNotPresent
           ports:
             - name: http
