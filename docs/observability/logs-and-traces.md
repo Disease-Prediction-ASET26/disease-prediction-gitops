@@ -146,13 +146,13 @@ critical reserve.
 
 Each bucket has one burst token. With three apps across both environments, the 3 KiB line ceiling
 bounds the theoretical app payload to 6.3 KiB/s and the combined burst to 42 KiB, including the two
-Oracle sampled-frontend buckets. Loki allows about 20 KiB/s and a 62,914-byte burst. The remaining
+Oracle sampled-frontend buckets. Loki allows about 102 KiB/s and a 1 MiB burst. The remaining
 room is for push encoding and labels; observed traffic can also include protocol overhead.
 
 This is a bounded reserve, not a guarantee to retain every error during an error storm.
 High-priority records above their per-app rate or one-line burst are still dropped. Unrecognized or
 changed log formats use the normal bucket and can also be dropped. Use application error metrics as
-the failure count; logs provide supporting detail. Loki itself rejects lines over 8 KiB. Alloy does
+the failure count; logs provide supporting detail. Loki itself rejects lines over 16 KiB. Alloy does
 not retry Loki HTTP 429 responses and tries other failed writes at most once. The
 `Alloy dropped lines (1h)` panel excludes intentional successful- probe drops. Its rate-limit
 counters aggregate environment/class details; Loki delivery failures remain separate. Alloy's
@@ -289,7 +289,7 @@ data-transfer use must still be checked in the OCI Console.
 ### Loki storage and access
 
 Loki runs as one monolithic Proxmox pod with a 5 GiB local-path volume and seven-day retention.
-Metric queries return at most 500 series, log queries at most 5,000 entries, and a query times out
+Metric queries return at most 500 series, log queries at most 10,000 entries, and a query times out
 after 30 seconds. Its unauthenticated API is reachable only from selected monitoring pods and the
 Proxmox Tailscale ingress proxies; the cross-cluster service is reachable only over Tailscale
 TCP/3100. There is no public Loki route. The one-replica filesystem store is suitable for this
