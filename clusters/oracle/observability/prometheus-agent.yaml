@@ -86,11 +86,11 @@ spec:
               protocol: TCP
           resources:
             requests:
-              cpu: 25m
-              memory: 128Mi
-            limits:
-              cpu: 100m
+              cpu: 50m
               memory: 192Mi
+            limits:
+              cpu: 300m
+              memory: 384Mi
           securityContext:
             allowPrivilegeEscalation: false
             readOnlyRootFilesystem: true
@@ -102,17 +102,20 @@ spec:
               path: /-/ready
               port: web
             periodSeconds: 5
+            timeoutSeconds: 5
             failureThreshold: 12
           livenessProbe:
             httpGet:
               path: /-/healthy
               port: web
             periodSeconds: 20
+            timeoutSeconds: 5
           readinessProbe:
             httpGet:
               path: /-/ready
               port: web
             periodSeconds: 10
+            timeoutSeconds: 5
           volumeMounts:
             - name: config
               mountPath: /etc/prometheus

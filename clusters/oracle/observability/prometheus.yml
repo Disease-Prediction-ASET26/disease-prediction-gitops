@@ -71,9 +71,10 @@ scrape_configs:
         regex: container_cpu_usage_seconds_total|container_memory_working_set_bytes|container_network_(receive|transmit)_(bytes|errors|packets_dropped)_total
   - job_name: oracle-github-actions
     scrape_interval: 60s
-    # Keep the scrape bounded with headroom above the observed 5170-sample peak.
-    # Generic runtime metrics are dropped to leave additional headroom.
-    sample_limit: 10000
+    scrape_timeout: 30s
+    scrape_protocols: [PrometheusProto, PrometheusText0.0.4]
+    # Allow for branch growth while keeping a hard limit on retained samples.
+    sample_limit: 15000
     static_configs:
       - targets:
           - github-actions-exporter.monitoring.svc.cluster.local:9101
@@ -87,9 +88,13 @@ scrape_configs:
       - action: keep
         source_labels: [__name__, org]
         regex: '(workflow_status_count|workflow_job_status_count|workflow_job_duration_seconds_total|workflow_execution_time_seconds_bucket|workflow_job_duration_seconds_bucket);Disease-Prediction-ASET26|ghactions_exporter_build_info;'
-      # Keep all-branch status and duration counters. Histograms are costly;
-      # retain only the workflow and queued-job buckets used by the dashboard
-      # for the base branches and runs that have no branch.
+      # Only completed outcomes feed the dashboard. Queued and in-progress
+      # event counters are not current-state gauges and grow with every branch.
+      - action: keep
+        source_labels: [__name__, status]
+        regex: '(workflow_status_count|workflow_job_status_count);completed|(workflow_job_duration_seconds_total|workflow_execution_time_seconds_bucket|workflow_job_duration_seconds_bucket|ghactions_exporter_build_info);.*'
+      # Keep completed outcomes for every branch. Retain the dashboard's
+      # workflow and queued-job histograms for base branches and empty branches.
       - action: keep
         source_labels: [__name__, branch, state]
         regex: '(workflow_status_count|workflow_job_status_count|workflow_job_duration_seconds_total|ghactions_exporter_build_info);.*;.*|workflow_execution_time_seconds_bucket;(main|develop|);.*|workflow_job_duration_seconds_bucket;(main|develop|);queued'
