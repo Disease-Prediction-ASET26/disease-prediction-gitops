@@ -1,0 +1,613 @@
+{
+  "uid": "ci-job-attempts",
+  "title": "CI job attempts",
+  "description": "Inspect the latest and earlier job attempts for one GitHub Actions workflow run.",
+  "tags": [
+    "ci",
+    "github-actions"
+  ],
+  "schemaVersion": 39,
+  "version": 1,
+  "editable": false,
+  "timezone": "browser",
+  "refresh": "5m",
+  "time": {
+    "from": "now-3d",
+    "to": "now"
+  },
+  "links": [
+    {
+      "title": "CI pipeline health",
+      "type": "link",
+      "url": "/d/ci-pipeline-health/ci-pipeline-health",
+      "targetBlank": false,
+      "includeVars": false,
+      "keepTime": true,
+      "icon": "external link"
+    }
+  ],
+  "templating": {
+    "list": [
+      {
+        "name": "repo",
+        "label": "Repository",
+        "type": "query",
+        "datasource": {
+          "type": "prometheus",
+          "uid": "prometheus"
+        },
+        "definition": "label_values(workflow_status_count, repo)",
+        "query": "label_values(workflow_status_count, repo)",
+        "refresh": 1,
+        "sort": 1,
+        "multi": false,
+        "includeAll": false,
+        "options": [],
+        "hide": 0,
+        "skipUrlSync": false
+      },
+      {
+        "name": "run_id",
+        "label": "Workflow run",
+        "type": "query",
+        "datasource": {
+          "type": "yesoreyeram-infinity-datasource",
+          "uid": "github-actions"
+        },
+        "definition": "yesoreyeram-infinity-datasource- (infinity) json",
+        "query": {
+          "infinityQuery": {
+            "type": "json",
+            "source": "url",
+            "url": "https://api.github.com/repos/Disease-Prediction-ASET26/${repo}/actions/runs?per_page=100",
+            "parser": "backend",
+            "root_selector": "$.workflow_runs.{\"__text\": name & \" #\" & $string(run_number) & \" / \" & head_branch & \" / \" & (conclusion ? conclusion : status) & \" / \" & updated_at, \"__value\": $string(id)}",
+            "format": "table",
+            "columns": [],
+            "filters": [],
+            "refId": "variable",
+            "url_options": {
+              "method": "GET",
+              "data": ""
+            }
+          },
+          "query": "",
+          "queryType": "infinity"
+        },
+        "refresh": 1,
+        "sort": 0,
+        "multi": false,
+        "includeAll": false,
+        "options": [],
+        "hide": 0,
+        "skipUrlSync": false
+      }
+    ]
+  },
+  "panels": [
+    {
+      "id": 3,
+      "type": "text",
+      "title": "Select a workflow run",
+      "gridPos": {
+        "x": 0,
+        "y": 0,
+        "w": 24,
+        "h": 3
+      },
+      "options": {
+        "mode": "markdown",
+        "content": "Choose a repository and run. The selector lists its 100 most recently created runs; the tables show that run’s attempts regardless of the dashboard time range."
+      }
+    },
+    {
+      "id": 1,
+      "type": "table",
+      "title": "Jobs in latest attempt",
+      "description": "Jobs in the most recent attempt of the selected workflow run, including a passing rerun. Jobs not repeated in that attempt may appear only in history. GitHub returns at most 100 jobs.",
+      "datasource": {
+        "type": "yesoreyeram-infinity-datasource",
+        "uid": "github-actions"
+      },
+      "gridPos": {
+        "x": 0,
+        "y": 3,
+        "w": 24,
+        "h": 16
+      },
+      "fieldConfig": {
+        "defaults": {
+          "color": {
+            "mode": "palette-classic"
+          },
+          "mappings": [],
+          "noValue": "—"
+        },
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Outcome"
+            },
+            "properties": [
+              {
+                "id": "mappings",
+                "value": [
+                  {
+                    "type": "value",
+                    "options": {
+                      "success": {
+                        "text": "Passed",
+                        "color": "green",
+                        "index": 0
+                      },
+                      "failure": {
+                        "text": "Failed",
+                        "color": "red",
+                        "index": 1
+                      },
+                      "cancelled": {
+                        "text": "Cancelled",
+                        "color": "orange",
+                        "index": 2
+                      },
+                      "in_progress": {
+                        "text": "In progress",
+                        "color": "blue",
+                        "index": 3
+                      },
+                      "queued": {
+                        "text": "Queued",
+                        "color": "blue",
+                        "index": 4
+                      },
+                      "skipped": {
+                        "text": "Skipped",
+                        "color": "text",
+                        "index": 5
+                      }
+                    }
+                  }
+                ]
+              },
+              {
+                "id": "custom.cellOptions",
+                "value": {
+                  "type": "color-text"
+                }
+              },
+              {
+                "id": "custom.width",
+                "value": 110
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Link"
+            },
+            "properties": [
+              {
+                "id": "custom.width",
+                "value": 120
+              },
+              {
+                "id": "mappings",
+                "value": [
+                  {
+                    "type": "regex",
+                    "options": {
+                      "pattern": "^https://.*",
+                      "result": {
+                        "text": "Open job"
+                      }
+                    }
+                  }
+                ]
+              },
+              {
+                "id": "links",
+                "value": [
+                  {
+                    "title": "Open job in GitHub",
+                    "url": "${__value.raw}",
+                    "targetBlank": true
+                  }
+                ]
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Job"
+            },
+            "properties": [
+              {
+                "id": "custom.width",
+                "value": 440
+              },
+              {
+                "id": "custom.wrapText",
+                "value": true
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Attempt"
+            },
+            "properties": [
+              {
+                "id": "custom.width",
+                "value": 80
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Started"
+            },
+            "properties": [
+              {
+                "id": "custom.width",
+                "value": 170
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Finished"
+            },
+            "properties": [
+              {
+                "id": "custom.width",
+                "value": 170
+              }
+            ]
+          }
+        ]
+      },
+      "options": {
+        "showHeader": true,
+        "sortBy": [
+          {
+            "displayName": "Outcome",
+            "desc": false
+          }
+        ]
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "yesoreyeram-infinity-datasource",
+            "uid": "github-actions"
+          },
+          "type": "json",
+          "source": "url",
+          "url": "https://api.github.com/repos/Disease-Prediction-ASET26/${repo}/actions/runs/${run_id}/jobs?filter=latest&per_page=100",
+          "parser": "backend",
+          "root_selector": "$.jobs.{\"Job\": name, \"Attempt\": run_attempt, \"Outcome\": (conclusion ? conclusion : status), \"Started\": started_at, \"Finished\": completed_at, \"Link\": html_url}",
+          "format": "table",
+          "columns": [
+            {
+              "selector": "Job",
+              "text": "Job",
+              "type": "string"
+            },
+            {
+              "selector": "Attempt",
+              "text": "Attempt",
+              "type": "number"
+            },
+            {
+              "selector": "Outcome",
+              "text": "Outcome",
+              "type": "string"
+            },
+            {
+              "selector": "Started",
+              "text": "Started",
+              "type": "timestamp"
+            },
+            {
+              "selector": "Finished",
+              "text": "Finished",
+              "type": "timestamp"
+            },
+            {
+              "selector": "Link",
+              "text": "Link",
+              "type": "string"
+            }
+          ],
+          "url_options": {
+            "method": "GET"
+          }
+        }
+      ],
+      "transformations": [
+        {
+          "id": "organize",
+          "options": {
+            "excludeByName": {},
+            "indexByName": {
+              "Job": 0,
+              "Attempt": 1,
+              "Outcome": 2,
+              "Started": 3,
+              "Finished": 4,
+              "Link": 5
+            },
+            "renameByName": {}
+          }
+        }
+      ]
+    },
+    {
+      "id": 2,
+      "type": "table",
+      "title": "Job attempt history",
+      "description": "Attempts of the selected workflow run. Compare the attempt number and outcome for each job. GitHub returns at most 100 attempts. The tables cover the whole selected run; the selector lists the 100 most recently created runs regardless of dashboard time range.",
+      "datasource": {
+        "type": "yesoreyeram-infinity-datasource",
+        "uid": "github-actions"
+      },
+      "gridPos": {
+        "x": 0,
+        "y": 19,
+        "w": 24,
+        "h": 16
+      },
+      "fieldConfig": {
+        "defaults": {
+          "color": {
+            "mode": "palette-classic"
+          },
+          "mappings": [],
+          "noValue": "—"
+        },
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Outcome"
+            },
+            "properties": [
+              {
+                "id": "mappings",
+                "value": [
+                  {
+                    "type": "value",
+                    "options": {
+                      "success": {
+                        "text": "Passed",
+                        "color": "green",
+                        "index": 0
+                      },
+                      "failure": {
+                        "text": "Failed",
+                        "color": "red",
+                        "index": 1
+                      },
+                      "cancelled": {
+                        "text": "Cancelled",
+                        "color": "orange",
+                        "index": 2
+                      },
+                      "in_progress": {
+                        "text": "In progress",
+                        "color": "blue",
+                        "index": 3
+                      },
+                      "queued": {
+                        "text": "Queued",
+                        "color": "blue",
+                        "index": 4
+                      },
+                      "skipped": {
+                        "text": "Skipped",
+                        "color": "text",
+                        "index": 5
+                      }
+                    }
+                  }
+                ]
+              },
+              {
+                "id": "custom.cellOptions",
+                "value": {
+                  "type": "color-text"
+                }
+              },
+              {
+                "id": "custom.width",
+                "value": 110
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Link"
+            },
+            "properties": [
+              {
+                "id": "custom.width",
+                "value": 120
+              },
+              {
+                "id": "mappings",
+                "value": [
+                  {
+                    "type": "regex",
+                    "options": {
+                      "pattern": "^https://.*",
+                      "result": {
+                        "text": "Open job"
+                      }
+                    }
+                  }
+                ]
+              },
+              {
+                "id": "links",
+                "value": [
+                  {
+                    "title": "Open job in GitHub",
+                    "url": "${__value.raw}",
+                    "targetBlank": true
+                  }
+                ]
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Job"
+            },
+            "properties": [
+              {
+                "id": "custom.width",
+                "value": 440
+              },
+              {
+                "id": "custom.wrapText",
+                "value": true
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Attempt"
+            },
+            "properties": [
+              {
+                "id": "custom.width",
+                "value": 80
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Started"
+            },
+            "properties": [
+              {
+                "id": "custom.width",
+                "value": 170
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Finished"
+            },
+            "properties": [
+              {
+                "id": "custom.width",
+                "value": 170
+              }
+            ]
+          }
+        ]
+      },
+      "options": {
+        "showHeader": true,
+        "sortBy": []
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "yesoreyeram-infinity-datasource",
+            "uid": "github-actions"
+          },
+          "type": "json",
+          "source": "url",
+          "url": "https://api.github.com/repos/Disease-Prediction-ASET26/${repo}/actions/runs/${run_id}/jobs?filter=all&per_page=100",
+          "parser": "backend",
+          "root_selector": "$.jobs.{\"Job\": name, \"Attempt\": run_attempt, \"Outcome\": (conclusion ? conclusion : status), \"Started\": started_at, \"Finished\": completed_at, \"Link\": html_url}",
+          "format": "table",
+          "columns": [
+            {
+              "selector": "Job",
+              "text": "Job",
+              "type": "string"
+            },
+            {
+              "selector": "Attempt",
+              "text": "Attempt",
+              "type": "number"
+            },
+            {
+              "selector": "Outcome",
+              "text": "Outcome",
+              "type": "string"
+            },
+            {
+              "selector": "Started",
+              "text": "Started",
+              "type": "timestamp"
+            },
+            {
+              "selector": "Finished",
+              "text": "Finished",
+              "type": "timestamp"
+            },
+            {
+              "selector": "Link",
+              "text": "Link",
+              "type": "string"
+            }
+          ],
+          "url_options": {
+            "method": "GET"
+          }
+        }
+      ],
+      "transformations": [
+        {
+          "id": "organize",
+          "options": {
+            "excludeByName": {},
+            "indexByName": {
+              "Job": 0,
+              "Attempt": 1,
+              "Outcome": 2,
+              "Started": 3,
+              "Finished": 4,
+              "Link": 5
+            },
+            "renameByName": {}
+          }
+        },
+        {
+          "id": "sortBy",
+          "options": {
+            "fields": {},
+            "sort": [
+              {
+                "field": "Job",
+                "desc": false
+              },
+              {
+                "field": "Attempt",
+                "desc": true
+              }
+            ]
+          }
+        }
+      ]
+    }
+  ]
+}
