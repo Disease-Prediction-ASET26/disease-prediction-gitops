@@ -152,14 +152,21 @@ the fleet summary.
 
 The **Prediction requests and stages** dashboard shows request rates, HTTP 5xx
 errors, request latency, backend profile/persistence/report timings, and AI
-parsing and prediction-stage timings where instrumented images are deployed. Its
-frontend latency panel uses a bounded Nginx request-duration histogram by
+parsing and prediction-stage timings where instrumented images are deployed.
+Chart legends show the last value and the maximum plotted value over the chosen
+range. For a p95 chart, that maximum is the highest plotted p95, not the longest
+individual request. The frontend latency panel uses a bounded Nginx
+request-duration histogram by
 namespace and fixed route template, alongside rate-limited log samples of
 upstream duration. The Nginx duration includes sending the response to the
 client; use it to find slow routes, not as an upstream-only measurement or SLO.
 It also shows existing CloudNativePG and Hikari connection, wait, acquisition,
-replication, and deadlock metrics without collecting SQL text. Panels can be
-empty before a service image is updated or receives traffic. The browser client
+replication, and deadlock metrics without collecting SQL text. Hikari
+acquisition latency shows the highest value reported by any backend instance
+in its rolling observation window. That maximum resets to zero when the window
+expires without acquisitions. The backend error rate shows zero when request
+metrics are present but no 5xx responses have been observed. Panels can be empty
+before a service image is updated or receives traffic. The browser client
 error panel counts accepted reports over five minutes by environment namespace,
 fixed error kind, and route group; missing series can mean no reports or
 unavailable metrics.
@@ -190,8 +197,8 @@ Counts are estimates from Prometheus counter increases. The average job
 duration and workflow outcome history use rolling windows that adapt to the
 graph and scrape intervals. The p95 history graphs use a rolling one-hour
 window; the graph time axis follows the selected time range. All charts honor
-the repository and workflow
-selectors. Select one repository before opening the GitHub Actions link. A
+the repository and workflow selectors. Use the GitHub repositories link to
+choose a repository, or open Actions for a repository in the failure table. A
 missing failure series can mean no matching failures or unavailable exporter
 data.
 
@@ -568,21 +575,27 @@ Secrets Operator (ESO); it is not stored in Git. The exporter exposes metrics
 only inside the cluster, where the Prometheus Agent scrapes them and remote
 writes them to Proxmox. The public route accepts only `POST /gh_event`; do not
 expose the metrics port. The exporter does not need a GitHub API token for
-workflow/job metrics. The Agent keeps workflow and job status and duration
-counters for all branches. To control cost, it keeps workflow-duration and
+workflow/job metrics. The Agent keeps completed workflow and job status and
+duration counters for all branches. It drops queued and in-progress event
+counters, which do not measure the number of jobs currently waiting or running.
+To control cost, it keeps workflow-duration and
 queued-job histogram buckets only for `main`, `develop`, and runs without a
-branch. The four p95 panels in **CI and delivery** use this smaller set;
+branch. The four p95 panels in **CI Pipeline Health** use this smaller set;
 failure counts and average job duration include all branches. The Agent keeps
 branch and runner-group labels so distinct samples cannot collapse into one
 series. It accepts workflow metrics only from the configured organization and
 removes the organization label.
 
-The exporter scrape accepts at most 10,000 samples after filtering. It drops
+The exporter scrape accepts at most 15,000 samples after filtering. It drops
 generic Go, process, and HTTP-handler metrics; Prometheus scrape health still
-checks exporter availability. The observed incident peak was 5,170 samples.
+checks exporter availability. The failed scrape had about 12,560 samples before
+the new status filter; roughly 3,320 of those were intermediate events. The
+agent requests the more compact Prometheus protobuf response and allows 30
+seconds for this scrape.
 If the limit is exceeded, Prometheus rejects the entire scrape, not just the
 excess. The `GitHubActionsExporterScrapeFailed` alert also covers a missing
-target but does not send email. The general
+target but does not send email. `GitHubActionsExporterSamplesHigh` sends a
+warning after the filtered count stays above 12,000 for 10 minutes. The general
 `PrometheusScrapeSampleLimitHit` warning remains email-enabled. Check exporter
 and Agent health, the Agent's remote write, and the sample count before
 changing the limit. In Prometheus, query
@@ -980,8 +993,9 @@ of 500m CPU and 1 GiB. Keep an eye on these values as production traffic grows.
 
 The GitHub Actions exporter requests 10m CPU and 32 MiB memory, with limits of
 100m CPU and 128 MiB. Its Prometheus scrape drops generic Go, process, and HTTP
-handler metrics, and caps retained samples at 10,000. These additions use one
-replica each and no host log mounts.
+handler metrics, and caps retained samples at 15,000. The Oracle Prometheus
+Agent requests 50m CPU and 192 MiB memory, with limits of 300m CPU and 384 MiB.
+These additions use one replica each and no host log mounts.
 
 ```bash
 kubectl top pods -n monitoring --containers

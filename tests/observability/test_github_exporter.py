@@ -32,12 +32,14 @@ def fixture():
     lines = []
     base = {"org": ORG, "repo": "example", "workflow_name": "ci"}
     for branch in ("feature-one", "feature-two"):
-        lines.append(sample("workflow_status_count", branch=branch, **base))
+        lines.append(sample("workflow_status_count", branch=branch, status="completed", **base))
+    lines.append(sample("workflow_status_count", branch="main", status="queued", **base))
+    lines.append(sample("workflow_job_status_count", branch="main", status="in_progress", **base))
     # These would collide if either branch or runner_group were removed.
     for group in ("hosted", "self-hosted"):
         lines.append(
             sample(
-                "workflow_job_status_count", branch="main", runner_group=group, **base
+                "workflow_job_status_count", branch="main", runner_group=group, status="completed", **base
             )
         )
     lines.append(
@@ -50,6 +52,7 @@ def fixture():
             repo="example",
             workflow_name="ci",
             branch="feature-one",
+            status="completed",
         )
     )
     for branch in ("main", "develop", "", "feature-one"):
@@ -125,13 +128,14 @@ class GithubExporterTest(unittest.TestCase):
         )
         if not match:
             raise RuntimeError("Cannot find GitHub Actions scrape job")
-        job = match.group().replace("scrape_interval: 60s", "scrape_interval: 1s")
+        job = match.group().replace("scrape_interval: 60s", "scrape_interval: 2s")
+        job = job.replace("scrape_timeout: 30s", "scrape_timeout: 1800ms")
         job = job.replace(
             "github-actions-exporter.monitoring.svc.cluster.local:9101",
             f"127.0.0.1:{cls.server.server_port}",
         )
         limit = re.search(r"sample_limit:\s*(\d+)", job)
-        if not limit or int(limit.group(1)) > 10000:
+        if not limit or int(limit.group(1)) > 15000:
             raise RuntimeError("Missing or unexpectedly large scrape limit")
         cls.limit = int(limit.group(1))
         (cls.directory / "prometheus.yml").write_text(
@@ -235,6 +239,12 @@ class GithubExporterTest(unittest.TestCase):
             [], self.query('workflow_status_count{job="oracle-github-actions",org!=""}')
         )
         self.assertEqual(
+            [], self.query('workflow_status_count{job="oracle-github-actions",status="queued"}')
+        )
+        self.assertEqual(
+            [], self.query('workflow_job_status_count{job="oracle-github-actions",status="in_progress"}')
+        )
+        self.assertEqual(
             [],
             self.query(
                 'workflow_execution_time_seconds_bucket{job="oracle-github-actions",branch="feature-one"}'
@@ -250,7 +260,7 @@ class GithubExporterTest(unittest.TestCase):
     def test_sample_limit_rejects_the_scrape(self):
         Handler.payload = "".join(
             sample(
-                "workflow_status_count", org=ORG, repo="example", branch=f"feature-{i}"
+                "workflow_status_count", org=ORG, repo="example", status="completed", branch=f"feature-{i}"
             )
             for i in range(self.limit + 1)
         ).encode()
@@ -262,16 +272,23 @@ class GithubExporterTest(unittest.TestCase):
         self.wait_for(lambda: self.query('up{job="oracle-github-actions"}') == ["1"])
 
     def test_observed_incident_peak_fits_the_new_sample_limit(self):
-        series_count = 5170
-        Handler.payload = "".join(
+        series_count = 9242
+        completed = (
             sample(
-                "workflow_status_count", org=ORG, repo="example", branch=f"incident-{i}"
+                "workflow_status_count", org=ORG, repo="example", status="completed", branch=f"incident-{i}"
             )
             for i in range(series_count)
-        ).encode()
+        )
+        intermediate = (
+            sample(
+                "workflow_status_count", org=ORG, repo="example", status="queued", branch=f"incident-{i}"
+            )
+            for i in range(3320)
+        )
+        Handler.payload = ("".join(completed) + "".join(intermediate)).encode()
         self.wait_for(
             lambda: self.query(
-                'workflow_status_count{job="oracle-github-actions",branch="incident-5169"}'
+                'workflow_status_count{job="oracle-github-actions",branch="incident-9241"}'
             ) == ["1"]
         )
         self.assertEqual(

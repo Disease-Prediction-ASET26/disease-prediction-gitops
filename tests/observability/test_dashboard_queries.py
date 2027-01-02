@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Evaluate the CI duration query against synthetic counters with promtool."""
+"""Evaluate dashboard queries against synthetic counters with promtool."""
 
 import json
 import os
@@ -39,6 +39,42 @@ def main():
             }],
         }],
     }
+    prediction = json.loads((DASHBOARD.parent / "prediction-telemetry.json").read_text())
+    error_panel = next(panel for panel in prediction["panels"] if panel["id"] == 5)
+    error_expr = error_panel["targets"][0]["expr"].replace("${environment:raw}", "production")
+    labels = 'job="oracle-backend",namespace="production"'
+    other_labels = 'job="oracle-backend",namespace="development"'
+    tests["tests"].extend([
+        {
+            "interval": "1m",
+            "input_series": [
+                {"series": f'http_server_requests_seconds_count{{{labels},status="200"}}', "values": "0+1x6"},
+                {"series": f'http_server_requests_seconds_count{{{other_labels},status="500"}}', "values": "0+2x6"},
+            ],
+            "promql_expr_test": [{
+                "expr": error_expr,
+                "eval_time": "4m",
+                "exp_samples": [{"labels": '{namespace="production"}', "value": 0}],
+            }],
+        },
+        {
+            "interval": "1m",
+            "input_series": [
+                {"series": f'http_server_requests_seconds_count{{{labels},status="200"}}', "values": "0+1x6"},
+                {"series": f'http_server_requests_seconds_count{{{labels},status="500"}}', "values": "0+2x6"},
+            ],
+            "promql_expr_test": [{
+                "expr": error_expr,
+                "eval_time": "4m",
+                "exp_samples": [{"labels": '{namespace="production"}', "value": 8 / 300}],
+            }],
+        },
+        {
+            "interval": "1m",
+            "input_series": [],
+            "promql_expr_test": [{"expr": error_expr, "eval_time": "4m", "exp_samples": []}],
+        },
+    ])
     with tempfile.TemporaryDirectory(prefix="dashboard-promql-") as temp:
         Path(temp, "test.yaml").write_text(json.dumps(tests))
         subprocess.run([

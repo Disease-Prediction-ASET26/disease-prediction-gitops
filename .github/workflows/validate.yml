@@ -47,6 +47,7 @@ jobs:
         run: |
           docker pull quay.io/prometheus/prometheus:v3.15.1
           python3 tests/observability/test_github_exporter.py
+          python3 tests/observability/test_alertmanager_routing.py
           python3 tests/observability/test_trace_export_alert.py
           python3 tests/observability/test_alloy_scrape.py
       - name: Test dashboard queries and navigation
