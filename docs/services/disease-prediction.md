@@ -13,8 +13,9 @@ Both frontend routes are public. The frontend proxies `/api/` to its backend; th
 valid Hanko session for patient API requests. See the [Hanko guide](hanko.md) for the login and
 authorization flow. The backend calls its environment's model service and PostgreSQL through
 separate Tailscale egress proxies. PostgreSQL also uses TLS with hostname and CA verification. See
-the [domain and ingress guide](domain-ingress.md) for route setup and the
-[Tailscale guide](tailscale.md) for the required tags, service approvals, and access grants.
+the [domain and ingress guide](../platform/domain-ingress.md) for route setup and the
+[Tailscale guide](../platform/tailscale.md) for the required tags, service approvals, and access
+grants.
 
 ```mermaid
 flowchart LR
@@ -55,8 +56,8 @@ establish clinical usefulness.
 
 ## Secrets
 
-Use the [Secrets guide](secrets.md) to create the OCI Vault secrets used by the Oracle backend and
-registry pull. Store JSON payloads with these fields:
+Use the [Secrets guide](../platform/secrets.md) to create the OCI Vault secrets used by the Oracle
+backend and registry pull. Store JSON payloads with these fields:
 
 | OCI Vault secret                          | JSON properties                                        | Used by                            |
 | ----------------------------------------- | ------------------------------------------------------ | ---------------------------------- |
@@ -146,9 +147,9 @@ bootstrap ExternalSecret must also be ready before use.
 
 Before a production backend release that can apply database migrations, create and verify the
 one-time production database backup by following the
-[production app database backup guide](prod-app-backup.md). The backup must be ready before the new
-backend starts. Coordinate a write pause for the backup and migration window if rollback must not
-discard newer records.
+[production app database backup guide](database-backup.md#production-backup). The backup must be
+ready before the new backend starts. Coordinate a write pause for the backup and migration window if
+rollback must not discard newer records.
 
 Application CI builds and scans immutable images for AMD64 and ARM64. Each service has an
 independent strict SemVer version. Bump the version in the service's source file when publishing
@@ -233,8 +234,8 @@ backend pool size and rollout strategy. Do not increase replicas or the pool siz
 the PostgreSQL role limit and the single AI service's load.
 
 External Secrets Operator updates Kubernetes Secrets separately. ConfigMap hashes do not cause a
-rollout when a Secret changes. Follow the [Secrets guide](secrets.md) and the service's rotation
-procedure.
+rollout when a Secret changes. Follow the [Secrets guide](../platform/secrets.md) and the service's
+rotation procedure.
 
 The Oracle dev and production Applications automatically prune old generated backend ConfigMaps
 after the other resources become healthy. Their generated ConfigMaps opt in to pruning. Other
