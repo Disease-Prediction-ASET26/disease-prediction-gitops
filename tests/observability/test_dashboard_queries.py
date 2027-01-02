@@ -39,6 +39,33 @@ def main():
             }],
         }],
     }
+    outcome_panel = next(panel for panel in dashboard["panels"] if panel["id"] == 8)
+    outcome_expr = outcome_panel["targets"][0]["expr"]
+    for variable, value in (("$repo", ".*"), ("$workflow", ".*"), ("$__range", "4m")):
+        outcome_expr = outcome_expr.replace(variable, value)
+    job_labels = 'repo="example",workflow_name="ci"'
+    tests["tests"].append({
+        "interval": "1m",
+        "input_series": [
+            {"series": f'workflow_job_status_count{{{job_labels},job_name="build",conclusion="failure"}}', "values": "0+1x6"},
+            {"series": f'workflow_job_status_count{{{job_labels},job_name="build",conclusion="success"}}', "values": "0+1x6"},
+            {"series": f'workflow_job_status_count{{{job_labels},job_name="test",conclusion="cancelled"}}', "values": "0+1x6"},
+            {"series": f'workflow_job_status_count{{{job_labels},job_name="test",conclusion="success"}}', "values": "0+1x6"},
+            {"series": f'workflow_job_status_count{{{job_labels},job_name="lint",conclusion="success"}}', "values": "0+1x6"},
+            {"series": f'workflow_job_status_count{{{job_labels},job_name="idle",conclusion="failure"}}', "values": "0+0x6"},
+            {"series": f'workflow_job_status_count{{{job_labels},job_name="idle",conclusion="success"}}', "values": "0+1x6"},
+        ],
+        "promql_expr_test": [{
+            "expr": f'count by (repo, workflow_name, job_name, conclusion) ({outcome_expr})',
+            "eval_time": "4m",
+            "exp_samples": [
+                {"labels": f'{{{job_labels},job_name="build",conclusion="failure"}}', "value": 1},
+                {"labels": f'{{{job_labels},job_name="build",conclusion="success"}}', "value": 1},
+                {"labels": f'{{{job_labels},job_name="test",conclusion="cancelled"}}', "value": 1},
+                {"labels": f'{{{job_labels},job_name="test",conclusion="success"}}', "value": 1},
+            ],
+        }],
+    })
     prediction = json.loads((DASHBOARD.parent / "prediction-telemetry.json").read_text())
     error_panel = next(panel for panel in prediction["panels"] if panel["id"] == 5)
     error_expr = error_panel["targets"][0]["expr"].replace("${environment:raw}", "production")

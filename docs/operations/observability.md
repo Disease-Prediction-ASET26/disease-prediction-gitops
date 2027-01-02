@@ -190,10 +190,14 @@ and cancellations. Its scrape status shows whether Prometheus received data
 from the exporter at the end of the selected time range. A failed or unknown
 scrape means the CI panels can be incomplete. These metrics are workflow and
 job level; GitHub's webhook events and this exporter do not provide individual
-step durations or failure messages. The failure table shows nonzero counts by
-repository, workflow, job, and outcome for the selected time range. Open a
-repository in the table to find its GitHub Actions run log and failure reason.
-Counts are estimates from Prometheus counter increases. The average job
+step durations or failure messages. The job outcome table shows failed,
+cancelled, and successful attempts for jobs with a failure or cancellation in
+the selected range. A success can come from another run or occur before the
+failure. The exporter does not retain run or attempt IDs, so the table cannot
+identify a successful rerun. A successful rerun does not erase the earlier
+failure count. Open a repository in the table to check individual runs and
+their logs in GitHub Actions. Counts are estimates from Prometheus counter
+increases. The average job
 duration and workflow outcome history use rolling windows that adapt to the
 graph and scrape intervals. The p95 history graphs use a rolling one-hour
 window; the graph time axis follows the selected time range. All charts honor
