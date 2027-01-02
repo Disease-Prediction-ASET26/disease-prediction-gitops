@@ -205,50 +205,47 @@ Require a verified fresh backup before future production releases that change th
 
 ## Resource sizing
 
-Oracle Grafana reached about 536 MiB and the Prometheus Agent about 134 MiB, above their former 512
-MiB and 128 MiB limits. Neither pod restarted. The Oracle node had about 3.83 GiB of free memory at
-review, and the monitoring namespace has no ResourceQuota. Grafana now requests 512 MiB and has a
-768 MiB limit; the Agent now requests 192 MiB and has a 384 MiB limit, as declared in its
-Deployment. These current settings supersede the earlier 128/192 MiB Agent allocation. The node's
-aggregate pod memory limits are about 104% of allocatable memory after the change, so keep watching
-actual node use and memory pressure; the limit total is an overcommit ceiling, not reserved memory.
-Proxmox Prometheus requests 1,536 MiB and has a 2 GiB limit. It currently has about 186,500 head
-series, roughly 3.1 GiB of blocks, and a 243 MiB write-ahead log. Its working set peaked at 1,485
-MiB, close to the former 1.5 GiB limit. The `PrometheusMemoryNearLimit` critical alert fires above
-90% of the current limit for 10 minutes.
+Memory requests reserve scheduler capacity. Limits cap use; they do not reduce a running process's
+memory. Review the declared settings with actual use before increasing traffic, retention, or
+collection. Current application and chart settings include:
 
-Before the move, peaks were 18 MiB for Alertmanager, 35 MiB for the operator, 36 MiB for
-kube-state-metrics, and 9 MiB for node-exporter. Proxmox uses request/limit pairs of 32/64, 64/128,
-48/96, and 16/32 MiB for those components. Oracle uses the same 48/96 MiB kube-state-metrics and
-16/32 MiB node-exporter settings. The Oracle metrics ingress and Proxmox metrics egress proxy each
-request 64 MiB. The Grafana dashboard sidecar peaked at 79 MiB, so its 64/128 MiB settings stay.
-Requests reserve scheduler capacity; limits cap use. Neither setting lowers a running process's
-current memory.
+| Component                       | Cluster | Memory request / limit |
+| ------------------------------- | ------- | ---------------------- |
+| Grafana                         | Oracle  | 512 / 768 MiB          |
+| Grafana dashboard sidecar       | Oracle  | 64 / 128 MiB           |
+| Prometheus Agent                | Oracle  | 192 / 384 MiB          |
+| GitHub Actions exporter         | Oracle  | 32 / 128 MiB           |
+| Prometheus server               | Proxmox | 1,536 MiB / 2 GiB      |
+| Alertmanager                    | Proxmox | 32 / 64 MiB            |
+| Prometheus Operator             | Proxmox | 64 / 128 MiB           |
+| Loki                            | Proxmox | 384 / 768 MiB          |
+| Tempo                           | Proxmox | 512 MiB / 1 GiB        |
+| Alloy, per cluster              | Both    | 96 / 256 MiB           |
+| kube-state-metrics, per cluster | Both    | 48 / 96 MiB            |
+| node-exporter, per cluster      | Both    | 16 / 32 MiB            |
 
-The Proxmox Loki pod requests 100m CPU and 384 MiB memory, with limits of 500m CPU and 768 MiB. Each
-Alloy deployment requests 25m CPU and 96 MiB memory, with limits of 150m CPU and 256 MiB and a 128
-MiB positions claim per cluster. After a collector rollout, check working-set memory against that
-limit and check for failed or refused spans before assessing the pilot. Oracle's Alloy working set
-reached about 198 MiB before this change. Query
-`container_memory_working_set_bytes{namespace="monitoring",container="alloy"}` and
-`increase(otelcol_receiver_refused_spans_total[15m])` in Prometheus; also check
-`otelcol_receiver_failed_spans_total`. Missing series do not prove zero failures. Tempo requests
-100m CPU and 512 MiB memory on Proxmox, with limits of 500m CPU and 1 GiB. Keep an eye on these
-values as production traffic grows.
+Use the monitoring [values and manifests](../../clusters/) for the complete CPU, memory, and storage
+settings. The Agent's limits are in its Deployment, separate from the chart values.
 
-The GitHub Actions exporter requests 10m CPU and 32 MiB memory, with limits of 100m CPU and 128 MiB.
-Its Prometheus scrape drops generic Go, process, and HTTP handler metrics, and caps retained samples
-at 15,000. The Oracle Prometheus Agent requests 50m CPU and 192 MiB memory, with limits of 300m CPU
-and 384 MiB. These additions use one replica each and no host log mounts.
+From the operator machine, select each cluster context and check its live use:
 
 ```bash
 kubectl top pods -n monitoring --containers
 kubectl top node
 ```
 
-Use at least a seven-day sample before lowering the Prometheus or Grafana limits. The node journal
-and rotated logs also have local retention rules; see the
-[log retention guide](logs-and-traces.md#host-log-retention).
+In Prometheus, compare
+`container_memory_working_set_bytes{namespace="monitoring",container="alloy"}` with the collector
+limit. Check `increase(otelcol_receiver_refused_spans_total[15m])` and
+`otelcol_receiver_failed_spans_total` after a rollout. Missing series do not prove zero failures.
+The `PrometheusMemoryNearLimit` critical alert fires above 90% of the limit for 10 minutes.
+
+Check node filesystem space, Prometheus head-series and WAL growth, and Loki and Tempo storage.
+Local-path claim sizes do not enforce a disk quota. Node memory can be overcommitted even when
+individual pod requests fit. Use at least seven days of measurements before lowering Prometheus or
+Grafana limits. Keep the Tempo metrics generator disabled until a separate capacity test supports
+it. The [host retention policy](logs-and-traces.md#host-log-retention) controls local journal and
+rotated pod logs separately from metric, Loki, and Tempo retention.
 
 ## Prepare and sync
 
