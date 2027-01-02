@@ -14,7 +14,16 @@
       "url": "/d/disease-prediction-runtime/application-overview",
       "targetBlank": false,
       "includeVars": false,
-      "keepTime": false,
+      "keepTime": true,
+      "icon": "external link"
+    },
+    {
+      "title": "Monitoring scrape health",
+      "type": "link",
+      "url": "/d/monitoring-scrape-health/monitoring-scrape-health",
+      "targetBlank": false,
+      "includeVars": false,
+      "keepTime": true,
       "icon": "external link"
     },
     {
@@ -26,12 +35,95 @@
         "ci"
       ],
       "targetBlank": true,
-      "title": "Open selected repository in GitHub Actions",
+      "title": "GitHub Actions (select one repository)",
       "type": "link",
       "url": "https://github.com/Disease-Prediction-ASET26/${repo}/actions"
     }
   ],
   "panels": [
+    {
+      "id": 10,
+      "title": "Exporter scrape",
+      "type": "stat",
+      "description": "Status of the GitHub Actions exporter scrape at the end of the selected time range. A failed scrape can leave CI panels without data; open Monitoring Scrape Health.",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+      },
+      "gridPos": {
+        "x": 0,
+        "y": 0,
+        "w": 4,
+        "h": 4
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "noValue": "Unknown",
+          "color": {
+            "mode": "thresholds"
+          },
+          "mappings": [
+            {
+              "type": "value",
+              "options": {
+                "0": {
+                  "text": "Scrape failed",
+                  "color": "red",
+                  "index": 0
+                },
+                "1": {
+                  "text": "Scrape healthy",
+                  "color": "green",
+                  "index": 1
+                }
+              }
+            }
+          ],
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "red",
+                "value": null
+              },
+              {
+                "color": "green",
+                "value": 1
+              }
+            ]
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "",
+          "values": false
+        },
+        "orientation": "auto",
+        "textMode": "auto",
+        "colorMode": "value",
+        "graphMode": "none",
+        "justifyMode": "auto"
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prometheus"
+          },
+          "editorMode": "code",
+          "expr": "max(up{job=\"oracle-github-actions\",cluster=\"oracle\"})",
+          "instant": true,
+          "range": false,
+          "refId": "A"
+        }
+      ]
+    },
     {
       "id": 1,
       "title": "Failed workflow runs",
@@ -42,32 +134,28 @@
         "uid": "prometheus"
       },
       "gridPos": {
-        "x": 0,
+        "x": 4,
         "y": 0,
-        "w": 6,
+        "w": 5,
         "h": 4
       },
       "fieldConfig": {
         "defaults": {
           "unit": "short",
           "color": {
-            "mode": "palette-classic"
+            "mode": "thresholds"
           },
           "mappings": [],
           "thresholds": {
             "mode": "absolute",
             "steps": [
               {
-                "color": "green",
+                "color": "blue",
                 "value": null
               },
               {
                 "color": "yellow",
                 "value": 1
-              },
-              {
-                "color": "red",
-                "value": 5
               }
             ]
           },
@@ -86,7 +174,7 @@
         "orientation": "auto",
         "textMode": "auto",
         "colorMode": "value",
-        "graphMode": "area",
+        "graphMode": "none",
         "justifyMode": "auto"
       },
       "targets": [
@@ -113,32 +201,28 @@
         "uid": "prometheus"
       },
       "gridPos": {
-        "x": 6,
+        "x": 9,
         "y": 0,
-        "w": 6,
+        "w": 5,
         "h": 4
       },
       "fieldConfig": {
         "defaults": {
           "unit": "short",
           "color": {
-            "mode": "palette-classic"
+            "mode": "thresholds"
           },
           "mappings": [],
           "thresholds": {
             "mode": "absolute",
             "steps": [
               {
-                "color": "green",
+                "color": "blue",
                 "value": null
               },
               {
                 "color": "yellow",
                 "value": 1
-              },
-              {
-                "color": "red",
-                "value": 5
               }
             ]
           },
@@ -157,7 +241,7 @@
         "orientation": "auto",
         "textMode": "auto",
         "colorMode": "value",
-        "graphMode": "area",
+        "graphMode": "none",
         "justifyMode": "auto"
       },
       "targets": [
@@ -184,35 +268,19 @@
         "uid": "prometheus"
       },
       "gridPos": {
-        "x": 12,
+        "x": 14,
         "y": 0,
-        "w": 6,
+        "w": 5,
         "h": 4
       },
       "fieldConfig": {
         "defaults": {
           "unit": "s",
           "color": {
-            "mode": "palette-classic"
+            "mode": "fixed",
+            "fixedColor": "blue"
           },
-          "mappings": [],
-          "thresholds": {
-            "mode": "absolute",
-            "steps": [
-              {
-                "color": "green",
-                "value": null
-              },
-              {
-                "color": "yellow",
-                "value": 1
-              },
-              {
-                "color": "red",
-                "value": 5
-              }
-            ]
-          }
+          "mappings": []
         },
         "overrides": []
       },
@@ -227,7 +295,7 @@
         "orientation": "auto",
         "textMode": "auto",
         "colorMode": "value",
-        "graphMode": "area",
+        "graphMode": "none",
         "justifyMode": "auto"
       },
       "targets": [
@@ -254,35 +322,19 @@
         "uid": "prometheus"
       },
       "gridPos": {
-        "x": 18,
+        "x": 19,
         "y": 0,
-        "w": 6,
+        "w": 5,
         "h": 4
       },
       "fieldConfig": {
         "defaults": {
           "unit": "s",
           "color": {
-            "mode": "palette-classic"
+            "mode": "fixed",
+            "fixedColor": "blue"
           },
-          "mappings": [],
-          "thresholds": {
-            "mode": "absolute",
-            "steps": [
-              {
-                "color": "green",
-                "value": null
-              },
-              {
-                "color": "yellow",
-                "value": 1
-              },
-              {
-                "color": "red",
-                "value": 5
-              }
-            ]
-          }
+          "mappings": []
         },
         "overrides": []
       },
@@ -297,7 +349,7 @@
         "orientation": "auto",
         "textMode": "auto",
         "colorMode": "value",
-        "graphMode": "area",
+        "graphMode": "none",
         "justifyMode": "auto"
       },
       "targets": [
@@ -318,7 +370,7 @@
       "id": 5,
       "title": "Workflow p95 duration (main/develop)",
       "type": "timeseries",
-      "description": "End-to-end workflow duration by workflow. Includes main, develop, and runs without a branch.",
+      "description": "End-to-end workflow duration by workflow. Includes main, develop, and runs without a branch. Each point uses a rolling one-hour window.",
       "datasource": {
         "type": "prometheus",
         "uid": "prometheus"
@@ -333,7 +385,7 @@
         "defaults": {
           "unit": "s",
           "color": {
-            "mode": "palette-classic"
+            "mode": "palette-classic-by-name"
           },
           "mappings": [],
           "thresholds": {
@@ -390,7 +442,7 @@
       "id": 6,
       "title": "Job queue wait p95 (main/develop)",
       "type": "timeseries",
-      "description": "Queue delay by workflow and job. Includes main, develop, and runs without a branch.",
+      "description": "Queue delay by workflow and job. Includes main, develop, and runs without a branch. Each point uses a rolling one-hour window.",
       "datasource": {
         "type": "prometheus",
         "uid": "prometheus"
@@ -405,7 +457,7 @@
         "defaults": {
           "unit": "s",
           "color": {
-            "mode": "palette-classic"
+            "mode": "palette-classic-by-name"
           },
           "mappings": [],
           "thresholds": {
@@ -462,7 +514,7 @@
       "id": 7,
       "title": "Average successful job duration",
       "type": "timeseries",
-      "description": "Average successful job execution time, calculated from duration and completion counters.",
+      "description": "Mean duration of successful jobs in a rolling window that adapts to the chart interval and scrape interval. Gaps mean no completions were observed or metrics are unavailable.",
       "datasource": {
         "type": "prometheus",
         "uid": "prometheus"
@@ -477,7 +529,7 @@
         "defaults": {
           "unit": "s",
           "color": {
-            "mode": "palette-classic"
+            "mode": "palette-classic-by-name"
           },
           "mappings": [],
           "thresholds": {
@@ -523,10 +575,11 @@
             "uid": "prometheus"
           },
           "editorMode": "code",
-          "expr": "sum by (workflow_name,job_name) (increase(workflow_job_duration_seconds_total{repo=~\"$repo\",workflow_name=~\"$workflow\",conclusion=\"success\"}[$__range])) / clamp_min(sum by (workflow_name,job_name) (increase(workflow_job_status_count{repo=~\"$repo\",workflow_name=~\"$workflow\",conclusion=\"success\"}[$__range])),1)",
+          "expr": "sum by (workflow_name,job_name) (rate(workflow_job_duration_seconds_total{repo=~\"$repo\",workflow_name=~\"$workflow\",conclusion=\"success\"}[$__rate_interval])) / (sum by (workflow_name,job_name) (rate(workflow_job_status_count{repo=~\"$repo\",workflow_name=~\"$workflow\",conclusion=\"success\"}[$__rate_interval])) > 0)",
           "instant": false,
           "range": true,
-          "refId": "A"
+          "refId": "A",
+          "legendFormat": "{{workflow_name}} / {{job_name}}"
         }
       ]
     },
@@ -643,7 +696,7 @@
       "id": 9,
       "title": "Workflow outcomes",
       "type": "timeseries",
-      "description": "Run outcomes over time; failure details live in the GitHub Actions run log.",
+      "description": "Estimated workflow completions per rolling query window, grouped by outcome. The window adapts to the chart and scrape intervals; open GitHub Actions for run details.",
       "datasource": {
         "type": "prometheus",
         "uid": "prometheus"
@@ -658,7 +711,7 @@
         "defaults": {
           "unit": "short",
           "color": {
-            "mode": "palette-classic"
+            "mode": "palette-classic-by-name"
           },
           "mappings": [],
           "thresholds": {
@@ -679,7 +732,53 @@
             ]
           }
         },
-        "overrides": []
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byRegexp",
+              "options": ".*/ success$"
+            },
+            "properties": [
+              {
+                "id": "color",
+                "value": {
+                  "mode": "fixed",
+                  "fixedColor": "green"
+                }
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byRegexp",
+              "options": ".*/ failure$"
+            },
+            "properties": [
+              {
+                "id": "color",
+                "value": {
+                  "mode": "fixed",
+                  "fixedColor": "red"
+                }
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byRegexp",
+              "options": ".*/ cancelled$"
+            },
+            "properties": [
+              {
+                "id": "color",
+                "value": {
+                  "mode": "fixed",
+                  "fixedColor": "orange"
+                }
+              }
+            ]
+          }
+        ]
       },
       "options": {
         "legend": {
@@ -704,10 +803,11 @@
             "uid": "prometheus"
           },
           "editorMode": "code",
-          "expr": "sum by (workflow_name,conclusion) (increase(workflow_status_count{repo=~\"$repo\",workflow_name=~\"$workflow\",conclusion=~\"success|failure|cancelled\"}[$__range]))",
+          "expr": "sum by (workflow_name,conclusion) (increase(workflow_status_count{repo=~\"$repo\",workflow_name=~\"$workflow\",conclusion=~\"success|failure|cancelled\"}[$__rate_interval]))",
           "instant": false,
           "range": true,
-          "refId": "A"
+          "refId": "A",
+          "legendFormat": "{{workflow_name}} / {{conclusion}}"
         }
       ]
     }

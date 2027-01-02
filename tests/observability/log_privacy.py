@@ -1857,7 +1857,7 @@ def frontend_fallback_dashboard():
     panel = next(
         (panel for panel in dashboard["panels"] if panel["id"] == 10), None
     )
-    if not panel or panel.get("title") != "Frontend parser fallbacks by type (1h)":
+    if not panel or panel.get("title") != "Frontend parser fallbacks by type":
         raise RuntimeError(
             "Log triage dashboard must show frontend fallback counts by type"
         )

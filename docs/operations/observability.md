@@ -91,9 +91,10 @@ prunes obsolete chart resources after managed resources are healthy; its
 The Grafana PVC has `Prune=false`, so dashboard and monitoring configuration
 cleanup does not remove Grafana state. The sidecar places dashboards into
 one **Operations** folder using each ConfigMap's `grafana_folder` annotation.
-**Application Overview**, **Prediction requests and stages**, and
-**Application Traces** default to six hours. **Application Logs and Errors**
-defaults to one hour. The other dashboards default to three days.
+**Application Overview**, **Application Logs and Errors**,
+**Prediction requests and stages**, and **Application Traces** default to six
+hours. The other dashboards default to three days. Grafana displays times in
+the browser's time zone. Dashboard links preserve the selected time range.
 Prometheus retains metrics for up to seven days, subject to its size limit.
 Loki and Tempo retain data for up to seven days, subject to their local volume
 capacity and asynchronous compaction.
@@ -128,13 +129,15 @@ prefixes come from running containers. During a rollout, multiple images can
 appear for one service. An image tag is not an AI model version.
 
 View development and production application logs in the overview. Use the
-**Log service** and **Log text** filters to narrow both streams; the one-hour
-counts above always include all services. Warning-like and error-like counts
-match text in collected lines, not structured severity or a request rate.
+**Log service** and **Log text** filters to narrow both streams; the counts
+above always include all services and use the selected time range. Error and
+warning counts use structured severity, not the log text filter or a request
+error rate. The adjacent received-line counts help show when the services are
+quiet or collection may be missing.
 Use the dashboard links for cluster, scrape, and continuous integration (CI)
-details. The workload section shows CPU, memory, waiting containers, pending
-pods, one-hour restarts,
-and the last out-of-memory termination reason. A last termination reason may
+details. The workload section graphs CPU and memory over time and shows waiting
+containers, pending pods, restarts in the selected time range, and the last
+out-of-memory termination reason. A last termination reason may
 remain after recovery. The DevOps section summarizes node resources. A missing
 series or table row can mean missing data; check **Monitoring Scrape Health**
 before treating it as healthy.
@@ -163,10 +166,12 @@ unavailable metrics.
 **Application Logs and Errors** filters
 logs by cluster, namespace, and app and shows records with error, fatal, or
 critical severity plus sanitized HTTP 5xx access records. Successful
-`error=false` records and unknown log levels do not count as errors. A zero in
-its one-hour counts means no matches among
-collected lines, not necessarily zero errors. Missing streams or unavailable
-data do not produce a zero. Log rate limits and delivery failures can also
+`error=false` records and unknown log levels do not count as errors. Its log
+counts use the selected time range and show zero when no lines match. Zero can
+also mean no lines were collected; it does not prove that collection is healthy
+or that no errors occurred. Check the received-line count, dropped-line panels,
+and **Monitoring Scrape Health**. Grafana still shows a query error if the
+data source returns an error. Log rate limits and delivery failures can also
 remove lines. The dropped-line panels report processing drops by cluster and
 reason, and rate-limit drops by cluster and app. The app counter combines
 production and development when both use the same app name. They exclude
@@ -174,16 +179,21 @@ deliberately discarded successful frontend probes.
 
 The **CI Pipeline Health** dashboard shows workflow duration percentiles,
 job queue wait, average successful job duration, workflow and job failures,
-and cancellations. These metrics are workflow and job level; GitHub's webhook
-events and this exporter do not provide individual step durations or failure
-messages. The failure table shows nonzero counts by repository, workflow, job,
-and outcome for the selected time range. Open a repository in the table to
-find its GitHub Actions run log and failure reason. Counts are estimates from
-Prometheus counter increases. The duration and outcome graphs that previously
-used a 24-hour window now use a rolling window equal to the selected time range;
-the p95 history graphs retain their one-hour window. All charts honor the
-repository and workflow selectors. A missing failure series can mean no matching
-failures or unavailable exporter data.
+and cancellations. Its scrape status shows whether Prometheus received data
+from the exporter at the end of the selected time range. A failed or unknown
+scrape means the CI panels can be incomplete. These metrics are workflow and
+job level; GitHub's webhook events and this exporter do not provide individual
+step durations or failure messages. The failure table shows nonzero counts by
+repository, workflow, job, and outcome for the selected time range. Open a
+repository in the table to find its GitHub Actions run log and failure reason.
+Counts are estimates from Prometheus counter increases. The average job
+duration and workflow outcome history use rolling windows that adapt to the
+graph and scrape intervals. The p95 history graphs use a rolling one-hour
+window; the graph time axis follows the selected time range. All charts honor
+the repository and workflow
+selectors. Select one repository before opening the GitHub Actions link. A
+missing failure series can mean no matching failures or unavailable exporter
+data.
 
 Grafana keeps folders in its persistent database after dashboards move. The
 dashboard sidecar can also retain empty directories from the previous layout.
