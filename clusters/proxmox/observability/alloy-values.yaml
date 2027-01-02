@@ -206,7 +206,7 @@ alloy:
 
         // Bound each line before regex processing or Loki transfer.
         stage.drop {
-          longer_than         = "8KB"
+          longer_than         = "16KB"
           drop_counter_reason = "line_too_large"
         }
 
@@ -411,7 +411,7 @@ alloy:
 
         // Keep the emitted line small enough for Loki's shared byte budget.
         stage.drop {
-          longer_than         = "3KB"
+          longer_than         = "8KB"
           drop_counter_reason = "line_too_large_after_redaction"
         }
 
@@ -636,14 +636,14 @@ alloy:
         // formats. Server failures are logged at ERROR by the app; expected
         // client failures remain INFO. Unknown formats stay in the normal
         // bucket. The two class rates sum to the existing environment budget.
-        // Each class has one burst token; the 3 KiB output cap keeps the
+        // Each class has five burst tokens; the 8 KiB output cap keeps the
         // combined worst-case burst below Loki's shared ingestion burst.
         stage.match {
           selector = `{namespace="disease-prediction-prod"} |~ "^(ERROR|FATAL|CRITICAL):|^\\{\"level\":\"(ERROR|FATAL|CRITICAL)\""`
           pipeline_name = "production_priority_logs"
           stage.limit {
-            rate                = 0.4
-            burst               = 1
+            rate                = 1.2
+            burst               = 5
             drop                = true
             by_label_name       = "app"
             max_distinct_labels = 3
@@ -653,8 +653,8 @@ alloy:
           selector = `{namespace="disease-prediction-prod"} !~ "^(ERROR|FATAL|CRITICAL):|^\\{\"level\":\"(ERROR|FATAL|CRITICAL)\""`
           pipeline_name = "production_normal_logs"
           stage.limit {
-            rate                = 0.2
-            burst               = 1
+            rate                = 0.6
+            burst               = 5
             drop                = true
             by_label_name       = "app"
             max_distinct_labels = 3
@@ -664,8 +664,8 @@ alloy:
           selector = `{namespace="disease-prediction-dev"} |~ "^(ERROR|FATAL|CRITICAL):|^\\{\"level\":\"(ERROR|FATAL|CRITICAL)\""`
           pipeline_name = "development_priority_logs"
           stage.limit {
-            rate                = 0.07
-            burst               = 1
+            rate                = 0.21
+            burst               = 5
             drop                = true
             by_label_name       = "app"
             max_distinct_labels = 3
@@ -675,8 +675,8 @@ alloy:
           selector = `{namespace="disease-prediction-dev"} !~ "^(ERROR|FATAL|CRITICAL):|^\\{\"level\":\"(ERROR|FATAL|CRITICAL)\""`
           pipeline_name = "development_normal_logs"
           stage.limit {
-            rate                = 0.03
-            burst               = 1
+            rate                = 0.09
+            burst               = 5
             drop                = true
             by_label_name       = "app"
             max_distinct_labels = 3

@@ -206,7 +206,7 @@ alloy:
 
         // Bound each line before regex processing or cross-cluster transfer.
         stage.drop {
-          longer_than         = "8KB"
+          longer_than         = "16KB"
           drop_counter_reason = "line_too_large"
         }
 
@@ -567,7 +567,7 @@ alloy:
 
         // Keep the emitted line small enough for Loki's shared byte budget.
         stage.drop {
-          longer_than         = "3KB"
+          longer_than         = "8KB"
           drop_counter_reason = "line_too_large_after_redaction"
         }
 
@@ -941,13 +941,13 @@ alloy:
         // Match only sanitized errors and 5xx records for the critical reserve.
         // Already-sampled frontend requests use a separate bucket funded from
         // the frontend normal budget; unknown formats remain normal.
-        // Every bucket has one burst token and lines are capped at 3 KiB.
+        // Every bucket has five burst tokens and lines are capped at 8 KiB.
         stage.match {
           selector = `{namespace="disease-prediction-prod"} |~ "^(WARN|ERROR|FATAL|CRITICAL):|^\\{\"level\":\"(WARN|ERROR|FATAL|CRITICAL)\"|^nginx \\[(emerg|alert|crit|error|warn)\\] \\[details redacted\\]|^(GET|POST|PUT|PATCH|DELETE|HEAD|OPTIONS|CONNECT|TRACE|OTHER) .* status=5[0-9]{2}( |$)"`
           pipeline_name = "production_priority_logs"
           stage.limit {
-            rate                = 0.4
-            burst               = 1
+            rate                = 1.2
+            burst               = 5
             drop                = true
             by_label_name       = "app"
             max_distinct_labels = 3
@@ -957,8 +957,8 @@ alloy:
           selector = `{namespace="disease-prediction-prod", app="frontend"} |~ "^(GET|POST|PUT|PATCH|DELETE|HEAD|OPTIONS|CONNECT|TRACE|OTHER) .* status=[1-4][0-9]{2} .* trace_id=[0-9a-f]{32} trace_sampled=true( |$)"`
           pipeline_name = "production_frontend_sampled_traces"
           stage.limit {
-            rate                = 0.1
-            burst               = 1
+            rate                = 0.3
+            burst               = 5
             drop                = true
             by_label_name       = "app"
             max_distinct_labels = 3
@@ -968,8 +968,8 @@ alloy:
           selector = `{namespace="disease-prediction-prod", app="frontend"} !~ "^(WARN|ERROR|FATAL|CRITICAL):|^\\{\"level\":\"(WARN|ERROR|FATAL|CRITICAL)\"|^nginx \\[(emerg|alert|crit|error|warn)\\] \\[details redacted\\]|^(GET|POST|PUT|PATCH|DELETE|HEAD|OPTIONS|CONNECT|TRACE|OTHER) .* status=5[0-9]{2}( |$)|^(GET|POST|PUT|PATCH|DELETE|HEAD|OPTIONS|CONNECT|TRACE|OTHER) .* status=[1-4][0-9]{2} .* trace_id=[0-9a-f]{32} trace_sampled=true( |$)"`
           pipeline_name = "production_frontend_normal_logs"
           stage.limit {
-            rate                = 0.1
-            burst               = 1
+            rate                = 0.3
+            burst               = 5
             drop                = true
             by_label_name       = "app"
             max_distinct_labels = 3
@@ -979,8 +979,8 @@ alloy:
           selector = `{namespace="disease-prediction-prod", app!="frontend"} !~ "^(WARN|ERROR|FATAL|CRITICAL):|^\\{\"level\":\"(WARN|ERROR|FATAL|CRITICAL)\"|^nginx \\[(emerg|alert|crit|error|warn)\\] \\[details redacted\\]|^(GET|POST|PUT|PATCH|DELETE|HEAD|OPTIONS|CONNECT|TRACE|OTHER) .* status=5[0-9]{2}( |$)"`
           pipeline_name = "production_normal_logs"
           stage.limit {
-            rate                = 0.2
-            burst               = 1
+            rate                = 0.6
+            burst               = 5
             drop                = true
             by_label_name       = "app"
             max_distinct_labels = 3
@@ -990,8 +990,8 @@ alloy:
           selector = `{namespace="disease-prediction"} |~ "^(WARN|ERROR|FATAL|CRITICAL):|^\\{\"level\":\"(WARN|ERROR|FATAL|CRITICAL)\"|^nginx \\[(emerg|alert|crit|error|warn)\\] \\[details redacted\\]|^(GET|POST|PUT|PATCH|DELETE|HEAD|OPTIONS|CONNECT|TRACE|OTHER) .* status=5[0-9]{2}( |$)"`
           pipeline_name = "development_priority_logs"
           stage.limit {
-            rate                = 0.07
-            burst               = 1
+            rate                = 0.21
+            burst               = 5
             drop                = true
             by_label_name       = "app"
             max_distinct_labels = 3
@@ -1001,8 +1001,8 @@ alloy:
           selector = `{namespace="disease-prediction", app="frontend"} |~ "^(GET|POST|PUT|PATCH|DELETE|HEAD|OPTIONS|CONNECT|TRACE|OTHER) .* status=[1-4][0-9]{2} .* trace_id=[0-9a-f]{32} trace_sampled=true( |$)"`
           pipeline_name = "development_frontend_sampled_traces"
           stage.limit {
-            rate                = 0.02
-            burst               = 1
+            rate                = 0.06
+            burst               = 5
             drop                = true
             by_label_name       = "app"
             max_distinct_labels = 3
@@ -1012,8 +1012,8 @@ alloy:
           selector = `{namespace="disease-prediction", app="frontend"} !~ "^(WARN|ERROR|FATAL|CRITICAL):|^\\{\"level\":\"(WARN|ERROR|FATAL|CRITICAL)\"|^nginx \\[(emerg|alert|crit|error|warn)\\] \\[details redacted\\]|^(GET|POST|PUT|PATCH|DELETE|HEAD|OPTIONS|CONNECT|TRACE|OTHER) .* status=5[0-9]{2}( |$)|^(GET|POST|PUT|PATCH|DELETE|HEAD|OPTIONS|CONNECT|TRACE|OTHER) .* status=[1-4][0-9]{2} .* trace_id=[0-9a-f]{32} trace_sampled=true( |$)"`
           pipeline_name = "development_frontend_normal_logs"
           stage.limit {
-            rate                = 0.01
-            burst               = 1
+            rate                = 0.03
+            burst               = 5
             drop                = true
             by_label_name       = "app"
             max_distinct_labels = 3
@@ -1023,8 +1023,8 @@ alloy:
           selector = `{namespace="disease-prediction", app!="frontend"} !~ "^(WARN|ERROR|FATAL|CRITICAL):|^\\{\"level\":\"(WARN|ERROR|FATAL|CRITICAL)\"|^nginx \\[(emerg|alert|crit|error|warn)\\] \\[details redacted\\]|^(GET|POST|PUT|PATCH|DELETE|HEAD|OPTIONS|CONNECT|TRACE|OTHER) .* status=5[0-9]{2}( |$)"`
           pipeline_name = "development_normal_logs"
           stage.limit {
-            rate                = 0.03
-            burst               = 1
+            rate                = 0.09
+            burst               = 5
             drop                = true
             by_label_name       = "app"
             max_distinct_labels = 3

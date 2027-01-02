@@ -125,7 +125,7 @@ client can imitate that user agent on a successful request to the same path.
 
 ### Rate limits and dropped records
 
-Alloy drops raw lines over 8 KiB, sanitizes known fields, then drops emitted lines over 3 KiB. After
+Alloy drops raw lines over 16 KiB, sanitizes known fields, then drops emitted lines over 8 KiB. After
 sanitization, it matches known severe formats: the timestamped Spring Boot `WARN`/`ERROR` prefix,
 normalized Nginx warning/error and 5xx access lines, the AI app's fixed-format sanitized Uvicorn
 exception line, sanitized Uvicorn 5xx access lines, and fixed-route request-completion 5xx lines.
@@ -136,21 +136,21 @@ The Proxmox AI pipeline maps both `WARN:` and Python's `WARNING:` prefix to the 
 level. Oracle client-error events preserve only approved event kinds, including `api_server_error`,
 and the bounded error type and route-group fields.
 
-Each app and environment has a bounded log-rate budget. In production, the priority reserve is 0.4
-lines/s and normal logs get 0.2 lines/s. In development, the rates are 0.07 and 0.03 lines/s. Oracle
+Each app and environment has a bounded log-rate budget. In production, the priority reserve is 1.2
+lines/s and normal logs get 0.6 lines/s. In development, the rates are 0.21 and 0.09 lines/s. Oracle
 frontend uses its normal allocation for two buckets: access records with a validated trace ID and
-`trace_sampled=true` get 0.1 lines/s in production and 0.02 in development; other frontend normal
-records get 0.1 and 0.01 lines/s. This keeps the frontend totals at 0.6 and 0.1 lines/s. Other
+`trace_sampled=true` get 0.3 lines/s in production and 0.06 in development; other frontend normal
+records get 0.3 and 0.03 lines/s. This keeps the frontend totals at 1.8 and 0.3 lines/s. Other
 normal records and unknown formats stay in the normal bucket; recognized 5xx records stay in the
 critical reserve.
 
-Each bucket has one burst token. With three apps across both environments, the 3 KiB line ceiling
-bounds the theoretical app payload to 6.3 KiB/s and the combined burst to 42 KiB, including the two
+Each bucket has five burst tokens. With three apps across both environments, the 8 KiB line ceiling
+bounds the theoretical app payload to 50.4 KiB/s and the combined burst to 560 KiB, including the two
 Oracle sampled-frontend buckets. Loki allows about 102 KiB/s and a 1 MiB burst. The remaining
 room is for push encoding and labels; observed traffic can also include protocol overhead.
 
 This is a bounded reserve, not a guarantee to retain every error during an error storm.
-High-priority records above their per-app rate or one-line burst are still dropped. Unrecognized or
+High-priority records above their per-app rate or five-line burst are still dropped. Unrecognized or
 changed log formats use the normal bucket and can also be dropped. Use application error metrics as
 the failure count; logs provide supporting detail. Loki itself rejects lines over 16 KiB. Alloy does
 not retry Loki HTTP 429 responses and tries other failed writes at most once. The
@@ -278,20 +278,21 @@ kubectl --context proxmox-k3s -n monitoring get deployment proxmox-alloy \
 
 ## Log storage and delivery limits
 
-At its maximum sustained rate, Oracle's raw application logs would use about 21 GB over a 30-day
-month, before compression. If every failed write needed its one retry, the ceiling would be about 42
-GB. Oracle's Always Free outbound data allowance is 10 TB/month. The whole source pipeline is capped
-at about 1 GB of raw logs per day, before compression, which fits the 5 GiB Loki volume with room
-for indexes and metadata. The current pod log sample was about 4 KiB over one hour, which projects
-to about 3 MB/month at the same rate. This short sample is not a peak measurement, and tenancy-wide
-data-transfer use must still be checked in the OCI Console.
+At the maximum sustained rate and line size, the source pipelines can send about 4.5 GB per day of
+uncompressed log payload, including about 89 GB from Oracle over a 30-day month. Failed writes can
+increase network transfer. Actual traffic is normally much lower, but a sustained peak could fill
+the node filesystem before seven-day retention removes older data. The 5 GiB local-path claim is a
+storage request, not an enforced quota. Monitor filesystem space and log drops, and check
+tenancy-wide data transfer in the OCI Console.
 
 ### Loki storage and access
 
 Loki runs as one monolithic Proxmox pod with a 5 GiB local-path volume and seven-day retention.
 Metric queries return at most 500 series, log queries at most 10,000 entries, and a query times out
-after 30 seconds. Its unauthenticated API is reachable only from selected monitoring pods and the
-Proxmox Tailscale ingress proxies; the cross-cluster service is reachable only over Tailscale
+after 30 seconds. Grafana's Loki data source requests up to 2,000 lines by default. Application
+Overview's log panels request up to 1,000 lines per query. These display limits do not control
+collection or retention. Loki's unauthenticated API is reachable only from selected monitoring pods
+and the Proxmox Tailscale ingress proxies; the cross-cluster service is reachable only over Tailscale
 TCP/3100. There is no public Loki route. The one-replica filesystem store is suitable for this
 small, short-lived triage setup, not high availability or durable audit retention. A disk loss or
 full volume can interrupt ingestion and lose logs. Increase retention or use object storage only

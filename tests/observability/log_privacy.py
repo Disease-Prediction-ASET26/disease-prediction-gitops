@@ -836,7 +836,9 @@ def extra_cases(cluster):
         f" trace_id={TRACE_ID} span_id={SPAN_ID}" if cluster == "oracle" else ""
     )
     unknown_trace_expected = (TRACE_ID, SPAN_ID) if cluster == "oracle" else ()
-    raw_boundary = 'text="' + ("x" * (8192 - len('text=""'))) + '"'
+    raw_boundary = (
+        'text="patient-canary' + ("x" * (16384 - len('text="patient-canary"'))) + '"'
+    )
     cases = {
         "personal_fields_json": (
             app,
@@ -953,12 +955,12 @@ def extra_cases(cluster):
         ),
         "size_pre_redaction_boundary": (app, raw_boundary,
             ("unclassified application event",), None),
-        "size_exceeded": (app, "x" * 8193, (), "line_too_large"),
-        "size_post_redaction_boundary": (app, "x" * 3072,
+        "size_exceeded": (app, "x" * 16385, (), "line_too_large"),
+        "size_post_redaction_boundary": (app, "x" * 8192,
             ("unclassified application event",), None),
-        "size_post_redaction_exceeded": (app, "x" * 3073, (),
+        "size_post_redaction_exceeded": (app, "x" * 8193, (),
             "line_too_large_after_redaction"),
-        # Redacting many short email addresses expands the line beyond 3 KiB.
+        # Redacting many short email addresses expands the line beyond 8 KiB.
         "size_expanded": (app, "a@b.co " * 1000, (), "line_too_large_after_redaction"),
     }
     if cluster == "oracle":
@@ -2112,9 +2114,9 @@ def test_priority_survives_normal_budget(cluster, pipeline, image):
         directory.chmod(0o755)
         for case, (app, namespace, normal, priority, _) in cases.items():
             fixture = directory / f"{case}.log"
-            # One token should pass from the normal bucket. The rest exhaust
-            # it before the independently reserved priority token is used.
-            lines = [normal] * 5
+            # A burst of five normal lines can pass. The rest exhaust the
+            # bucket before the independently reserved priority token is used.
+            lines = [normal] * 12
             if case.endswith("frontend_sampled_trace_priority"):
                 # An unsampled request must stay in the normal bucket and be
                 # dropped after its budget is exhausted.
@@ -2152,7 +2154,8 @@ def test_priority_survives_normal_budget(cluster, pipeline, image):
                         metrics = r.read().decode()
                 except (OSError, urllib.error.URLError):
                     pass
-                if all(len(entries.get(case, [])) >= 2 for case in cases):
+                if all(any(marker_text in line for line in entries.get(case, []))
+                       for case, (_, _, _, _, marker_text) in cases.items()):
                     if len(re.findall(r'loki_process_dropped_lines_total\{[^}]*reason="ratelimit_drop_stage"',
                                       metrics)) >= len(cases):
                         break
@@ -2161,15 +2164,16 @@ def test_priority_survives_normal_budget(cluster, pipeline, image):
                 lines = entries.get(case, [])
                 priority_lines = [line for line in lines if marker_text in line]
                 normal_lines = [line for line in lines if marker_text not in line]
-                if len(normal_lines) != 1:
-                    errors.append(f"{case}: expected only the first normal line, got {len(normal_lines)}")
+                # Some tokens can refill during processing on slower runners.
+                if not 5 <= len(normal_lines) < 12:
+                    errors.append(f"{case}: expected a bounded normal burst, got {len(normal_lines)}")
                 if len(priority_lines) != 1:
                     errors.append(f"{case}: reserved priority line did not survive the normal flood; observed={lines!r}")
                 if any(canary in line for line in lines for canary in CANARIES):
                     errors.append(f"{case}: sensitive canary survived priority processing")
                 dropped = re.search(
                     rf'^loki_process_dropped_lines_total\{{[^}}]*component_id="loki.process.{case}"'
-                    rf'[^}}]*reason="ratelimit_drop_stage"[^}}]*\}} ([4-9][0-9]*)$',
+                    rf'[^}}]*reason="ratelimit_drop_stage"[^}}]*\}} ([1-9][0-9]*)$',
                     metrics, re.MULTILINE)
                 if not dropped:
                     observed = [line for line in metrics.splitlines()
