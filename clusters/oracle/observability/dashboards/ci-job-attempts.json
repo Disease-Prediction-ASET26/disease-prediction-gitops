@@ -165,6 +165,46 @@
                         "text": "Skipped",
                         "color": "text",
                         "index": 5
+                      },
+                      "timed_out": {
+                        "text": "Timed out",
+                        "color": "red",
+                        "index": 6
+                      },
+                      "startup_failure": {
+                        "text": "Startup failed",
+                        "color": "red",
+                        "index": 7
+                      },
+                      "action_required": {
+                        "text": "Action required",
+                        "color": "orange",
+                        "index": 8
+                      },
+                      "waiting": {
+                        "text": "Waiting",
+                        "color": "blue",
+                        "index": 9
+                      },
+                      "pending": {
+                        "text": "Pending",
+                        "color": "blue",
+                        "index": 10
+                      },
+                      "requested": {
+                        "text": "Requested",
+                        "color": "blue",
+                        "index": 11
+                      },
+                      "neutral": {
+                        "text": "Neutral",
+                        "color": "text",
+                        "index": 12
+                      },
+                      "stale": {
+                        "text": "Stale",
+                        "color": "text",
+                        "index": 13
                       }
                     }
                   }
@@ -414,6 +454,46 @@
                         "text": "Skipped",
                         "color": "text",
                         "index": 5
+                      },
+                      "timed_out": {
+                        "text": "Timed out",
+                        "color": "red",
+                        "index": 6
+                      },
+                      "startup_failure": {
+                        "text": "Startup failed",
+                        "color": "red",
+                        "index": 7
+                      },
+                      "action_required": {
+                        "text": "Action required",
+                        "color": "orange",
+                        "index": 8
+                      },
+                      "waiting": {
+                        "text": "Waiting",
+                        "color": "blue",
+                        "index": 9
+                      },
+                      "pending": {
+                        "text": "Pending",
+                        "color": "blue",
+                        "index": 10
+                      },
+                      "requested": {
+                        "text": "Requested",
+                        "color": "blue",
+                        "index": 11
+                      },
+                      "neutral": {
+                        "text": "Neutral",
+                        "color": "text",
+                        "index": 12
+                      },
+                      "stale": {
+                        "text": "Stale",
+                        "color": "text",
+                        "index": 13
                       }
                     }
                   }
