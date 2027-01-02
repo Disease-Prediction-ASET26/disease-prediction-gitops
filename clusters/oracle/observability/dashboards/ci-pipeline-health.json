@@ -29,15 +29,15 @@
     {
       "asDropdown": false,
       "icon": "external link",
-      "includeVars": true,
+      "includeVars": false,
       "keepTime": false,
       "tags": [
         "ci"
       ],
       "targetBlank": true,
-      "title": "GitHub Actions (select one repository)",
+      "title": "GitHub repositories",
       "type": "link",
-      "url": "https://github.com/Disease-Prediction-ASET26/${repo}/actions"
+      "url": "https://github.com/orgs/Disease-Prediction-ASET26/repositories"
     }
   ],
   "panels": [

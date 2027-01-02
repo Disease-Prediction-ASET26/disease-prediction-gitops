@@ -64,3 +64,28 @@ tests:
               summary: GitHub Actions exporter metrics are unavailable
               description: Check the exporter, Oracle Prometheus Agent and remote write. The bounded scrape sample limit rejects an oversized scrape in full.
               dashboard_url: "https://grafana.pocket-doc.app/d/monitoring-scrape-health/monitoring-scrape-health"
+
+  - name: A sustained high sample count alerts before the limit and clears
+    interval: 1m
+    input_series:
+      - series: 'scrape_samples_post_metric_relabeling{job="oracle-github-actions",cluster="oracle",instance="exporter"}'
+        values: '12001+0x12 11000+0x8'
+    alert_rule_test:
+      - eval_time: 9m
+        alertname: GitHubActionsExporterSamplesHigh
+        exp_alerts: []
+      - eval_time: 11m
+        alertname: GitHubActionsExporterSamplesHigh
+        exp_alerts:
+          - exp_labels:
+              cluster: oracle
+              instance: exporter
+              job: oracle-github-actions
+              severity: warning
+            exp_annotations:
+              summary: GitHub Actions exporter is approaching its scrape limit
+              description: More than 12,000 samples remain after filtering. Review branch and job series before the 15,000-sample limit rejects the whole scrape.
+              dashboard_url: "https://grafana.pocket-doc.app/d/monitoring-scrape-health/monitoring-scrape-health"
+      - eval_time: 15m
+        alertname: GitHubActionsExporterSamplesHigh
+        exp_alerts: []

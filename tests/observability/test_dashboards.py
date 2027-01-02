@@ -121,6 +121,26 @@ class DashboardTests(unittest.TestCase):
             self.assertEqual(defaults["color"]["mode"], "thresholds")
             self.assertEqual(defaults["thresholds"]["steps"][1]["value"], 1)
 
+    def test_ci_repository_link_works_without_a_selected_repository(self):
+        links = self.dashboards["ci-pipeline-health.json"]["links"]
+        github = [link for link in links if link["url"].startswith("https://github.com/")]
+        self.assertEqual(len(github), 1)
+        self.assertEqual(github[0]["url"], "https://github.com/orgs/Disease-Prediction-ASET26/repositories")
+        self.assertFalse(github[0]["includeVars"])
+
+    def test_prediction_acquisition_shows_actual_maximum(self):
+        panel = get_panel(self.dashboards["prediction-telemetry.json"], 13)
+        self.assertIn("max", panel["title"].lower())
+        self.assertIn("hikaricp_connections_acquire_seconds_max", panel["targets"][0]["expr"])
+        self.assertNotIn("_sum", panel["targets"][0]["expr"])
+
+    def test_backend_error_zero_requires_observed_request_metrics(self):
+        panel = get_panel(self.dashboards["prediction-telemetry.json"], 5)
+        expression = panel["targets"][0]["expr"]
+        self.assertIn('status=~"5.."', expression)
+        self.assertIn(" or sum by (namespace) (rate(http_server_requests_seconds_count", expression)
+        self.assertTrue(expression.endswith(" * 0"))
+
     def test_request_chart_colors_follow_series_names(self):
         for panel in self.dashboards["prediction-telemetry.json"]["panels"]:
             if panel["type"] == "timeseries":
@@ -128,6 +148,7 @@ class DashboardTests(unittest.TestCase):
                     panel["fieldConfig"]["defaults"]["color"]["mode"],
                     "palette-classic-by-name",
                 )
+                self.assertEqual(panel["options"]["legend"]["calcs"], ["lastNotNull", "max"])
 
 
 if __name__ == "__main__":

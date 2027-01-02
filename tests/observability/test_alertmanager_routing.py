@@ -29,6 +29,12 @@ CASES = [
         "severity=warning",
         "cluster=oracle",
     ),
+    (
+        "email",
+        "alertname=GitHubActionsExporterSamplesHigh",
+        "severity=warning",
+        "cluster=oracle",
+    ),
     ("discard", "alertname=Watchdog", "severity=critical"),
     ("email", "alertname=PrometheusRuleFailures", "severity=critical"),
     (
